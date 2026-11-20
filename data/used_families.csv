@@ -1,0 +1,78 @@
+family_id,brand,model,body,first_year,last_year,ref_new_price,dep_rate,brand_origin,aliases
+fiat-mobi,Fiat,Mobi,hatch,2017,2026,77990,0.11,eu,mobi
+fiat-uno,Fiat,Uno,hatch,2011,2021,72000,0.10,eu,uno|uno way|uno attractive
+fiat-palio,Fiat,Palio,hatch,2012,2017,70000,0.10,eu,palio
+fiat-argo,Fiat,Argo,hatch,2018,2026,95000,0.12,eu,argo
+fiat-cronos,Fiat,Cronos,sedan,2019,2026,105990,0.12,eu,cronos
+fiat-pulse,Fiat,Pulse,suv,2022,2026,125000,0.13,eu,pulse
+fiat-fastback,Fiat,Fastback,suv,2023,2026,145000,0.13,eu,fastback
+fiat-strada,Fiat,Strada,picape,2014,2026,125000,0.08,eu,strada
+fiat-toro,Fiat,Toro,picape,2017,2026,185000,0.10,eu,toro
+vw-gol,Volkswagen,Gol,hatch,2010,2023,82000,0.09,eu,gol
+vw-voyage,Volkswagen,Voyage,sedan,2010,2023,88000,0.10,eu,voyage
+vw-fox,Volkswagen,Fox,hatch,2010,2021,80000,0.10,eu,fox|crossfox
+vw-up,Volkswagen,up!,hatch,2015,2021,78000,0.11,eu,up|up!
+vw-polo,Volkswagen,Polo,hatch,2018,2026,110000,0.11,eu,polo
+vw-virtus,Volkswagen,Virtus,sedan,2018,2026,135000,0.11,eu,virtus
+vw-nivus,Volkswagen,Nivus,suv,2021,2026,140000,0.11,eu,nivus
+vw-tcross,Volkswagen,T-Cross,suv,2020,2026,155000,0.10,eu,t-cross|tcross
+vw-saveiro,Volkswagen,Saveiro,picape,2012,2026,102990,0.09,eu,saveiro
+vw-amarok,Volkswagen,Amarok,picapem,2012,2026,320000,0.09,eu,amarok
+gm-onix,Chevrolet,Onix,hatch,2013,2026,105000,0.12,us,onix
+gm-onixplus,Chevrolet,Onix Plus,sedan,2020,2026,122000,0.12,us,onix plus|prisma
+gm-cruze,Chevrolet,Cruze,sedan,2017,2023,160000,0.13,us,cruze
+gm-tracker,Chevrolet,Tracker,suv,2017,2026,145000,0.11,us,tracker
+gm-spin,Chevrolet,Spin,minivan,2013,2026,140000,0.11,us,spin
+gm-s10,Chevrolet,S10,picapem,2012,2026,280000,0.09,us,s10
+gm-montana,Chevrolet,Montana,picape,2023,2026,145000,0.12,us,montana
+hy-hb20,Hyundai,HB20,hatch,2013,2026,100000,0.10,kr,hb20
+hy-hb20s,Hyundai,HB20S,sedan,2014,2026,115000,0.10,kr,hb20s
+hy-creta,Hyundai,Creta,suv,2017,2026,155000,0.09,kr,creta
+hy-tucson,Hyundai,Tucson,suvm,2012,2022,170000,0.13,kr,tucson|ix35
+tyt-etios,Toyota,Etios,hatch,2013,2021,85000,0.09,jp,etios
+tyt-yaris,Toyota,Yaris,hatch,2019,2025,110000,0.09,jp,yaris
+tyt-corolla,Toyota,Corolla,sedan,2010,2026,170000,0.08,jp,corolla
+tyt-ccross,Toyota,Corolla Cross,suvm,2022,2026,195000,0.08,jp,corolla cross
+tyt-hilux,Toyota,Hilux,picapem,2010,2026,280000,0.06,jp,hilux
+tyt-sw4,Toyota,SW4,suvg,2012,2026,390000,0.07,jp,sw4|hilux sw4
+honda-fit,Honda,Fit,hatch,2010,2021,100000,0.08,jp,fit
+honda-city,Honda,City,sedan,2010,2026,135000,0.09,jp,city
+honda-civic,Honda,Civic,sedan,2010,2021,170000,0.09,jp,civic
+honda-hrv,Honda,HR-V,suv,2016,2026,170000,0.09,jp,hr-v|hrv
+honda-wrv,Honda,WR-V,suv,2018,2022,115000,0.10,jp,wr-v|wrv
+rn-kwid,Renault,Kwid,hatch,2018,2026,74990,0.12,eu,kwid
+rn-sandero,Renault,Sandero,hatch,2012,2022,85000,0.13,eu,sandero|stepway
+rn-logan,Renault,Logan,sedan,2012,2022,88000,0.13,eu,logan
+rn-duster,Renault,Duster,suv,2012,2026,140000,0.12,eu,duster
+rn-captur,Renault,Captur,suv,2017,2023,135000,0.14,eu,captur
+rn-oroch,Renault,Oroch,picape,2016,2026,150000,0.12,eu,oroch|duster oroch
+rn-kardian,Renault,Kardian,suv,2024,2026,128000,0.14,eu,kardian
+ns-march,Nissan,March,hatch,2012,2020,75000,0.13,jp,march
+ns-versa,Nissan,Versa,sedan,2012,2025,115000,0.13,jp,versa
+ns-kicks,Nissan,Kicks,suv,2017,2026,150000,0.12,jp,kicks|kicks play
+ns-frontier,Nissan,Frontier,picapem,2012,2026,290000,0.11,jp,frontier
+jeep-renegade,Jeep,Renegade,suv,2016,2026,150000,0.13,us,renegade
+jeep-compass,Jeep,Compass,suvm,2017,2026,215000,0.12,us,compass
+jeep-commander,Jeep,Commander,suvg,2022,2026,280000,0.13,us,commander
+ford-ka,Ford,Ka,hatch,2015,2021,78000,0.13,us,ka|ka sedan
+ford-ecosport,Ford,EcoSport,suv,2013,2021,110000,0.14,us,ecosport
+ford-fiesta,Ford,Fiesta,hatch,2011,2019,80000,0.14,us,fiesta
+ford-ranger,Ford,Ranger,picapem,2012,2026,280000,0.09,us,ranger
+peugeot-208,Peugeot,208,hatch,2013,2026,110000,0.15,eu,208
+peugeot-2008,Peugeot,2008,suv,2016,2026,155000,0.15,eu,2008
+citroen-c3,Citroën,C3,hatch,2012,2026,82000,0.15,eu,c3
+mit-l200,Mitsubishi,L200 Triton,picapem,2012,2026,300000,0.11,jp,l200|triton
+chery-tiggo2,Caoa Chery,Tiggo 2,suv,2018,2022,85000,0.16,cn,tiggo 2
+chery-tiggo5x,Caoa Chery,Tiggo 5X,suv,2019,2026,128000,0.15,cn,tiggo 5x
+chery-tiggo7,Caoa Chery,Tiggo 7,suvm,2019,2026,150000,0.15,cn,tiggo 7
+chery-tiggo8,Caoa Chery,Tiggo 8,suvg,2020,2026,205000,0.16,cn,tiggo 8
+byd-dolphinmini,BYD,Dolphin Mini,hatch,2024,2026,118990,0.17,cn,dolphin mini
+byd-dolphin,BYD,Dolphin,hatch,2023,2026,155000,0.18,cn,dolphin
+byd-yuanplus,BYD,Yuan Plus,suv,2023,2026,230000,0.19,cn,yuan plus
+byd-songplus,BYD,Song Plus,suvm,2023,2026,240000,0.17,cn,song plus
+byd-songpro,BYD,Song Pro,suvm,2025,2026,195000,0.16,cn,song pro
+byd-seal,BYD,Seal,sedan,2023,2026,300000,0.20,cn,seal
+byd-king,BYD,King,sedan,2025,2026,180000,0.16,cn,king
+gwm-h6,GWM,Haval H6,suvm,2023,2026,240000,0.15,cn,haval h6|h6
+gwm-ora03,GWM,Ora 03,hatch,2023,2026,165000,0.20,cn,ora 03|ora
+jac-ejs1,JAC,E-JS1,hatch,2021,2026,119900,0.22,cn,e-js1|ejs1

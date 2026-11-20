@@ -1,0 +1,104 @@
+import os
+import tempfile
+
+os.environ["CARROCERTO_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["CARROCERTO_ADMIN_TOKEN"] = "test-token"
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from app import pricing  # noqa: E402
+from app.main import app  # noqa: E402
+from app.valuation import engine, synthetic  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+# ---------- credit math ----------
+def test_pmt_matches_price_table():
+    # R$ 100.000, 1,89% a.m., 48x -> R$ 3.187,64 (Price)
+    assert pricing.pmt(0.0189, 48, 100_000) == pytest.approx(3187.64, abs=0.5)
+
+
+def test_iof_within_legal_bounds():
+    r = pricing.iof_ratio(0.0189, 48)
+    assert 0.0038 < r < 0.0038 + 0.000082 * 365  # fixed + daily capped at 365 days
+
+
+def test_cet_above_nominal_rate_when_fees_financed():
+    l = pricing.loan(100_000, 0.0189, 48, 1200)
+    nominal = (1.0189) ** 12 - 1
+    assert l["cet"] > nominal
+
+
+# ---------- valuation ----------
+def test_engine_recovers_synthetic_channel_ratios(client):
+    r = engine.channel_ratios("hy-hb20")
+    for ch in ("private_sale", "dealer_tradein", "instant_buyer"):
+        assert r[ch]["ratio"] == pytest.approx(synthetic.TRUTH[ch], abs=0.025), ch
+
+
+def test_engine_recovers_trend_direction(client):
+    assert engine.get_fit("tyt-hilux").monthly_trend < 0  # synthetic market falls 1.2%/month
+
+
+def test_valuation_ordering_and_fipe_is_reference_only(client):
+    a = client.post("/api/used/valuation", json={"family_id": "gm-onix", "model_year": 2021, "km": 60000, "uf": "SP"}).json()
+    b = client.post("/api/used/valuation", json={"family_id": "gm-onix", "model_year": 2021, "km": 60000, "uf": "SP",
+                                                 "fipe_reference": 80000}).json()
+    ch = a["channels"]
+    assert ch["private_sale"]["value"] > ch["dealer_tradein"]["value"] > ch["instant_buyer"]["value"]
+    assert a["market_value"] == b["market_value"]          # FIPE does not move the valuation
+    assert b["fipe_gap_pct"] < 0
+
+
+def test_more_km_and_worse_history_lower_value(client):
+    base = dict(family_id="byd-dolphin", model_year=2024, uf="SP")
+    lo_km = engine.value_used(km=20000, **base)["market_value"]
+    hi_km = engine.value_used(km=90000, **base)["market_value"]
+    auction = engine.value_used(km=20000, history="leilao", **base)["market_value"]
+    assert lo_km > hi_km and lo_km > auction
+
+
+def test_user_reported_deals_feed_the_model(client):
+    before = engine.channel_ratios("jac-ejs1")["dealer_tradein"]["n_family"]
+    r = client.post("/api/deals/report", json={"channel": "dealer_tradein", "family_id": "jac-ejs1", "model_year": 2023,
+                                              "km": 30000, "uf": "SP", "price": 60000})
+    assert r.json()["inserted"] == 1
+    assert engine.channel_ratios("jac-ejs1")["dealer_tradein"]["n_family"] == before + 1
+
+
+def test_alias_resolution_prefers_longest_match(client):
+    from app import db
+    from app.valuation.ingest import FamilyResolver
+    with db.session() as con:
+        res = FamilyResolver(con)
+    assert res.resolve("Chevrolet", "Onix Plus Premier 1.0T") == "gm-onixplus"
+    assert res.resolve("CHEVROLET", "ONIX LT 1.0") == "gm-onix"
+    assert res.resolve("GWM", "Haval H6 PHEV") == "gwm-h6"
+
+
+# ---------- API ----------
+def test_catalog_includes_chinese_brands(client):
+    j = client.get("/api/catalog", params={"origin": "cn"}).json()
+    brands = {c["brand"] for c in j["items"]}
+    assert {"BYD", "GWM", "Caoa Chery", "Geely", "Leapmotor", "GAC", "Omoda", "Jaecoo", "Zeekr"} <= brands
+
+
+def test_simulate_default_and_electrified(client):
+    j = client.post("/api/simulate", json={}).json()
+    assert j["car"]["id"] and j["used"]["market_value"] > 0 and j["costs"]["monthly"]["total"] > 0
+    j = client.post("/api/simulate", json={"p": {"comb": "eletrificado", "recarga": True, "orc": 220000, "corp": []}}).json()
+    assert j["recs"][0]["fuel_label"] in ("Híbrido", "Híbrido flex", "Híbrido plug-in", "Elétrico")
+
+
+def test_admin_ingest_requires_token(client):
+    csv = "source,external_id,brand,model,version,model_year,km,uf,seller_type,asking_price,listed_on,delisted_on\n" \
+          "feedX,1,Toyota,Corolla XEi 2.0,XEi,2021,50000,SP,private,118000,2026-11-10,\n"
+    r = client.post("/api/admin/ingest/listings", files={"file": ("l.csv", csv)})
+    assert r.status_code == 403
+    r = client.post("/api/admin/ingest/listings", files={"file": ("l.csv", csv)}, headers={"x-admin-token": "test-token"})
+    assert r.json()["inserted"] == 1

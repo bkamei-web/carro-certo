@@ -1,0 +1,472 @@
+<title>Carro Certo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: guided 7-step flow on the left, live "deal sheet" on the right that follows every input. Brand: INK + VERM. */
+:root{
+  --bg:#EEF0F2; --surface:#FFFFFF; --surface-2:#F6F7F8; --ink:#1F2429; --muted:#59626B; --line:#D8DCE0;
+  --accent:#D9482B; --accent-ink:#FFFFFF; --accent-soft:#FBE7E1;
+  --good:#1D7A4C; --good-soft:#E1F2E8; --warn:#9A5B00; --warn-soft:#FBEFD8;
+  --plate:#1F3F9A; --plate-ink:#FFFFFF; --car:#B9C0C7;
+  --f-display:"Poppins",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111417; --surface:#1A1E22; --surface-2:#22272C; --ink:#E8EAEC; --muted:#9BA4AC; --line:#2F353B;
+  --accent:#EF6A4B; --accent-ink:#1B0C08; --accent-soft:#3A2019;
+  --good:#5BC489; --good-soft:#15301F; --warn:#E5A54A; --warn-soft:#34270F;
+  --plate:#3A5FC4; --plate-ink:#FFFFFF; --car:#4A535C; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111417; --surface:#1A1E22; --surface-2:#22272C; --ink:#E8EAEC; --muted:#9BA4AC; --line:#2F353B;
+  --accent:#EF6A4B; --accent-ink:#1B0C08; --accent-soft:#3A2019;
+  --good:#5BC489; --good-soft:#15301F; --warn:#E5A54A; --warn-soft:#34270F;
+  --plate:#3A5FC4; --plate-ink:#FFFFFF; --car:#4A535C; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:1.5rem;font-weight:700}
+h2{font-size:1.08rem;font-weight:600}
+h3{font-size:.98rem;font-weight:600}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto}
+.num,td,.tab{font-variant-numeric:tabular-nums}
+a{color:var(--accent)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* header */
+header.top{display:flex;align-items:center;gap:14px;padding-block:22px 14px;flex-wrap:wrap}
+.plate{display:inline-flex;flex-direction:column;border:2px solid var(--ink);border-radius:6px;overflow:hidden;background:#fff;color:#111;min-width:96px}
+.plate .band{background:var(--plate);color:var(--plate-ink);font:600 8px/1 var(--f-body);letter-spacing:.18em;text-align:center;padding:3px 0}
+.plate .code{font:700 18px/1 var(--f-display);letter-spacing:.08em;text-align:center;padding:4px 8px 3px}
+.top .tag{color:var(--muted);font-size:.9rem}
+.top .grow{flex:1;min-width:200px}
+.linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:.85rem;padding:4px}
+
+/* stepper */
+.steps{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px;scrollbar-width:thin}
+.steps button{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 14px 7px 8px;font-size:.88rem;white-space:nowrap}
+.steps button .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);font-weight:600;font-size:.78rem}
+.steps button[aria-current="step"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.steps button[aria-current="step"] .n{background:var(--accent);color:var(--accent-ink)}
+.steps button.done .n{background:var(--good-soft);color:var(--good)}
+
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.intro{display:flex;flex-direction:column;gap:6px;padding:4px 2px 2px}
+.intro p{color:var(--muted);max-width:68ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.card > header{display:flex;flex-direction:column;gap:3px}
+.card > header p{color:var(--muted);font-size:.88rem}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field > label,.lbl{font-size:.8rem;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.hint{font-size:.78rem;color:var(--muted)}
+.inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow:hidden}
+.inp:focus-within{border-color:var(--ink)}
+.inp span{padding:0 10px;color:var(--muted);font-size:.85rem;white-space:nowrap}
+.inp input,.inp select{flex:1;min-width:0;border:0;background:transparent;padding:9px 10px;font:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
+.inp input:focus,.inp select:focus{outline:none}
+.inp span + input{padding-left:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:6px 12px;font-size:.86rem}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tog{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;cursor:pointer}
+.tog input{width:18px;height:18px;accent-color:var(--accent);margin-top:2px;flex:0 0 auto}
+.prio{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center}
+.prio .dots{display:flex;gap:5px}
+.prio .dots button{width:28px;height:28px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);font-size:.75rem;color:var(--muted)}
+.prio .dots button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.prio .dots button.zero.on{background:var(--muted);border-color:var(--muted)}
+.prio b{font-weight:600;font-size:.92rem}
+.prio small{display:block;color:var(--muted);font-size:.78rem}
+
+/* cars */
+.cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.car{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.car.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.car .head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.car .brand{font-size:.75rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.car h3{font-size:1.02rem}
+.car .ver{font-size:.82rem;color:var(--muted)}
+.match{font:700 .9rem var(--f-display);color:var(--accent);white-space:nowrap}
+.match small{display:block;font:500 .66rem var(--f-body);color:var(--muted);letter-spacing:.05em;text-transform:uppercase;text-align:right}
+.car svg{width:100%;max-width:100%;height:46px}
+.specs{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.78rem;color:var(--muted)}
+.price{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px dashed var(--line);padding-top:8px}
+.price b{font:600 1.05rem var(--f-display)}
+.price span{font-size:.8rem;color:var(--muted);text-align:right}
+ul.why{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:3px;font-size:.82rem}
+ul.why li{padding-left:18px;position:relative}
+ul.why li::before{content:"";position:absolute;left:3px;top:.55em;width:7px;height:7px;border-radius:50%;background:var(--good)}
+ul.why li.w::before{background:var(--warn);border-radius:1px}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:8px;padding:9px 14px;font-weight:600;font-size:.88rem}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.acc{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.sm{padding:6px 10px;font-size:.8rem}
+.car .btn{margin-top:auto}
+
+/* tables */
+.tw{overflow-x:auto;margin:0 -2px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right;white-space:nowrap}
+tr.best td{background:var(--good-soft)}
+.pill{display:inline-block;font-size:.7rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.acc{background:var(--accent-soft);color:var(--accent)}
+
+/* options */
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.opt{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--surface);min-width:0}
+.opt.best{border-color:var(--good);box-shadow:0 0 0 1px var(--good)}
+.opt.off{opacity:.62}
+.opt .big{font:600 1.35rem var(--f-display)}
+.opt .big small{font:500 .78rem var(--f-body);color:var(--muted)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:.84rem}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:.84rem;color:var(--muted)}
+.callout{border-radius:var(--r);padding:14px 16px;background:var(--accent-soft);display:flex;flex-direction:column;gap:6px}
+.callout b{font-family:var(--f-display);font-weight:600}
+.callout.good{background:var(--good-soft)}
+.callout.warn{background:var(--warn-soft)}
+
+/* stacked bar */
+.stack{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--surface-2)}
+.stack i{display:block;height:100%}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px;font-size:.83rem}
+.legend div{display:flex;align-items:center;gap:8px}
+.legend i{width:10px;height:10px;border-radius:2px;flex:0 0 auto}
+.legend b{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* sidebar deal sheet */
+aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;gap:12px}
+@media (max-width:900px){aside{position:static}}
+.sheet{background:var(--ink);color:var(--bg);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px}
+.sheet .eyebrow{font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.sheet h2{font-size:1.15rem}
+.sheet .sub{font-size:.82rem;opacity:.72}
+.sheet dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;margin:0;font-size:.86rem}
+.sheet dt{opacity:.72}
+.sheet dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+.sheet .total{border-top:1px solid color-mix(in srgb,var(--bg) 25%,transparent);padding-top:12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sheet .total b{font:700 1.5rem var(--f-display);color:var(--accent)}
+.sheet .total span{font-size:.78rem;opacity:.72}
+.navbtns{display:flex;justify-content:space-between;gap:10px;margin-top:4px}
+.disc{font-size:.76rem;color:var(--muted);line-height:1.45}
+.q{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px;background:var(--surface-2)}
+.q .qh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.check{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px;font-size:.9rem}
+.check li{display:flex;gap:10px;align-items:flex-start}
+.check li::before{content:"";flex:0 0 auto;width:14px;height:14px;border:1.5px solid var(--muted);border-radius:3px;margin-top:4px}
+.phase{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.banner{background:var(--warn-soft);color:var(--ink);border-radius:var(--r);padding:10px 14px;font-size:.84rem;margin-bottom:12px}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.filters .inp{flex:1 1 160px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat div{background:var(--surface-2);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.stat b{font:600 1.1rem var(--f-display);font-variant-numeric:tabular-nums}
+.stat span{font-size:.75rem;color:var(--muted)}
+.copied{color:var(--good);font-size:.82rem}
+textarea.copyfall{width:100%;min-height:160px;font:12px/1.4 ui-monospace,monospace;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+@media (prefers-reduced-motion:no-preference){.car,.opt,.chip,.btn{transition:border-color .15s,background .15s,box-shadow .15s}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="plate" aria-hidden="true"><div class="band">BRASIL</div><div class="code">CRT2C26</div></div>
+    <div class="grow">
+      <h1>Carro Certo</h1>
+      <p class="tag">Do perfil ao contrato: o carro novo certo, o melhor valor pelo seu usado, financiamento, seguro e custo real de ter o carro.</p>
+    </div>
+    <button class="linkbtn" data-reset>Recomeçar com o exemplo</button>
+  </header>
+  <div id="banner"></div>
+  <nav class="steps" id="steps" aria-label="Etapas"></nav>
+  <div class="grid">
+    <main id="main"></main>
+    <aside id="aside"></aside>
+  </div>
+</div>
+
+<script>
+/* Thin client: all numbers come from the Carro Certo API (POST /api/simulate). */
+const API=(window.CARROCERTO_API||'')+'/api';
+const UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+const BODY={hatch:'Hatch',sedan:'Sedã',suv:'SUV compacto',suvm:'SUV médio',suvg:'SUV grande / 7 lugares',picape:'Picape compacta',picapem:'Picape média',minivan:'Minivan / 7 lugares'};
+const ANO=2026;
+const DEF={step:0,
+  p:{uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
+     pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:3},
+  car:null,
+  u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,fipe:0,canal:null},
+  f:{desc:4,descVista:2,taxa:1.89,prazo:48,promo:0.99,promoPrazo:36,promoEnt:50,cdi:12.5,tarifas:1200,escolha:null},
+  c:{gas:6.25,eta:4.19,die:6.05,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0},
+  q:null, flt:{q:'',body:'',fuel:'',origin:''}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
+let S=clone(DEF),R=null,FAM=[],busy=null,ERR='';
+try{const s=localStorage.getItem('carrocerto.v2');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
+const save=()=>{try{localStorage.setItem('carrocerto.v2',JSON.stringify(S));}catch(e){}};
+const get=k=>k.split('.').reduce((o,x)=>o==null?o:o[x],S);
+function set(k,v){const a=k.split('.');let o=S;for(let i=0;i<a.length-1;i++)o=o[a[i]];o[a[a.length-1]]=v;}
+const $=s=>document.querySelector(s);
+const brl=n=>n==null||!isFinite(n)?'—':Math.round(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+const pc=(n,d=1)=>(n*100).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})+'%';
+const nf=(n,d=0)=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:d,minimumFractionDigits:d});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nome=c=>`${c.brand} ${c.model}`;
+
+/* ---------- API ---------- */
+async function simulate(){
+  const body={p:S.p,car:S.car,u:S.u,f:S.f,c:S.c,q:S.q};
+  try{const r=await fetch(API+'/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok)throw new Error((await r.json()).detail||r.status);
+    R=await r.json();ERR='';S.car=R.state.car;if(!S.q)S.q=R.state.q;save();}
+  catch(e){ERR='Não foi possível calcular agora ('+e.message+'). Verifique se a API está rodando.';}
+}
+function queue(full){clearTimeout(busy);busy=setTimeout(async()=>{await simulate();full?render():refresh();},220);}
+
+/* ---------- UI helpers ---------- */
+const fid=k=>'f-'+k.replace(/\./g,'-');
+function numIn(k,label,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp">${o.pre?`<span>${o.pre}</span>`:''}<input id="${fid(k)}" type="number" inputmode="decimal" data-k="${k}" value="${v??''}" step="${o.step||1}" min="${o.min??0}"${o.max!=null?` max="${o.max}"`:''}>${o.suf?`<span>${o.suf}</span>`:''}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
+function txtIn(k,label,o={}){return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><input id="${fid(k)}" type="text" data-k="${k}" value="${esc(get(k))}" placeholder="${o.ph||''}"></div></div>`;}
+function sel(k,label,opts,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><select id="${fid(k)}" data-k="${k}"${o.full?' data-full':''}>${opts.map(([val,l])=>`<option value="${esc(val)}"${String(val)===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
+function chips(k,opts,o={}){const v=get(k);return`<div class="field"><span class="lbl">${o.label||''}</span><div class="chips" role="group" aria-label="${o.label||''}">${opts.map(([val,l])=>{const on=o.multi?v.includes(val):String(v)===String(val);return`<button type="button" class="chip" aria-pressed="${on}" data-chip="${k}" data-v="${val}"${o.multi?' data-multi':''}${o.num?' data-num':''}>${l}</button>`;}).join('')}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
+function tog(k,label){return`<label class="tog" for="${fid(k)}"><input type="checkbox" id="${fid(k)}" data-k="${k}"${get(k)?' checked':''}><span>${label}</span></label>`;}
+const SIL={hatch:'M6,36 L8,27 L22,23 L38,13 L78,12 L96,24 L110,27 L112,36 Z',sedan:'M4,36 L6,28 L24,24 L40,14 L74,13 L90,23 L112,26 L116,36 Z',
+  suv:'M6,36 L7,24 L20,21 L32,10 L86,9 L98,21 L112,23 L114,36 Z',suvm:'M4,36 L5,22 L18,19 L30,7 L90,6 L102,19 L114,21 L116,36 Z',
+  suvg:'M3,36 L4,21 L16,18 L27,6 L95,5 L105,18 L115,20 L117,36 Z',picape:'M4,36 L5,24 L18,21 L30,10 L62,10 L66,21 L114,21 L116,36 Z',
+  picapem:'M3,36 L4,22 L17,19 L29,8 L62,8 L66,19 L115,19 L117,36 Z',minivan:'M4,36 L5,22 L14,12 L26,8 L96,8 L104,20 L114,23 L116,36 Z'};
+const sil=t=>`<svg viewBox="0 0 120 46" aria-hidden="true"><path d="${SIL[t]||SIL.hatch}" fill="var(--car)"/><circle cx="28" cy="36" r="8" fill="var(--ink)"/><circle cx="92" cy="36" r="8" fill="var(--ink)"/><circle cx="28" cy="36" r="3" fill="var(--surface)"/><circle cx="92" cy="36" r="3" fill="var(--surface)"/></svg>`;
+const dl=rows=>`<dl class="kv">${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+const head=(t,p,pill)=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>${t}</h3>${pill||''}</div>${p||''}`;
+
+/* ---------- Steps ---------- */
+const STEPS=[
+ {t:'Seu perfil',h:'O que você precisa',p:'Conte como você usa o carro e o que pesa na decisão. Os valores abaixo são um exemplo; ajuste e tudo recalcula.',form:fPerfil,out:oPerfil},
+ {t:'Carros',h:'Os modelos que mais combinam com você',p:'A nota cruza suas prioridades com preço, custo de uso, espaço, segurança e revenda, em todo o catálogo, incluindo as marcas chinesas.',form:fCarros,out:oCarros},
+ {t:'Seu usado',h:'Quanto o seu carro vale no mercado de verdade',p:'A avaliação vem de anúncios e negócios fechados recentes do mesmo modelo, ajustados por ano, quilometragem, região e canal de venda. A FIPE entra só como comparação.',form:fUsado,out:oUsado},
+ {t:'Pagamento',h:'À vista, CDC ou taxa de montadora',p:'Comparamos as opções pelo custo em valor presente: quanto cada uma custa hoje, considerando que o dinheiro parado renderia CDI líquido de IR.',form:fPag,out:oPag},
+ {t:'Seguro e custos',h:'Seguro, IPVA e custo real de ter o carro',p:'O preço é só a entrada. Aqui entram seguro, IPVA, combustível, revisões e a depreciação até a próxima troca.',form:fCustos,out:oCustos},
+ {t:'Propostas',h:'Compare as propostas das concessionárias',p:'O ranking usa o custo real, que inclui o que seu usado valeria fora da loja, para não cair no truque da avaliação alta com desconto baixo.',form:fProp,out:oProp},
+ {t:'Seu plano',h:'Seu plano de compra',p:'O resumo para levar à concessionária, com o preço-alvo, a estratégia para o usado e o checklist de fechamento.',out:oPlano},
+];
+
+function fPerfil(){const p=S.p;return`
+<section class="card"><header><h2>Onde e como você roda</h2><p>Define consumo, IPVA e o risco que a seguradora enxerga.</p></header>
+<div class="fields">${sel('p.uf','Estado (UF)',UFS.map(u=>[u,u]))}${numIn('p.kmMes','Quanto você roda por mês',{suf:'km',step:100,hint:'Média no Brasil: 1.000 a 1.300 km'})}</div>
+${chips('p.reg',[['capital','Capital ou região metropolitana'],['interior','Interior']],{label:'Região'})}
+${chips('p.uso',[['cidade','Mais cidade'],['misto','Cidade e estrada'],['estrada','Mais estrada'],['terra','Estrada de terra / rural']],{label:'Tipo de uso'})}
+</section>
+<section class="card"><header><h2>Para quem é o carro</h2></header>
+${chips('p.pessoas',[[2,'Até 2 pessoas'],[4,'3 a 4'],[5,'5'],[7,'6 a 7']],{label:'Quantas pessoas costumam andar juntas',num:1})}
+${chips('p.corp',Object.entries(BODY),{label:'Carrocerias que te interessam',multi:1,hint:'Deixe todas desmarcadas se não tiver preferência.'})}
+<div class="fields">${chips('p.cambio',[['auto','Automático'],['manual','Manual'],['indif','Tanto faz']],{label:'Câmbio'})}
+${chips('p.comb',[['indif','Tanto faz'],['flex','Flex'],['eletrificado','Híbrido ou elétrico'],['diesel','Diesel']],{label:'Motorização'})}</div>
+${tog('p.recarga','Tenho onde carregar um carro elétrico em casa (garagem com tomada ou wallbox)')}
+</section>
+<section class="card"><header><h2>O que mais importa</h2><p>0 = não importa, 5 = decisivo.</p></header>
+<div class="prio">${[['economia','Economia no dia a dia','Combustível/energia e revisões'],['seguranca','Segurança','Airbags e assistências de condução'],['espaco','Espaço','Porta-malas, lugares, caçamba'],['tecnologia','Tecnologia e conforto','Multimídia, conectividade, acabamento'],['desempenho','Desempenho','Potência e retomadas'],['revenda','Revenda','Quanto o carro segura de valor']].map(([k,t,s])=>`<div><b>${t}</b><small>${s}</small></div><div class="dots" role="group" aria-label="${t}">${[0,1,2,3,4,5].map(i=>`<button type="button" class="${i===0?'zero ':''}${(i===0?p.pr[k]===0:i<=p.pr[k])?'on':''}" data-dot="p.pr.${k}" data-v="${i}" aria-label="${t}: ${i}" aria-pressed="${p.pr[k]===i}">${i}</button>`).join('')}</div>`).join('')}</div>
+</section>
+<section class="card"><header><h2>Orçamento</h2><p>O dinheiro para entrada não inclui o seu usado; ele entra na etapa 3.</p></header>
+<div class="fields">${numIn('p.orc','Preço máximo do carro',{pre:'R$',step:5000})}${numIn('p.parcMax','Parcela máxima confortável',{pre:'R$',step:100})}${numIn('p.cash','Dinheiro para entrada',{pre:'R$',step:1000})}${numIn('p.renda','Renda mensal da família',{pre:'R$',step:500,hint:'Bancos costumam limitar a parcela a ~30% da renda'})}</div></section>
+<section class="card"><header><h2>Motorista principal</h2><p>As seguradoras precificam pelo perfil de quem mais dirige.</p></header>
+<div class="fields">${numIn('p.idade','Idade',{suf:'anos',min:18,max:90})}${numIn('p.bonus','Classe de bônus no seguro atual',{min:0,max:10,hint:'0 se for o primeiro seguro'})}</div>
+${tog('p.garagem','Guardo o carro em garagem em casa e no trabalho')}${tog('p.app','Vou usar o carro para aplicativo (Uber, 99 etc.)')}
+</section>`;}
+function oPerfil(){const ok=R.recs.filter(x=>x.score>=65),t=R.recs[0],cn=ok.filter(x=>x.brand_origin==='cn').length;
+ return`<section class="callout good"><b>${ok.length} das ${R.recs.length} versões do catálogo combinam bem com você${cn?`, ${cn} delas de marcas chinesas`:''}.</b><p>A mais aderente é ${nome(t)} ${t.version} (${t.score}/100), tabela ${brl(t.price)}.</p><div><button class="btn" data-go="1">Ver recomendações</button></div></section>`;}
+
+function carCard(x,top){const sel=S.car===x.id;
+ return`<article class="car${sel?' sel':''}"><div class="head"><div><div class="brand">${esc(x.brand)}</div><h3>${esc(x.model)}</h3><div class="ver">${esc(x.version)}</div></div><div class="match">${x.score}<small>de 100</small></div></div>
+ ${sil(x.body)}
+ <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span><span>${x.consumption}</span></div>
+ ${top?`<ul class="why">${x.why.map(w=>`<li>${w}</li>`).join('')}${x.warn.map(w=>`<li class="w">${w}</li>`).join('')}</ul>`:''}
+ <div class="price"><div><span class="hint">Tabela${x.price_source==='estimate'?' (est.)':''}</span><br><b>${brl(x.price)}</b></div><span>Uso: ~${brl(x.monthly_use)}/mês<br>energia + revisão</span></div>
+ <button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button></article>`;}
+function fCarros(){return'';}
+function oCarros(){const top=R.recs.slice(0,6),F=S.flt;
+ const brands=[...new Set(R.recs.map(x=>x.brand))].sort();
+ const rest=R.recs.slice(6).filter(x=>(!F.q||`${x.brand} ${x.model} ${x.version}`.toLowerCase().includes(F.q.toLowerCase()))&&(!F.body||x.body===F.body)&&(!F.fuel||x.fuel_label.startsWith(F.fuel))&&(!F.origin||(F.origin==='cn'?x.brand_origin==='cn':x.brand_origin!=='cn')));
+ return`<div class="cars">${top.map(x=>carCard(x,1)).join('')}</div>
+ <section class="card"><header><h2>Todo o catálogo: ${R.recs.length} versões de ${brands.length} marcas</h2><p>Ordenado pela nota. Preços de tabela de referência (nov/2026); "est." indica estimativa a confirmar.</p></header>
+ <div class="filters">
+  <div class="inp"><input id="flt-q" data-flt="q" type="search" placeholder="Buscar marca ou modelo" value="${esc(F.q)}"></div>
+  <div class="inp"><select id="flt-body" data-flt="body"><option value="">Todas as carrocerias</option>${Object.entries(BODY).map(([k,v])=>`<option value="${k}"${F.body===k?' selected':''}>${v}</option>`).join('')}</select></div>
+  <div class="inp"><select id="flt-fuel" data-flt="fuel"><option value="">Todas as motorizações</option>${['Combustão','Híbrido leve','Híbrido','Híbrido plug-in','Elétrico','Diesel'].map(v=>`<option${F.fuel===v?' selected':''}>${v}</option>`).join('')}</select></div>
+  <div class="inp"><select id="flt-origin" data-flt="origin"><option value="">Todas as origens</option><option value="cn"${F.origin==='cn'?' selected':''}>Marcas chinesas</option><option value="other"${F.origin==='other'?' selected':''}>Demais marcas</option></select></div>
+ </div>
+ <div class="tw"><table><thead><tr><th>Modelo</th><th>Tipo</th><th class="r">Nota</th><th class="r">Tabela</th><th class="r">Uso/mês</th><th></th></tr></thead><tbody>
+ ${rest.map(x=>`<tr${S.car===x.id?' class="best"':''}><td><b>${esc(nome(x))}</b><br><span class="hint">${esc(x.version)} · ${x.fuel_label}${x.warn.length?` · <span style="color:var(--warn)">${esc(x.warn[0])}</span>`:''}</span></td><td>${x.body_label}</td><td class="r">${x.score}</td><td class="r">${brl(x.price)}</td><td class="r">${brl(x.monthly_use)}</td><td class="r"><button class="btn sm ${S.car===x.id?'acc':'ghost'}" data-pick="${x.id}">${S.car===x.id?'Escolhido':'Escolher'}</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum modelo com esses filtros.</td></tr>'}
+ </tbody></table></div></section>`;}
+
+function fUsado(){const u=S.u;const brands=[...new Set(FAM.map(f=>f.brand))].sort();const models=FAM.filter(f=>f.brand===u.brand);const fam=FAM.find(f=>f.family_id===u.family_id);
+ const years=fam?Array.from({length:fam.last_year-fam.first_year+1},(_,i)=>fam.last_year-i):[];
+ return`<section class="card"><header><h2>Você vai dar um carro na troca?</h2></header>
+${tog('u.tem','Sim, tenho um carro para vender ou dar na troca')}
+${u.tem?`<div class="fields">
+${sel('u.brand','Marca',brands.map(b=>[b,b]),{full:1})}
+${sel('u.family_id','Modelo',models.map(f=>[f.family_id,f.model]),{full:1})}
+${sel('u.ano','Ano do modelo',years.map(y=>[y,y]))}
+${numIn('u.km','Quilometragem',{suf:'km',step:1000})}
+</div>
+${chips('u.estado',[['excelente','Excelente'],['bom','Bom'],['regular','Regular (precisa de reparos)'],['ruim','Ruim']],{label:'Estado de conservação'})}
+${chips('u.hist',[['nenhum','Sem sinistro'],['sinistro','Já teve sinistro de média monta'],['leilao','Passagem por leilão / recuperado']],{label:'Histórico'})}
+${tog('u.dono','Único dono')}${tog('u.rev','Revisões feitas na concessionária')}
+<div class="fields">
+${numIn('u.saldo','Saldo devedor de financiamento',{pre:'R$',step:500,hint:'É quitado na venda e sai do valor que você recebe'})}
+${numIn('u.oferta','Oferta que uma concessionária já fez',{pre:'R$',step:500,hint:'Opcional. Substitui a nossa estimativa de troca'})}
+${numIn('u.fipe','FIPE do seu carro (só para comparar)',{pre:'R$',step:500,hint:'Opcional. Não entra no cálculo'})}
+</div>`:''}</section>`;}
+function oUsado(){const e=R.used;if(!S.u.tem)return`<section class="callout"><b>Sem carro na troca.</b><p>A entrada será só o dinheiro que você indicou: ${brl(S.p.cash)}.</p></section>`;
+ if(!e)return`<section class="callout warn"><b>Não há dados de mercado suficientes para esse modelo e ano.</b><p>Peça duas cotações (uma loja e uma plataforma de compra instantânea) e informe a melhor no campo de oferta.</p></section>`;
+ const m=e.model,keys=['dealer_tradein','private_sale','instant_buyer'],tr=e.monthly_trend_pct;
+ return`<section class="card"><header><h2>Valor de mercado: ${brl(e.market_value)}</h2><p>Preço provável de fechamento numa venda entre particulares para o seu ${esc(e.label)}. Anunciado hoje por particulares a ~${brl(e.asking_private)} e por lojas a ~${brl(e.asking_dealer)}.</p></header>
+ <div class="stat"><div><b>${nf(m.n_listings)}</b><span>anúncios comparáveis (120 dias)</span></div><div><b>${m.confidence}</b><span>confiança da avaliação (±${pc(m.sigma*1.28,0)})</span></div><div><b>${tr>0?'+':''}${nf(tr,1)}%</b><span>tendência de preço ao mês</span></div><div><b>${e.days_to_sell_private??'—'} dias</b><span>tempo típico para vender</span></div>${e.fipe_gap_pct!=null?`<div><b>${e.fipe_gap_pct>0?'+':''}${nf(e.fipe_gap_pct,1)}%</b><span>mercado vs. FIPE (${brl(e.fipe_reference)})</span></div>`:''}</div>
+ ${e.adjustments.length?`<div class="tw"><table><tbody>${e.adjustments.map(a=>`<tr><td>${a.label}</td><td class="r">${a.pct>0?'+':''}${pc(a.pct)}</td></tr>`).join('')}</tbody></table></div>`:''}
+ ${m.level!=='family'?'<p class="note">Poucos anúncios deste modelo: usamos o comportamento de modelos parecidos da mesma categoria.</p>':''}</section>
+ <div class="opts">${keys.map(k=>{const c=e.channels[k];return`<div class="opt${k===e.recommended?' best':''}">${head(c.label,'',k===e.recommended?'<span class="pill good">Recomendado</span>':'')}
+ <div class="big">${brl(c.net)}<br><small>no bolso${S.u.saldo?' após quitar o saldo':''}</small></div>
+ ${dl([['Valor',brl(c.value)],['Mínimo',brl(c.low)],['Máximo',brl(c.high)],['Custos',brl(c.costs)]])}
+ <p class="note">${c.from_dealer_offer?'Usando a oferta que você recebeu. ':''}Base: ${{family:'negócios fechados deste modelo',pooled:'negócios de modelos parecidos',prior:'referência de mercado'}[c.ratio_source]}.</p>
+ <button class="btn sm ${e.chosen===k?'acc':'ghost'}" data-chip="u.canal" data-v="${k}" aria-pressed="${e.chosen===k}">${e.chosen===k?'Usando no plano':'Usar no plano'}</button></div>`;}).join('')}</div>
+ <section class="callout${e.recommended==='private_sale'?'':' good'}"><b>${e.recommended==='private_sale'?`Vender por conta própria rende ${brl(e.gap_private_vs_dealer)} a mais.`:`A troca na loja vale a conveniência: a diferença é de ${brl(e.gap_private_vs_dealer)}.`}</b>
+ <p>${e.recommended==='private_sale'?`Compensa se você consegue esperar cerca de ${e.days_to_sell_private||30} dias. Exija vistoria cautelar, receba por TED/PIX confirmado antes de entregar o carro e comunique a venda ao Detran no mesmo dia.`:'Use a nossa faixa como piso e peça uma cotação de compra instantânea para negociar. Compare sempre o troco (preço do 0 km menos avaliação), não a avaliação isolada.'}${tr<-0.5?` Os preços deste modelo estão caindo ${nf(-tr,1)}% ao mês: esperar custa dinheiro.`:''}</p></section>
+ ${S.u.oferta>0?`<section class="card"><header><h2>Ajude a melhorar as avaliações</h2><p>Envie de forma anônima a oferta de ${brl(S.u.oferta)} que você recebeu. Ela entra na base de negócios reais que calibra as avaliações de troca.</p></header><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" data-report>Enviar oferta</button><span id="repmsg" class="copied" aria-live="polite"></span></div></section>`:''}
+ ${e.priors_used.length?`<p class="disc">${e.priors_used.join(' ')}</p>`:''}`;}
+
+function fPag(){return`<section class="card"><header><h2>Premissas de negociação e crédito</h2><p>Taxas de referência para o perfil médio; troque pelas que o banco ou a loja oferecerem.</p></header>
+<div class="fields">${numIn('f.desc','Desconto negociado sobre a tabela',{suf:'%',step:.5,hint:'De 3% a 8% é comum; fim de mês e de trimestre ajudam'})}${numIn('f.descVista','Desconto extra para pagar à vista',{suf:'%',step:.5})}${numIn('f.taxa','Taxa do CDC',{suf:'% a.m.',step:.01})}${numIn('f.tarifas','Tarifas do contrato',{pre:'R$',step:50,hint:'Cadastro, registro de contrato e avaliação do bem'})}${numIn('f.promo','Taxa promocional da montadora',{suf:'% a.m.',step:.01})}${numIn('f.promoEnt','Entrada mínima da promoção',{suf:'%',step:5})}${numIn('f.promoPrazo','Prazo da promoção',{suf:'meses',step:6})}${numIn('f.cdi','CDI esperado',{suf:'% a.a.',step:.25,hint:'Usamos o rendimento líquido de 15% de IR'})}</div>
+${chips('f.prazo',[[24,'24 meses'],[36,'36'],[48,'48'],[60,'60']],{label:'Prazo do CDC',num:1})}</section>`;}
+function oPag(){const c=R.car,F=R.finance,b=F.best,ch=F.options.find(o=>o.id===F.chosen),comp=F.installment_share_income;
+ const cards=F.options.map(o=>`<div class="opt${o.id===b?' best':''}${o.ok?'':' off'}">${head(o.name,'',o.id===b?'<span class="pill good">Menor custo</span>':o.ok?'':'<span class="pill warn">Não fecha</span>')}
+ <div class="big">${o.n?`${o.n}× ${brl(o.parc)}`:brl(o.total)}<br><small>${o.n?`entrada de ${brl(o.down)}`:'pagamento único'}</small></div>
+ ${dl([['Total pago',brl(o.total)],['CET',o.n?pc(o.cet)+' a.a.':'—'],['Custo em valor presente',brl(o.pv)],['vs. melhor opção',o.vs_best?'+'+brl(o.vs_best):'—']])}
+ <p class="note">${esc(o.note).replace(/R\$ ([\d,]+)/g,(m,x)=>'R$ '+x.replace(/,/g,'.'))}</p>
+ ${o.ok?`<button class="btn sm ${F.chosen===o.id?'acc':'ghost'}" data-chip="f.escolha" data-v="${o.id}" aria-pressed="${F.chosen===o.id}">${F.chosen===o.id?'Usando no plano':'Usar no plano'}</button>`:''}</div>`).join('');
+ return`<section class="card"><header><h2>${esc(nome(c))} ${esc(c.version)}</h2><p>Tabela ${brl(c.price)} → preço negociado ${brl(F.P)} (−${nf(S.f.desc,1)}%).</p></header>
+ ${dl([['Seu usado'+(R.used?` (${R.used.channels[R.used.chosen].label.toLowerCase()})`:''),brl(F.trade_net)],['Dinheiro para entrada',brl(S.p.cash)],['Total disponível para entrada',brl(F.E)]])}</section>
+ <div class="opts">${cards}</div>
+ ${ch.n?`<section class="callout${ch.parc>S.p.parcMax||comp>.3?' warn':' good'}"><b>Parcela de ${brl(ch.parc)}: ${pc(comp)} da renda.</b><p>${ch.parc>S.p.parcMax?`Passa ${brl(ch.parc-S.p.parcMax)} do seu limite confortável. Alongue o prazo, aumente a entrada ou desça uma versão.`:comp>.3?'Acima de 30% da renda, o banco tende a recusar ou pedir mais entrada.':'Cabe no seu orçamento e dentro do limite de 30% da renda que os bancos usam.'}</p></section>`:''}
+ <section class="card"><header><h2>E o consórcio?</h2><p>Sem juros, mas você só recebe o carro quando for contemplado.</p></header>
+ ${F.consorcio.carta>0?dl([['Carta de crédito',brl(F.consorcio.carta)],['Parcela estimada (80 meses)',brl(F.consorcio.parc)],['Taxa de administração + fundo de reserva','~18% no total'],['Contemplação','Sorteio ou lance; sem data garantida']]):'<p class="note">Você já cobre o valor à vista.</p>'}</section>
+ <p class="disc">Tabela Price com IOF (0,38% + 0,0082% ao dia, teto de 365 dias) e tarifas financiados. Seguro prestamista é opcional e não pode ser imposto (venda casada, art. 39 do CDC). Peça sempre o CET por escrito.</p>`;}
+
+function fCustos(){return`<section class="card"><header><h2>Premissas de custo</h2><p>Preços médios de referência; ajuste para a sua cidade.</p></header>
+<div class="fields">${numIn('c.gas','Gasolina',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.eta','Etanol',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.die','Diesel S10',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.kwh','Energia em casa',{pre:'R$',suf:'/kWh',step:.01})}${numIn('c.kwh_pub','Recarga pública',{pre:'R$',suf:'/kWh',step:.05})}
+<div class="field"><label for="f-c-ipva">IPVA (${S.p.uf})</label><div class="inp"><input id="f-c-ipva" type="number" step="0.05" data-k="c.ipva" value="${R?R.costs.ipva_rate:''}"><span>% a.a.</span></div><span class="hint">Alíquota de referência; elétricos e híbridos têm isenção ou redução em vários estados</span></div>
+${numIn('c.emplac','Emplacamento e 1º licenciamento',{pre:'R$',step:50})}${numIn('c.seg','Cotação real de seguro (opcional)',{pre:'R$',suf:'/ano',step:100,hint:'Deixe 0 para usar nossa estimativa'})}</div>
+${chips('c.anos',[[2,'2 anos'],[3,'3 anos'],[4,'4 anos'],[5,'5 anos'],[6,'6 anos']],{label:'Por quanto tempo pretende ficar com o carro',num:1})}</section>`;}
+const COLS={parc:'var(--ink)',ins:'var(--accent)',ipva:'#7C8B9A',fuel:'#C9A227',service:'#4F8A6E'};
+function oCustos(){const c=R.car,C=R.costs,m=C.monthly,t=C.tco,sg=C.insurance,f=C.fuel;
+ const parts=[['parc','Parcela'],['ins','Seguro'],['ipva','IPVA'],['fuel','Combustível/energia'],['service','Revisões']];
+ const own=t.monthly-t.fuel/(12*t.years);
+ return`<section class="card"><header><h2>Custo mensal de ter o ${esc(nome(c))}: ${brl(m.total)}</h2><p>Primeiro ano, com o pagamento escolhido.</p></header>
+ <div class="stack" role="img" aria-label="Composição do custo mensal">${parts.map(([k])=>m[k]>0?`<i style="width:${m[k]/m.total*100}%;background:${COLS[k]}"></i>`:'').join('')}</div>
+ <div class="legend">${parts.map(([k,l])=>`<div><i style="background:${COLS[k]}"></i>${l}<b>${brl(m[k])}</b></div>`).join('')}</div>
+ <p class="note">Consumo: ${f.label}, ${f.source}; ${nf(S.p.kmMes)} km/mês ≈ ${brl(f.rs_km*1000)} a cada 1.000 km.</p></section>
+ <section class="card"><header><h2>Seguro estimado: ${brl(sg.quote||sg.annual)} por ano</h2><p>${sg.quote?'Usando a sua cotação.':`Faixa provável entre ${brl(sg.low)} e ${brl(sg.high)}, cobertura compreensiva com franquia normal (~${brl(sg.deductible)}).`}</p></header>
+ <div class="tw"><table><thead><tr><th>O que pesa no preço</th><th class="r">Efeito</th></tr></thead><tbody>${sg.factors.filter(([,v])=>v!==1).map(([l,v])=>`<tr><td>${l}</td><td class="r">${(v>1?'+':'−')+pc(Math.abs(v-1),0)}</td></tr>`).join('')}</tbody></table></div>
+ <ul class="why"><li>Cote com um corretor em pelo menos 3 seguradoras; para o mesmo perfil a diferença passa de 30% com frequência.</li><li>Seguro da loja não é obrigatório para fechar a compra nem o financiamento.</li><li>Proteção veicular de associação é mais barata, mas confira o registro na SUSEP (LC 213/2025) e as regras de rateio.</li></ul></section>
+ <section class="card"><header><h2>Custo total em ${t.years} anos: ${brl(t.total)} (${brl(t.monthly)}/mês)</h2><p>Tudo o que sai do seu bolso, menos o que o carro valerá na revenda. É o número certo para comparar modelos.</p></header>
+ <div class="tw"><table><thead><tr><th>Modelo</th><th class="r">Depreciação</th><th class="r">Juros</th><th class="r">Seguro + IPVA</th><th class="r">Energia + revisões</th><th class="r">Custo/mês</th></tr></thead><tbody>
+ ${C.tco_compare.map(x=>`<tr${x.id===c.id?' class="best"':''}><td><b>${esc(x.name)}</b><br><span class="hint">${esc(x.version)}</span></td><td class="r">${brl(x.depreciation)}</td><td class="r">${brl(x.interest)}</td><td class="r">${brl(x.insurance+x.ipva)}</td><td class="r">${brl(x.fuel+x.service)}</td><td class="r"><b>${brl(x.monthly)}</b></td></tr>`).join('')}
+ </tbody></table></div><p class="note">Revenda estimada em ${t.years} anos: ${brl(t.resale)}. A depreciação usa a curva de mercado de cada marca; chinesas recentes perdem valor mais rápido.</p></section>
+ <section class="callout"><b>Carro por assinatura: ~${brl(C.subscription_monthly)}/mês</b><p>Inclui seguro, IPVA e revisões, sem combustível. Comprar sai por ${brl(own)}/mês no mesmo critério. ${C.subscription_monthly<own?'Para o seu uso a assinatura fica mais barata: vale cotar.':'Comprar sai mais barato no seu horizonte.'}</p></section>`;}
+
+function fProp(){if(!S.q)return'<section class="card"><p class="note">Carregando propostas de exemplo…</p></section>';const ex=S.q.some(q=>q.ex);
+ return`<section class="card"><header><h2>Propostas recebidas</h2><p>${ex?'<span class="pill acc">Exemplos</span> Substitua pelos números reais das lojas.':'Edite os campos; o ranking recalcula sozinho.'}</p></header>
+ ${S.q.map((q,i)=>`<div class="q"><div class="qh"><h3>${esc(q.loja)}</h3><div style="display:flex;gap:6px;align-items:center">${q.ex?'<span class="pill acc">Exemplo</span>':''}<button class="btn sm ghost" data-delq="${i}">Remover</button></div></div>
+ <div class="fields">${txtIn(`q.${i}.loja`,'Loja')}${numIn(`q.${i}.preco`,'Preço do 0 km',{pre:'R$',step:500})}${S.u.tem?numIn(`q.${i}.aval`,'Avaliação do seu usado',{pre:'R$',step:500}):''}${numIn(`q.${i}.ent`,'Entrada em dinheiro',{pre:'R$',step:1000})}${numIn(`q.${i}.taxa`,'Taxa',{suf:'% a.m.',step:.01})}${numIn(`q.${i}.prazo`,'Prazo (0 = à vista)',{suf:'meses',step:6})}${numIn(`q.${i}.brinde`,'Brindes que você usaria',{pre:'R$',step:100})}</div>
+ ${tog(`q.${i}.emplac`,'Emplacamento incluso')}</div>`).join('')}
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-addq>Adicionar proposta</button>${ex?'<button class="btn ghost" data-clearq>Limpar exemplos</button>':''}</div></section>`;}
+function oProp(){const ev=R.quotes;if(!ev.length)return'';const b=ev[0];
+ return`<section class="card"><header><h2>Melhor proposta: ${esc(b.loja)}</h2><p>Custo real = o que você paga (parcelas a valor presente) + o que seu usado valeria fora da loja (${brl(b.used_alt)}) + emplacamento se não incluso − brindes.</p></header>
+ <div class="tw"><table><thead><tr><th>Loja</th><th class="r">Troco</th><th class="r">Parcela</th><th class="r">Custo real</th><th class="r">vs. melhor</th></tr></thead><tbody>
+ ${ev.map(x=>`<tr${x===b?' class="best"':''}><td><b>${esc(x.loja)}</b>${x.example?' <span class="pill acc">exemplo</span>':''}</td><td class="r">${brl(x.troco)}</td><td class="r">${x.parc?`${x.prazo}× ${brl(x.parc)}`:'à vista'}</td><td class="r"><b>${brl(x.real_cost)}</b></td><td class="r">${x===b?'—':'+'+brl(x.vs_best)}</td></tr>`).join('')}
+ </tbody></table></div><p class="note">Troco é o preço do 0 km menos a avaliação do usado. Leve a melhor proposta por escrito para as outras lojas cobrirem.</p></section>`;}
+
+function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),e=R.used,m=R.costs.monthly,t=R.costs.tco,teto=c.price*.98,mes=new Date().getMonth();
+ const ch=e?e.channels[e.chosen]:null;
+ return`<section class="callout good"><b>Compre o ${esc(nome(c))} ${esc(c.version)} por até ${brl(F.P)}${e?`, ${e.chosen==='private_sale'?'venda o seu usado por conta própria':e.chosen==='instant_buyer'?'venda o seu usado para uma plataforma de compra instantânea':'use o seu usado na troca'}`:''} e pague com ${o.name.toLowerCase()}.</b>
+ <p>Custo mensal de ter o carro: ${brl(m.total)}${o.n?`, sendo ${o.n} parcelas de ${brl(o.parc)}`:''}. Em ${t.years} anos, já descontada a revenda, o custo total fica em ${brl(t.total)}.</p></section>
+ <div class="opts">
+  <div class="opt"><span class="lbl">Preço-alvo</span><div class="big">${brl(F.P)}</div>${dl([['Tabela',brl(c.price)],['Não pague mais que',brl(teto)],['Desconto-alvo',nf(S.f.desc,1)+'%']])}</div>
+  <div class="opt"><span class="lbl">Seu usado</span><div class="big">${ch?brl(ch.net):'—'}</div>${e?dl([['Canal',ch.label],['Valor de mercado',brl(e.market_value)],['Piso na troca',brl(e.channels.dealer_tradein.low)]]):'<p class="note">Sem troca</p>'}</div>
+  <div class="opt"><span class="lbl">Pagamento</span><div class="big">${o.n?`${o.n}× ${brl(o.parc)}`:brl(o.total)}</div>${dl([['Modalidade',o.name],['Entrada',brl(o.down)],['CET',o.n?pc(o.cet)+' a.a.':'—']])}</div>
+  <div class="opt"><span class="lbl">Seguro e IPVA (1º ano)</span><div class="big">${brl((m.ins+m.ipva)*12)}</div>${dl([['Seguro',brl(m.ins*12)],['IPVA '+S.p.uf,brl(m.ipva*12)],['Franquia estimada',brl(R.costs.insurance.deductible)]])}</div>
+ </div>
+ <section class="card"><header><h2>Checklist</h2></header><div class="phase">
+  <div><h3>Antes de ir à loja</h3><ul class="check"><li>Peça uma cotação de compra instantânea do seu usado: é o seu piso real, não a FIPE.</li><li>Faça simulação de crédito no seu banco e anote o CET.</li><li>Cote o seguro do ${esc(nome(c))} com um corretor (CEP e perfil reais).</li><li>Agende test drive e confira recalls do modelo.</li></ul></div>
+  <div><h3>Na negociação</h3><ul class="check"><li>Negocie o preço do 0 km primeiro e só depois fale do usado.</li><li>Peça proposta por escrito com troco, taxa, CET e prazo de entrega.</li><li>Recuse seguro prestamista, garantia estendida ou acessórios condicionados à venda.</li><li>${mes>=9?'Fim de ano: estoque de ano-modelo antigo costuma ter desconto maior.':'Fim de mês e de trimestre: vendedores têm meta e cedem mais.'}</li>${c.brand_origin==='cn'?'<li>Marca chinesa: confirme garantia da bateria, rede de assistência na sua cidade e prazo de peças.</li>':''}</ul></div>
+  <div><h3>No fechamento</h3><ul class="check"><li>Confira na nota fiscal o valor, a versão, a cor e o ano/modelo.</li><li>${e&&e.chosen==='private_sale'?'Venda do usado: comunique a venda ao Detran e só entregue o carro com o dinheiro compensado.':'Usado na troca: assine a ATPV-e só com o valor acordado escrito.'}</li><li>IPVA do 0 km é proporcional aos meses restantes do ano da compra.</li><li>Ative o seguro antes de sair da loja.</li></ul></div>
+ </div></section>
+ <section class="card"><header><h2>Levar o resumo</h2><p>Copie o texto e mande para o seu WhatsApp ou e-mail.</p></header><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn acc" data-copy>Copiar resumo</button><span id="copymsg" class="copied" aria-live="polite"></span></div><div id="copyfall"></div></section>
+ <p class="disc">Atenção para 2027: a Reforma Tributária começa a valer para veículos (CBS, IPI zerado fora da Zona Franca e Imposto Seletivo). O efeito nos preços de tabela ainda não está definido; se a compra puder esperar, compare preços de dezembro e janeiro.</p>`;}
+function resumoTxt(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),e=R.used,m=R.costs.monthly,t=R.costs.tco;
+ return[`PLANO DE COMPRA — ${nome(c)} ${c.version}`,`Preço-alvo: ${brl(F.P)} (tabela ${brl(c.price)}; teto ${brl(c.price*.98)})`,
+  e?`Usado (${e.label}): mercado ${brl(e.market_value)}; ${e.channels[e.chosen].label} → ${brl(e.channels[e.chosen].net)}; troca mínima aceitável ${brl(e.channels.dealer_tradein.low)}`:'Sem usado na troca',
+  `Pagamento: ${o.name}${o.n?` — entrada ${brl(o.down)} + ${o.n}x ${brl(o.parc)} (CET ${pc(o.cet)} a.a.)`:` — ${brl(o.total)}`}`,
+  `Seguro estimado: ${brl(m.ins*12)}/ano · IPVA ${S.p.uf}: ${brl(m.ipva*12)}/ano`,`Custo mensal total (1º ano): ${brl(m.total)}`,`Custo total em ${t.years} anos, já descontada a revenda: ${brl(t.total)}`].join('\n');}
+
+/* ---------- Render ---------- */
+function renderAside(){if(!R){$('#aside').innerHTML='';return;}const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),m=R.costs.monthly,e=R.used;
+ $('#aside').innerHTML=`<div class="sheet"><span class="eyebrow">Sua negociação</span><div><h2>${esc(nome(c))}</h2><div class="sub">${esc(c.version)} · ${c.fuel_label}</div></div>
+ <dl><dt>Preço de tabela</dt><dd>${brl(c.price)}</dd><dt>Preço-alvo</dt><dd>${brl(F.P)}</dd><dt>Seu usado</dt><dd>${e?brl(e.channels[e.chosen].net):'—'}</dd><dt>Dinheiro</dt><dd>${brl(S.p.cash)}</dd>
+ <dt>Pagamento</dt><dd>${o.n?`${o.n}× ${brl(o.parc)}`:'À vista'}</dd><dt>Seguro + IPVA</dt><dd>${brl(m.ins+m.ipva)}/mês</dd><dt>Energia + revisões</dt><dd>${brl(m.fuel+m.service)}/mês</dd></dl>
+ <div class="total"><span>Custo mensal<br>de ter o carro</span><b>${brl(m.total)}</b></div></div>
+ <p class="disc">Preços de tabela, taxas e alíquotas são referências de nov/2026. Confirme na concessionária, com o banco e com a seguradora antes de fechar.</p>`;}
+function renderBanner(){const syn=R&&R.used&&R.used.model.synthetic_share>0;
+ $('#banner').innerHTML=ERR?`<div class="banner">${esc(ERR)}</div>`:syn?'<div class="banner"><b>Ambiente de demonstração:</b> a avaliação do usado roda sobre dados de mercado sintéticos. Conecte feeds reais de anúncios e transações para valores de verdade.</div>':'';}
+function renderSteps(){$('#steps').innerHTML=STEPS.map((s,i)=>`<button type="button" data-step="${i}"${i===S.step?' aria-current="step"':''} class="${i<S.step?'done':''}"><span class="n">${i+1}</span>${s.t}</button>`).join('');}
+function render(){const s=STEPS[S.step];renderSteps();renderBanner();
+ $('#main').innerHTML=`<div class="intro"><h1 style="font-size:1.3rem">${s.h}</h1><p>${s.p}</p></div>${s.form?s.form():''}<div id="out" style="display:flex;flex-direction:column;gap:14px">${R?s.out():'<p class="note">Calculando…</p>'}</div>
+ <div class="navbtns">${S.step>0?`<button class="btn ghost" data-go="${S.step-1}">Voltar</button>`:'<span></span>'}${S.step<STEPS.length-1?`<button class="btn acc" data-go="${S.step+1}">Próximo: ${STEPS[S.step+1].t}</button>`:''}</div>`;
+ renderAside();}
+function refresh(){renderBanner();if($('#out'))$('#out').innerHTML=R?STEPS[S.step].out():'';renderAside();}
+
+document.addEventListener('input',ev=>{const el=ev.target;
+ if(el.dataset.flt!=null){S.flt[el.dataset.flt]=el.value;save();const pos=el.selectionStart;refresh();const n=document.getElementById(el.id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}return;}
+ const k=el.dataset.k;if(!k)return;
+ let v=el.type==='checkbox'?el.checked:el.type==='number'?parseFloat(el.value):el.value;
+ if(el.type==='number'&&!isFinite(v))v=k==='c.ipva'?null:0;
+ if(k==='u.ano')v=+v;
+ set(k,v);
+ if(k==='p.uf')S.c.ipva=null;
+ if(k==='u.brand'){const f=FAM.find(x=>x.brand===v);S.u.family_id=f.family_id;S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
+ if(k==='u.family_id'){const f=FAM.find(x=>x.family_id===v);S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
+ const qm=k.match(/^q\.(\d+)\./);if(qm)S.q[+qm[1]].ex=false;
+ save();
+ const full=el.dataset.full!=null||k==='u.tem'||k==='p.uf';
+ if(full)render();
+ queue(full);
+});
+document.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.step!=null||d.go!=null){S.step=+(d.step??d.go);save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
+ if(d.chip){let v=d.num!=null?+d.v:d.v;if(d.multi!=null){const a=get(d.chip);const i=a.indexOf(v);i>=0?a.splice(i,1):a.push(v);}else set(d.chip,v);save();render();queue(true);return;}
+ if(d.dot){set(d.dot,+d.v);save();render();queue(true);return;}
+ if(d.pick){S.car=d.pick;S.f.escolha=null;if(S.q&&S.q.some(q=>q.ex))S.q=null;save();queue(true);return;}
+ const blank=()=>({loja:'Concessionária '+String.fromCharCode(65+(S.q||[]).length),preco:R.car.price,aval:0,ent:S.p.cash,taxa:1.89,prazo:48,emplac:false,brinde:0,ex:false});
+ if(d.addq!=null){S.q.push(blank());save();render();queue(false);return;}
+ if(d.delq!=null){S.q.splice(+d.delq,1);if(!S.q.length)S.q=[blank()];save();render();queue(false);return;}
+ if(d.clearq!=null){S.q=[blank()];save();render();queue(false);return;}
+ if(d.reset!=null){S=clone(DEF);save();R=null;render();await simulate();render();return;}
+ if(d.report!=null){const msg=$('#repmsg');try{const r=await fetch(API+'/deals/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:'dealer_tradein',family_id:S.u.family_id,model_year:S.u.ano,km:S.u.km,uf:S.p.uf,price:S.u.oferta})});msg.textContent=r.ok?'Obrigado! Oferta registrada.':'Não foi possível enviar agora.';}catch(e){msg.textContent='Não foi possível enviar agora.';}return;}
+ if(d.copy!=null){const txt=resumoTxt(),msg=$('#copymsg');
+   const fall=()=>{$('#copyfall').innerHTML=`<textarea class="copyfall" readonly>${esc(txt)}</textarea>`;const ta=$('#copyfall textarea');ta.focus();ta.select();msg.textContent='Selecione e copie o texto abaixo.';};
+   try{navigator.clipboard.writeText(txt).then(()=>{msg.textContent='Resumo copiado.';},fall);}catch(e){fall();}return;}
+});
+(async()=>{render();
+ try{FAM=await (await fetch(API+'/used/families')).json();}catch(e){FAM=[];}
+ if(FAM.length&&!FAM.some(f=>f.family_id===S.u.family_id)){S.u.brand=FAM[0].brand;S.u.family_id=FAM[0].family_id;}
+ await simulate();render();})();
+</script>

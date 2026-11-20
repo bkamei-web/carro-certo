@@ -1,0 +1,216 @@
+"""Carro Certo API."""
+from __future__ import annotations
+import copy
+import os
+import threading
+from contextlib import asynccontextmanager
+from datetime import date
+from typing import Literal
+from fastapi import FastAPI, HTTPException, Header, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from . import db, pricing
+from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
+from .valuation import engine, ingest
+
+
+DEFAULT_STATE = {
+    "p": {"uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
+          "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3},
+          "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": 3},
+    "car": None,
+    "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": True, "rev": True,
+          "hist": "nenhum", "saldo": 0, "oferta": 0, "fipe": 0, "canal": None},
+    "f": {"desc": 4, "descVista": 2, "taxa": 1.89, "prazo": 48, "promo": 0.99, "promoPrazo": 36, "promoEnt": 50,
+          "cdi": 12.5, "tarifas": 1200, "escolha": None},
+    "c": {**DEFAULT_PRICES, "emplac": 950, "anos": 4, "ipva": None, "seg": 0},
+    "q": None,
+}
+
+
+def _merge(base, over):
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            _merge(base[k], v)
+        else:
+            base[k] = v
+    return base
+
+
+def startup():
+    n = db.init_db()
+    if n == 0 and os.environ.get("CARROCERTO_SYNTHETIC", "1") == "1":  # dev bootstrap; production loads real feeds via /api/admin/ingest
+        from .valuation import synthetic
+        synthetic.generate()
+    pricing.catalog.cache_clear()
+    threading.Thread(target=lambda: engine.channel_ratios("hy-hb20"), daemon=True).start()  # warm caches
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    startup()
+    yield
+
+
+app = FastAPI(title="Carro Certo API", version="0.2.0", lifespan=lifespan,
+              description="Compra de carro 0 km no Brasil: recomendação, avaliação de usado por mercado, crédito, seguro e custo total.")
+
+
+# ---------------- reference data ----------------
+@app.get("/api/health")
+def health():
+    with db.session() as con:
+        n_l = con.execute("SELECT COUNT(*), AVG(synthetic) FROM listings").fetchone()
+        n_t = con.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+    return {"ok": True, "as_of": AS_OF, "catalog_versions": len(pricing.catalog()), "listings": n_l[0], "transactions": n_t,
+            "synthetic_share": round(n_l[1] or 0, 2)}
+
+
+@app.get("/api/catalog")
+def catalog(body: str | None = None, fuel: str | None = None, brand: str | None = None, max_price: float | None = None,
+            origin: str | None = None, q: str | None = None):
+    out = []
+    for c in pricing.catalog():
+        if body and c["body"] != body or fuel and c["fuel"] != fuel or brand and c["brand"].lower() != brand.lower() \
+                or max_price and c["price"] > max_price or origin and c["brand_origin"] != origin:
+            continue
+        if q and q.lower() not in f"{c['brand']} {c['model']} {c['version']}".lower():
+            continue
+        out.append(c)
+    return {"as_of": AS_OF, "count": len(out), "items": out}
+
+
+@app.get("/api/used/families")
+def used_families():
+    with db.session() as con:
+        rows = con.execute("""SELECT f.family_id, f.brand, f.model, f.body, f.first_year, f.last_year, COUNT(l.id) n_listings
+                              FROM used_families f LEFT JOIN listings l USING(family_id)
+                              GROUP BY f.family_id ORDER BY f.brand, f.model""").fetchall()
+    return [dict(r) for r in rows]
+
+
+class UsedIn(BaseModel):
+    family_id: str
+    model_year: int = Field(ge=1990, le=REF_YEAR + 1)
+    km: int = Field(ge=0, le=600000)
+    uf: str = "SP"
+    condition: Literal["excelente", "bom", "regular", "ruim"] = "bom"
+    single_owner: bool = False
+    dealer_service: bool = False
+    history: Literal["nenhum", "sinistro", "leilao"] = "nenhum"
+    outstanding_loan: float = 0
+    dealer_offer: float = 0
+    fipe_reference: float = 0
+
+
+@app.post("/api/used/valuation")
+def used_valuation(x: UsedIn):
+    try:
+        return engine.value_used(**x.model_dump())
+    except KeyError:
+        raise HTTPException(404, "Modelo não encontrado")
+    except LookupError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/api/used/market/{family_id}")
+def used_market(family_id: str):
+    return engine.market_stats(family_id)
+
+
+class DealReport(BaseModel):
+    channel: Literal["private_sale", "dealer_tradein", "instant_buyer", "auction"]
+    family_id: str
+    model_year: int
+    km: int | None = None
+    uf: str | None = None
+    price: float = Field(gt=5000)
+    closed_on: date | None = None
+
+
+@app.post("/api/deals/report")
+def report_deal(d: DealReport):
+    """Buyers report real offers/sales. This crowdsourced closing data feeds the channel ratios."""
+    row = d.model_dump()
+    row.update(source="user_report", closed_on=(d.closed_on or date.today()).isoformat())
+    return ingest.ingest_transactions([row])
+
+
+# ---------------- simulation ----------------
+def _used_from_state(st):
+    u = st["u"]
+    if not u.get("tem") or not u.get("family_id"):
+        return None
+    try:
+        return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], u["estado"], bool(u["dono"]),
+                                 bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0), float(u.get("fipe") or 0))
+    except (KeyError, LookupError):
+        return None
+
+
+def _seed_quotes(car, st, used):
+    m = used["market_value"] if used else 0
+    L = car["price"]
+    rd = lambda x: round(x / 100) * 100
+    return [{"loja": "Concessionária A", "preco": rd(L * .97), "aval": rd(m * .90), "ent": st["p"]["cash"], "taxa": 1.89, "prazo": 48, "emplac": True, "brinde": 0, "ex": True},
+            {"loja": "Concessionária B", "preco": rd(L * .94), "aval": rd(m * .84), "ent": st["p"]["cash"], "taxa": 1.99, "prazo": 48, "emplac": False, "brinde": 1500, "ex": True},
+            {"loja": "Feirão da montadora", "preco": L, "aval": rd(m * .88), "ent": st["p"]["cash"], "taxa": .99, "prazo": 36, "emplac": True, "brinde": 0, "ex": True}]
+
+
+def _clean(o):
+    return {k: v for k, v in o.items() if not k.startswith("_") and k != "loan"}
+
+
+@app.post("/api/simulate")
+def simulate(state: dict):
+    st = _merge(copy.deepcopy(DEFAULT_STATE), state)
+    if st["p"]["uf"] not in IPVA:
+        raise HTTPException(422, "UF inválida")
+    recs = pricing.recommend(st)
+    car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
+    st["car"] = car["id"]
+    used = _used_from_state(st)
+    trade_net = used["channels"][st["u"].get("canal") or used["recommended"]]["net"] if used else 0.0
+    if used:
+        used["chosen"] = st["u"].get("canal") or used["recommended"]
+    fo = pricing.fin_options(car, st, trade_net)
+    chosen = fo.pop("_chosen")
+    a = pricing.annual_costs(car, st)
+    P = fo["P"]
+    ins = pricing.insurance(car, P, st["p"])
+    monthly = {"parc": chosen["parc"] if chosen["n"] else 0, "ins": a["ins"] / 12, "ipva": a["ipva"] / 12,
+               "fuel": a["fuel"] / 12, "service": a["service"] / 12}
+    monthly["total"] = sum(monthly.values())
+    t = pricing.tco(car, st, trade_net)
+    compare = [car["id"]] + [r["id"] for r in recs if r["id"] != car["id"]][:3]
+    tco_cmp = [{"id": cid, "name": f"{pricing.car_by_id(cid)['brand']} {pricing.car_by_id(cid)['model']}",
+                "version": pricing.car_by_id(cid)["version"], **pricing.tco(pricing.car_by_id(cid), st, trade_net)} for cid in compare]
+    quotes = st["q"] or _seed_quotes(car, st, used)
+    rec_car = next(r for r in recs if r["id"] == car["id"])
+    return {
+        "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
+        "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label")}},
+        "used": used,
+        "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
+        "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
+                  "ipva_rate": pricing.ipva_rate(st), "tco": t, "tco_compare": tco_cmp, "subscription_monthly": P * .021},
+        "quotes": pricing.rank_quotes(quotes, st, used),
+    }
+
+
+# ---------------- admin ingestion ----------------
+def _auth(token):
+    if not ADMIN_TOKEN or token != ADMIN_TOKEN:
+        raise HTTPException(403, "Admin desativado ou token inválido")
+
+
+@app.post("/api/admin/ingest/{kind}")
+async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFile, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    rows = ingest.read_csv((await file.read()).decode("utf-8-sig"))
+    return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows)
+
+
+@app.get("/")
+def index():
+    return FileResponse(ROOT / "web" / "index.html")

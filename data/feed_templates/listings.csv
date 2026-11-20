@@ -1,0 +1,3 @@
+source,external_id,brand,model,version,model_year,km,uf,seller_type,asking_price,listed_on,delisted_on
+partner_classifieds,AB123,Chevrolet,Onix LT 1.0,LT,2021,48000,SP,private,72900,2026-11-02,
+dealer_dms,ST-998,Toyota,Corolla XEi 2.0,XEi,2020,61000,PR,dealer,119900,2026-10-20,2026-11-08

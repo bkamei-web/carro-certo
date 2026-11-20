@@ -1,0 +1,61 @@
+# Carro Certo — backend v0.2
+
+A tool that walks someone through buying a new car in Brazil: it recommends models, values their used car from market data (not FIPE), compares credit options, estimates insurance and total cost of ownership, and ranks dealer offers. A FastAPI backend does all the calculations; the web client (`web/index.html`) only displays them.
+
+```bash
+pip install -r requirements.txt
+uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
+pytest -q                              # 12 tests
+docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
+```
+
+On first start with an empty database, the app generates a **synthetic market** (about 42k listings and 7.5k transactions). Every row is marked `synthetic=1`, and the web app shows a warning banner whenever a valuation relies on synthetic data. Set `CARROCERTO_SYNTHETIC=0` in production.
+
+## Trade-in valuation: based on the market, not on FIPE
+
+FIPE is a monthly national average of asking prices. Throughout 2026 it has run ahead of closed deals: transaction indices and dealer appraisal data show popular models, Onix, Hilux and Civic among them, trading 10–15% below it. The engine therefore never uses FIPE as an input. When the user enters a FIPE value, it is only shown next to the result as a gap.
+
+| Step | What it does | Data |
+|---|---|---|
+| 1. Comparable listings | Takes the last 120 days of asking prices for the same model family. Recent listings carry more weight (half-life of 45 days). Outliers more than 4× the robust spread are dropped (typos, scams, cars matched to the wrong model). | `listings` |
+| 2. Price model | Weighted ridge regression of `log(price / reference new price)` on age, age², km, region (N/NE/CO/S vs. SE), private vs. dealer seller, and listing date. It yields the asking price for the user's exact car, the price trend per month, and an 80% interval. Models with fewer than 40 listings fall back to a model pooled across their body type, and confidence is shown as low. | `listings` |
+| 3. Asking price → closed price | Per sales channel (private sale, dealer trade-in, instant buyer, auction), the closed price is expressed as a share of the predicted private asking price. The ratio is estimated from that model's own transactions, falls back to all models when there are few, and finally to fixed reference values. | `transactions` |
+| 4. What listings can't show | Condition and accident or auction history are reference adjustments for now, and the response flags them as such (`priors_used`). They should be replaced with inspection data. | — |
+
+The response includes the value for each channel with a range, the net amount after any outstanding loan, the recommended channel, the typical days to sell, the monthly price trend, retention vs. a new car, the number of comparable listings, the confidence level and the share of synthetic data used.
+
+**Data the buyers themselves provide:** `POST /api/deals/report` stores the trade-in offers buyers type in the app as transactions. These feed the closing ratios directly, so the more people use the app, the better the dealer trade-in estimates get. The web client asks for this in step 3.
+
+### Data sources for production (to be licensed; do not scrape)
+- **Asking prices:** partner APIs from classifieds sites and stock feeds from dealer management systems.
+- **Closed prices:** transaction indices built from registered financing contracts (B3 vehicle liens) and dealer appraisal platforms; auction results for the instant-buyer and wholesale channels.
+- **Matching listings to models:** `FamilyResolver` uses alias lists (longest alias wins, so "Onix Plus" is matched before "Onix"). It should be extended to the version level with a FIPE code ↔ version map; the FIPE code is used here only as an identifier, not as a price.
+
+Feed formats: `data/feed_templates/*.csv`. Load with `python -m scripts.ingest listings file.csv`, or `POST /api/admin/ingest/{listings|transactions}` with the `x-admin-token` header. Then run `python -m scripts.ingest purge-synthetic`.
+
+## New-car catalog
+`data/catalog_new.csv` has 146 versions from 23 brands, including the Chinese brands: BYD, GWM, Caoa Chery, Omoda, Jaecoo, Geely, Leapmotor, GAC, Zeekr and JAC, plus GM's China-built EVs. `price_source` marks each price as `press_2026` (a published price found in the press) or `estimate` (my estimate, to be confirmed). Next step: a daily price feed from the automakers. Prices for Chinese brands change often, with frequent promotional batches.
+
+The annual depreciation assumed for each brand (`dep_rate`) drives the cost-of-ownership calculation and the "Resale" score. Chinese newcomers are set to 0.19–0.22 a year, against 0.08–0.10 for Toyota/Honda. These should be recalibrated with the valuation engine once real data is flowing.
+
+## API
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/health` | Data volumes and synthetic share |
+| GET | `/api/catalog?body=&fuel=&brand=&origin=cn&max_price=&q=` | New-car catalog |
+| GET | `/api/used/families` | Used-car models (brand → model → years) |
+| POST | `/api/used/valuation` | Market valuation of a used car |
+| GET | `/api/used/market/{family_id}` | Prices by year, trend, days to sell |
+| POST | `/api/deals/report` | Buyer-reported offer or sale |
+| POST | `/api/simulate` | Full scenario: recommendation, used car, credit, costs, total cost of ownership, offers |
+| POST | `/api/admin/ingest/{kind}` | Feed upload (token required) |
+
+## Reference assumptions (`app/config.py`, Nov/2026)
+CDC rate 1.89% a.m.; automaker promotional rate 0.99% a.m. with 50% down; CDI 12.5% a.a. (15% income tax deducted); contract fees R$1,200; IOF 0.38% + 0.0082% per day; IPVA by state; fuel at R$6.25 gasoline, R$4.19 ethanol, R$6.05 diesel, R$0.95/kWh at home and R$2.00/kWh public. Insurance is an estimate based on ~3.1% of the car's value adjusted for driver profile, state, model and electrification. It should be replaced with quotes from an insurance partner.
+
+## Roadmap
+1. Licensed listing and transaction feeds; remove the synthetic data.
+2. Valuation at version level (trim tiers) and inspection data for condition.
+3. Automaker price feed and promotions; daily catalog updates.
+4. Real credit and insurance quotes (Open Finance / partners).
+5. Postgres, jobs to refit the model on each data load, monitoring of valuation error against reported closed deals.

@@ -1,0 +1,229 @@
+"""Market-based used-car valuation.
+
+Pipeline (FIPE is never an input; it is only compared against at the end):
+ 1. Comparables: recent asking prices for the same model family (listings table).
+ 2. Hedonic model: weighted ridge regression of log(price / reference new price) on age, age²,
+    km, region, seller type and listing recency. Recent listings weigh more (half-life 45 days).
+    Families with too few listings fall back to a pooled model for their body type.
+ 3. Asking -> closed price: ratios per sales channel learned from closed transactions
+    (licensed indices, dealer appraisal logs, auctions, user-reported deals), shrunk toward
+    pooled ratios and then toward priors when data is thin.
+ 4. Adjustments that listings can't observe (condition, accident/auction history) are priors.
+"""
+from __future__ import annotations
+import math
+from dataclasses import dataclass
+from datetime import date
+from functools import lru_cache
+import numpy as np
+from ..config import (REGION, REF_YEAR, CHANNEL_PRIORS, CHANNEL_PRIOR_WEIGHT,
+                      CONDITION_ADJ, HISTORY_ADJ)
+from .. import db
+
+HALF_LIFE_DAYS = 45
+WINDOW_DAYS = 120
+MIN_FAMILY_N = 40
+REGIONS = ["N", "NE", "CO", "S"]  # SE is the base level
+CHANNEL_LABEL = {"private_sale": "Venda para particular", "dealer_tradein": "Troca na concessionária",
+                 "instant_buyer": "Compra instantânea / lojista", "auction": "Leilão / repasse"}
+
+
+def _today(con) -> date:
+    row = con.execute("SELECT MAX(listed_on) FROM listings").fetchone()[0]
+    return date.fromisoformat(row) if row else date.today()
+
+
+def _features(age, km, uf, dealer, days_ago):
+    reg = REGION.get(uf, "SE")
+    a = max(age, 0.0)
+    return [1.0, a, a * a, km / 10000.0, *[1.0 if reg == r else 0.0 for r in REGIONS],
+            1.0 if dealer else 0.0, days_ago / 30.0]
+
+
+@dataclass
+class Fit:
+    beta: np.ndarray
+    sigma: float
+    n: int
+    level: str          # "family" | "pooled:<body>"
+    dom_median: float | None
+    synthetic_share: float
+    as_of: date
+
+    def predict_log(self, age, km, uf, dealer=False, days_ago=0.0):
+        return float(np.dot(self.beta, _features(age, km, uf, dealer, days_ago)))
+
+    @property
+    def monthly_trend(self):
+        return math.exp(-self.beta[-1]) - 1  # beta is per month in the past; forward trend is the negative
+
+
+def _fit_rows(rows, ref_price_of, today, level):
+    X, y, w, dom, syn = [], [], [], [], 0
+    for r in rows:
+        listed = date.fromisoformat(r["listed_on"])
+        days_ago = (today - listed).days
+        if days_ago > WINDOW_DAYS:
+            continue
+        age = REF_YEAR - r["model_year"] + (today.month - 6) / 12
+        X.append(_features(age, r["km"], r["uf"], r["seller_type"] == "dealer", days_ago))
+        y.append(math.log(r["asking_price"] / ref_price_of(r["family_id"])))
+        w.append(0.5 ** (days_ago / HALF_LIFE_DAYS))
+        syn += r["synthetic"]
+        if r["delisted_on"]:
+            dom.append((date.fromisoformat(r["delisted_on"]) - listed).days)
+    if len(y) < 15:
+        return None
+    X, y, w = np.array(X), np.array(y), np.array(w)
+
+    def solve(mask):
+        Xm, ym, wm = X[mask], y[mask], w[mask]
+        lam = np.eye(X.shape[1]) * 0.5
+        lam[0, 0] = 0.0
+        sw = np.sqrt(wm)[:, None]
+        return np.linalg.solve((Xm * sw).T @ (Xm * sw) + lam, (Xm * sw).T @ (ym * sw[:, 0]))
+
+    beta = solve(np.ones(len(y), bool))
+    res = y - X @ beta
+    mad = np.median(np.abs(res - np.median(res))) * 1.4826 or 1e-6
+    keep = np.abs(res) < 4 * mad                      # drop typos, scams, wrong-family matches
+    beta = solve(keep)
+    res = (y - X @ beta)[keep]
+    sigma = float(np.sqrt(np.average(res ** 2, weights=w[keep])))
+    return Fit(beta, sigma, int(keep.sum()), level, float(np.median(dom)) if dom else None,
+               syn / len(rows), today)
+
+
+@lru_cache(maxsize=512)
+def _fit_cached(family_id: str, data_version: int) -> Fit | None:
+    with db.session() as con:
+        fam = con.execute("SELECT * FROM used_families WHERE family_id=?", (family_id,)).fetchone()
+        if not fam:
+            return None
+        today = _today(con)
+        refs = {r["family_id"]: r["ref_new_price"] for r in con.execute("SELECT family_id, ref_new_price FROM used_families")}
+        rows = con.execute("SELECT * FROM listings WHERE family_id=?", (family_id,)).fetchall()
+        fit = _fit_rows(rows, refs.get, today, "family") if len(rows) >= MIN_FAMILY_N else None
+        if fit is None:  # fallback: same body type, all families, prices relative to each ref_new_price
+            rows = con.execute("SELECT l.* FROM listings l JOIN used_families f USING(family_id) WHERE f.body=?",
+                               (fam["body"],)).fetchall()
+            fit = _fit_rows(rows, refs.get, today, f"pooled:{fam['body']}")
+        return fit
+
+
+def data_version(con) -> int:
+    a = con.execute("SELECT COALESCE(MAX(id),0) FROM listings").fetchone()[0]
+    b = con.execute("SELECT COALESCE(MAX(id),0) FROM transactions").fetchone()[0]
+    return a * 1_000_003 + b
+
+
+def get_fit(family_id: str) -> Fit | None:
+    with db.session() as con:
+        v = data_version(con)
+    return _fit_cached(family_id, v)
+
+
+@lru_cache(maxsize=512)
+def _channel_ratios(family_id: str, data_version: int):
+    """Ratio closed price / predicted private ask, per channel. family -> pooled -> prior."""
+    fit = get_fit(family_id)
+    with db.session() as con:
+        refs = {r["family_id"]: (r["ref_new_price"], r["body"]) for r in con.execute("SELECT family_id, ref_new_price, body FROM used_families")}
+        rows = con.execute("SELECT * FROM transactions").fetchall()
+    pooled, fam = {c: [] for c in CHANNEL_PRIORS}, {c: [] for c in CHANNEL_PRIORS}
+    for t in rows:
+        f = fit if t["family_id"] == family_id else get_fit(t["family_id"])
+        if not f or t["family_id"] not in refs:
+            continue
+        days_ago = (f.as_of - date.fromisoformat(t["closed_on"])).days
+        age = REF_YEAR - t["model_year"] + (f.as_of.month - 6) / 12
+        ask = refs[t["family_id"]][0] * math.exp(f.predict_log(age, t["km"] or 13000 * max(age, 1), t["uf"] or "SP", False, days_ago))
+        ratio = t["price"] / ask
+        if 0.4 < ratio < 1.3:
+            pooled[t["channel"]].append(ratio)
+            if t["family_id"] == family_id:
+                fam[t["channel"]].append(ratio)
+    out = {}
+    for c, prior in CHANNEL_PRIORS.items():
+        k = CHANNEL_PRIOR_WEIGHT
+        p_n = len(pooled[c])
+        p_est = (p_n * float(np.median(pooled[c])) + k * prior) / (p_n + k) if p_n else prior
+        f_n = len(fam[c])
+        est = (f_n * float(np.median(fam[c])) + k * p_est) / (f_n + k) if f_n else p_est
+        out[c] = {"ratio": est, "n_family": f_n, "n_pooled": p_n,
+                  "source": "family" if f_n >= k else "pooled" if p_n >= k else "prior"}
+    return out
+
+
+def channel_ratios(family_id: str):
+    with db.session() as con:
+        v = data_version(con)
+    return _channel_ratios(family_id, v)
+
+
+def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
+               dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
+               fipe_reference=0.0, private_sale_costs=450.0):
+    with db.session() as con:
+        fam = con.execute("SELECT * FROM used_families WHERE family_id=?", (family_id,)).fetchone()
+    if not fam:
+        raise KeyError(family_id)
+    fit = get_fit(family_id)
+    if fit is None:
+        raise LookupError("Sem dados de mercado suficientes para este modelo")
+    age = REF_YEAR - model_year + (fit.as_of.month - 6) / 12
+    ref = fam["ref_new_price"]
+    log_ask = fit.predict_log(age, km, uf, dealer=False)
+    ask_private = ref * math.exp(log_ask)
+    ask_dealer = ref * math.exp(fit.predict_log(age, km, uf, dealer=True))
+    adj = [("Estado de conservação", CONDITION_ADJ[condition]), ("Histórico", HISTORY_ADJ[history]),
+           ("Único dono", 0.02 if single_owner else 0.0), ("Revisões em concessionária", 0.02 if dealer_service else 0.0)]
+    adj_factor = 1 + sum(a for _, a in adj)
+    ratios = channel_ratios(family_id)
+    z = 1.2816  # 80% interval
+    channels = {}
+    for c, r in ratios.items():
+        mid = ask_private * r["ratio"] * adj_factor
+        val = dealer_offer if (c == "dealer_tradein" and dealer_offer > 0) else mid
+        costs = private_sale_costs if c == "private_sale" else 0.0
+        channels[c] = {"label": CHANNEL_LABEL[c], "value": round(val), "low": round(mid * math.exp(-z * fit.sigma)),
+                       "high": round(mid * math.exp(z * fit.sigma)), "ratio_to_ask": round(r["ratio"], 3),
+                       "ratio_source": r["source"], "n_transactions": r["n_family"], "costs": costs,
+                       "net": round(val - costs - outstanding_loan),
+                       "from_dealer_offer": bool(c == "dealer_tradein" and dealer_offer > 0)}
+    del channels["auction"]
+    market = channels["private_sale"]["value"]
+    gap = channels["private_sale"]["net"] - channels["dealer_tradein"]["net"]
+    rec = "private_sale" if gap > max(4000, 0.06 * channels["dealer_tradein"]["net"]) else "dealer_tradein"
+    n, level = fit.n, fit.level
+    confidence = "alta" if level == "family" and n >= 150 and fit.sigma < 0.12 else \
+                 "média" if level == "family" and n >= MIN_FAMILY_N else "baixa"
+    dom = fit.dom_median
+    return {
+        "family_id": family_id, "label": f"{fam['brand']} {fam['model']} {model_year}",
+        "market_value": market, "asking_private": round(ask_private * adj_factor),
+        "asking_dealer": round(ask_dealer * adj_factor), "adjustments": [{"label": l, "pct": a} for l, a in adj if a],
+        "channels": channels, "recommended": rec, "gap_private_vs_dealer": round(gap),
+        "days_to_sell_private": round(dom) if dom else None,
+        "monthly_trend_pct": round(fit.monthly_trend * 100, 2),
+        "retention_vs_new": round(market / ref, 3), "ref_new_price": ref,
+        "fipe_reference": fipe_reference or None,
+        "fipe_gap_pct": round((market / fipe_reference - 1) * 100, 1) if fipe_reference else None,
+        "model": {"level": level, "n_listings": n, "sigma": round(fit.sigma, 3), "confidence": confidence,
+                  "as_of": fit.as_of.isoformat(), "synthetic_share": round(fit.synthetic_share, 2)},
+        "priors_used": ["Estado de conservação e histórico são ajustes de referência (ainda sem dados de vistoria)."]
+                       + [f"Razão de fechamento '{CHANNEL_LABEL[c]}' usa valor de referência (poucas transações)."
+                          for c, r in ratios.items() if r["source"] == "prior" and c != "auction"],
+    }
+
+
+def market_stats(family_id: str):
+    fit = get_fit(family_id)
+    with db.session() as con:
+        fam = con.execute("SELECT * FROM used_families WHERE family_id=?", (family_id,)).fetchone()
+        rows = con.execute("""SELECT model_year, COUNT(*) n, AVG(asking_price) avg_ask, AVG(km) avg_km
+                              FROM listings WHERE family_id=? GROUP BY model_year ORDER BY model_year""", (family_id,)).fetchall()
+    return {"family_id": family_id, "brand": fam["brand"], "model": fam["model"],
+            "by_year": [dict(r) for r in rows],
+            "monthly_trend_pct": round(fit.monthly_trend * 100, 2) if fit else None,
+            "days_to_sell_median": fit.dom_median if fit else None, "model_level": fit.level if fit else None}

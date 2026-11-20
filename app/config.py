@@ -1,0 +1,45 @@
+"""Market parameters. Every number here is a reference value with a date.
+Replace with live feeds (ANP, BCB/Focus, SEFAZ) in production; see README."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+DB_PATH = Path(os.environ.get("CARROCERTO_DB", ROOT / "carrocerto.db"))
+ADMIN_TOKEN = os.environ.get("CARROCERTO_ADMIN_TOKEN", "")  # empty = admin routes disabled
+AS_OF = "2026-11"
+REF_YEAR = 2026
+
+# IPVA, automobile (flex/gasoline), % a.a. Reference rates; confirm with each SEFAZ.
+# EV/hybrid exemptions differ by state and are not modelled.
+IPVA = {"AC": 2, "AL": 3, "AP": 3, "AM": 3, "BA": 2.5, "CE": 3, "DF": 3.5, "ES": 2, "GO": 3.75,
+        "MA": 2.5, "MT": 3, "MS": 3, "MG": 4, "PA": 2.5, "PB": 2.5, "PR": 1.9, "PE": 3, "PI": 2.5,
+        "RJ": 4, "RN": 3, "RS": 3, "RO": 3, "RR": 3, "SC": 2, "SP": 4, "SE": 2.5, "TO": 2}
+# Relative insurance risk by state (theft/robbery and repair-cost proxy). Calibrate with insurer quotes.
+INS_UF = {"AC": .85, "AL": .95, "AP": .9, "AM": 1, "BA": 1.05, "CE": 1.05, "DF": 1, "ES": .95, "GO": 1.05,
+          "MA": .95, "MT": 1, "MS": .95, "MG": 1, "PA": 1.05, "PB": .95, "PR": .95, "PE": 1.1, "PI": .9,
+          "RJ": 1.3, "RN": 1, "RS": 1, "RO": .95, "RR": .85, "SC": .9, "SP": 1.2, "SE": .95, "TO": .9}
+REGION = {**{u: "N" for u in ["AC", "AP", "AM", "PA", "RO", "RR", "TO"]},
+          **{u: "NE" for u in ["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"]},
+          **{u: "CO" for u in ["DF", "GO", "MT", "MS"]},
+          **{u: "SE" for u in ["ES", "MG", "RJ", "SP"]},
+          **{u: "S" for u in ["PR", "RS", "SC"]}}
+
+DEFAULT_PRICES = {"gas": 6.25, "eta": 4.19, "die": 6.05, "kwh": 0.95, "kwh_pub": 2.00}
+DEFAULT_FINANCE = {"cdc_rate": 1.89, "promo_rate": 0.99, "promo_term": 36, "promo_down": 50,
+                   "cdi": 12.5, "fees": 1200, "ir_on_cdi": 0.15}
+IOF_FIXED, IOF_DAILY = 0.0038, 0.000082
+
+# Used-car channel priors, as a share of the model-predicted PRIVATE ASKING price.
+# The engine replaces these with ratios learned from transaction data (shrinkage, k = prior weight).
+CHANNEL_PRIORS = {
+    "private_sale": 0.94,   # private ask -> private closed deal
+    "dealer_tradein": 0.82, # dealer trade-in appraisal (on top of new-car purchase)
+    "instant_buyer": 0.79,  # instant-buy platforms / dealer buys outright
+    "auction": 0.72,
+}
+CHANNEL_PRIOR_WEIGHT = 25
+DEALER_LISTING_PREMIUM_PRIOR = 0.08
+# Adjustments not observable in listings (need inspection data) — priors, flagged as such in output.
+CONDITION_ADJ = {"excelente": 0.03, "bom": 0.0, "regular": -0.07, "ruim": -0.15}
+HISTORY_ADJ = {"nenhum": 0.0, "sinistro": -0.12, "leilao": -0.25}
