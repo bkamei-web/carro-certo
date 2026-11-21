@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from functools import lru_cache
 from statistics import median
+from datetime import date
 from . import db
 from .config import IPVA, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR
 
@@ -136,26 +137,41 @@ def fin_options(c, st, trade_net):
     pv = P * (1 - f["descVista"] / 100)
     out.append({"id": "vista", "name": "À vista", "ok": E >= pv, "down": pv, "parc": 0, "n": 0, "total": pv, "pv": pv,
                 "cet": 0, "short": max(0, pv - E),
-                "note": (f"Sobram R$ {E - pv:,.0f} entre usado e dinheiro." if E - pv > 500 else "Usa o usado e o dinheiro disponíveis.")
-                if E >= pv else f"Faltam R$ {pv - E:,.0f} para pagar à vista."})
+                "note": (f"Sobram {_brl(E - pv)} entre usado e dinheiro." if E - pv > 500 else "Usa o usado e o dinheiro disponíveis.")
+                if E >= pv else f"Faltam {_brl(pv - E)} para pagar à vista."})
     i = f["taxa"] / 100
     d1 = min(E, max(trade_net, 0)) if i < r else E
     l = loan(P - d1, i, int(f["prazo"]), f["tarifas"])
     if l:
         out.append({"id": "cdc", "name": "Financiamento bancário (CDC)", "ok": True, "down": d1, "parc": l["parc"], "n": l["n"],
                     "total": d1 + l["total"], "pv": d1 + l["parc"] * ann_pv(r, l["n"]), "cet": l["cet"], "iof": l["iof"], "loan": l,
-                    "note": f"Taxa {f['taxa']:.2f}% a.m. sobre R$ {P - d1:,.0f}; IOF de R$ {l['iof']:,.0f} e tarifas embutidos."})
-    ip = f["promo"] / 100
-    dmin = L * f["promoEnt"] / 100
-    okp = E >= dmin
-    d2 = (max(dmin, min(E, trade_net)) if ip < r else E) if okp else dmin
-    lp = loan(L - d2, ip, int(f["promoPrazo"]), f["tarifas"])
-    if lp:
-        out.append({"id": "promo", "name": "Taxa promocional da montadora", "ok": okp, "down": d2, "parc": lp["parc"], "n": lp["n"],
-                    "total": d2 + lp["total"], "pv": d2 + lp["parc"] * ann_pv(r, lp["n"]), "cet": lp["cet"], "iof": lp["iof"], "loan": lp,
-                    "short": max(0, dmin - E),
-                    "note": f"Sobre o preço de tabela (R$ {L:,.0f}), sem o desconto negociado." if okp
-                    else f"Exige entrada de {f['promoEnt']:.0f}% (R$ {dmin:,.0f}); faltam R$ {dmin - E:,.0f}."})
+                    "note": f"Taxa {f['taxa']:.2f}".replace(".", ",") + f"% a.m. sobre {_brl(P - d1)}; IOF de {_brl(l['iof'])} e tarifas embutidos."})
+    meta = f.get("_promo", {"name": "Taxa promocional da montadora", "on_list_price": True})
+    if meta is not None and f.get("promo") is not None:
+        ip = f["promo"] / 100
+        base_price = L if meta.get("on_list_price", True) else P
+        dmin = base_price * (f.get("promoEnt") or 0) / 100
+        okp = E >= dmin
+        d2 = (max(dmin, min(E, trade_net)) if ip < r else E) if okp else dmin
+        lp = loan(base_price - d2, ip, int(f.get("promoPrazo") or f["prazo"]), f["tarifas"])
+        if lp:
+            terms = (f"Sobre o preço de tabela ({_brl(L)}), sem o desconto negociado." if meta.get("on_list_price", True)
+                     else f"Taxa média do banco da montadora sobre o preço negociado; confirme a sua com o banco.")
+            if meta.get("valid_until"):
+                terms += f" Campanha válida até {date.fromisoformat(meta['valid_until']):%d/%m/%Y}."
+            out.append({"id": "promo", "name": meta["name"], "ok": okp, "down": d2, "parc": lp["parc"], "n": lp["n"],
+                        "total": d2 + lp["total"], "pv": d2 + lp["parc"] * ann_pv(r, lp["n"]), "cet": lp["cet"], "iof": lp["iof"], "loan": lp,
+                        "short": max(0, dmin - E), "source": meta.get("source"),
+                        "note": terms if okp else f"Exige entrada de {f['promoEnt']:.0f}% ({_brl(dmin)}); faltam {_brl(dmin - E)}."})
+    cap = f.get("_captive")
+    if cap:
+        d3 = min(E, max(trade_net, 0)) if cap["rate"] / 100 < r else E
+        lc = loan(P - d3, cap["rate"] / 100, int(f["prazo"]), f["tarifas"])
+        if lc:
+            out.append({"id": "captive", "name": cap["name"], "ok": True, "down": d3, "parc": lc["parc"], "n": lc["n"],
+                        "total": d3 + lc["total"], "pv": d3 + lc["parc"] * ann_pv(r, lc["n"]), "cet": lc["cet"], "iof": lc["iof"],
+                        "loan": lc, "source": cap["source"],
+                        "note": "Taxa média do banco da montadora sobre o preço negociado; confirme a sua com o banco."})
     ok = [o for o in out if o["ok"]]
     best = min(ok, key=lambda o: o["pv"]) if ok else next((o for o in out if o["id"] == "cdc"), out[0])
     chosen = next((o for o in out if o["id"] == f.get("escolha") and o["ok"]), best)

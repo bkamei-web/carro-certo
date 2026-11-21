@@ -213,14 +213,15 @@ const DEF={step:0,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:3},
   car:null,
   u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,canal:null},
-  f:{desc:4,descVista:2,taxa:1.89,prazo:48,promo:0.99,promoPrazo:36,promoEnt:50,cdi:12.5,tarifas:1200,escolha:null},
+  f:{desc:4,descVista:2,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
   c:{gas:6.25,eta:4.19,die:6.05,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''}};
+const NULLABLE=new Set(['c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi']);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
 let S=clone(DEF),R=null,FAM=[],busy=null,ERR='';
-try{const s=localStorage.getItem('carrocerto.v2');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
-const save=()=>{try{localStorage.setItem('carrocerto.v2',JSON.stringify(S));}catch(e){}};
+try{const s=localStorage.getItem('carrocerto.v3');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
+const save=()=>{try{localStorage.setItem('carrocerto.v3',JSON.stringify(S));}catch(e){}};
 const get=k=>k.split('.').reduce((o,x)=>o==null?o:o[x],S);
 function set(k,v){const a=k.split('.');let o=S;for(let i=0;i<a.length-1;i++)o=o[a[i]];o[a[a.length-1]]=v;}
 const $=s=>document.querySelector(s);
@@ -242,7 +243,7 @@ function queue(full){clearTimeout(busy);busy=setTimeout(async()=>{await simulate
 
 /* ---------- UI helpers ---------- */
 const fid=k=>'f-'+k.replace(/\./g,'-');
-function numIn(k,label,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp">${o.pre?`<span>${o.pre}</span>`:''}<input id="${fid(k)}" type="number" inputmode="decimal" data-k="${k}" value="${v??''}" step="${o.step||1}" min="${o.min??0}"${o.max!=null?` max="${o.max}"`:''}>${o.suf?`<span>${o.suf}</span>`:''}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
+function numIn(k,label,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp">${o.pre?`<span>${o.pre}</span>`:''}<input id="${fid(k)}" type="number" inputmode="decimal" data-k="${k}" value="${v??''}"${o.ph!=null?` placeholder="${o.ph}"`:''} step="${o.step||1}" min="${o.min??0}"${o.max!=null?` max="${o.max}"`:''}>${o.suf?`<span>${o.suf}</span>`:''}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function txtIn(k,label,o={}){return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><input id="${fid(k)}" type="text" data-k="${k}" value="${esc(get(k))}" placeholder="${o.ph||''}"></div></div>`;}
 function sel(k,label,opts,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><select id="${fid(k)}" data-k="${k}"${o.full?' data-full':''}>${opts.map(([val,l])=>`<option value="${esc(val)}"${String(val)===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function chips(k,opts,o={}){const v=get(k);return`<div class="field"><span class="lbl">${o.label||''}</span><div class="chips" role="group" aria-label="${o.label||''}">${opts.map(([val,l])=>{const on=o.multi?v.includes(val):String(v)===String(val);return`<button type="button" class="chip" aria-pressed="${on}" data-chip="${k}" data-v="${val}"${o.multi?' data-multi':''}${o.num?' data-num':''}>${l}</button>`;}).join('')}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
@@ -260,7 +261,7 @@ const STEPS=[
  {t:'Seu perfil',h:'O que você precisa',p:'Conte como você usa o carro e o que pesa na decisão. Os valores abaixo são um exemplo; ajuste e tudo recalcula.',form:fPerfil,out:oPerfil},
  {t:'Carros',h:'Os modelos que mais combinam com você',p:'A nota mostra o quanto cada carro combina com você: parte do que você disse que importa e perde pontos quando algo conflita com o que você precisa, como orçamento, lugares ou câmbio. Abra "Por que essa nota?" em cada carro.',form:fCarros,out:oCarros},
  {t:'Seu usado',h:'Quanto o seu carro vale no mercado de verdade',p:'A avaliação vem de anúncios e negócios fechados recentes do mesmo modelo, ajustados por ano, quilometragem, região e canal de venda.',form:fUsado,out:oUsado},
- {t:'Pagamento',h:'À vista, CDC ou taxa de montadora',p:'Comparamos as opções pelo custo em valor presente: quanto cada uma custa hoje, considerando que o dinheiro parado renderia CDI líquido de IR.',form:fPag,out:oPag},
+ {t:'Pagamento',h:'À vista, CDC ou taxa de montadora',p:'Comparamos à vista, financiamento bancário, campanhas e o banco da montadora pelo custo em valor presente, com as taxas de hoje do Banco Central.',form:fPag,out:oPag},
  {t:'Seguro e custos',h:'Seguro, IPVA e custo real de ter o carro',p:'O preço é só a entrada. Aqui entram seguro, IPVA, combustível, revisões e a depreciação até a próxima troca.',form:fCustos,out:oCustos},
  {t:'Propostas',h:'Compare as propostas das concessionárias',p:'O ranking usa o custo real, que inclui o que seu usado valeria fora da loja, para não cair no truque da avaliação alta com desconto baixo.',form:fProp,out:oProp},
  {t:'Seu plano',h:'Seu plano de compra',p:'O resumo para levar à concessionária, com o preço-alvo, a estratégia para o usado e o checklist de fechamento.',out:oPlano},
@@ -355,9 +356,19 @@ function oUsado(){const e=R.used;if(!S.u.tem)return`<section class="callout"><b>
  ${S.u.oferta>0?`<section class="card"><header><h2>Ajude a melhorar as avaliações</h2><p>Envie de forma anônima a oferta de ${brl(S.u.oferta)} que você recebeu. Ela entra na base de negócios reais que calibra as avaliações de troca.</p></header><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn ghost" data-report>Enviar oferta</button><span id="repmsg" class="copied" aria-live="polite"></span></div></section>`:''}
  ${e.priors_used.length?`<p class="disc">${e.priors_used.join(' ')}</p>`:''}`;}
 
-function fPag(){return`<section class="card"><header><h2>Premissas de negociação e crédito</h2><p>Taxas de referência para o perfil médio; troque pelas que o banco ou a loja oferecerem.</p></header>
-<div class="fields">${numIn('f.desc','Desconto negociado sobre a tabela',{suf:'%',step:.5,hint:'De 3% a 8% é comum; fim de mês e de trimestre ajudam'})}${numIn('f.descVista','Desconto extra para pagar à vista',{suf:'%',step:.5})}${numIn('f.taxa','Taxa do CDC',{suf:'% a.m.',step:.01})}${numIn('f.tarifas','Tarifas do contrato',{pre:'R$',step:50,hint:'Cadastro, registro de contrato e avaliação do bem'})}${numIn('f.promo','Taxa promocional da montadora',{suf:'% a.m.',step:.01})}${numIn('f.promoEnt','Entrada mínima da promoção',{suf:'%',step:5})}${numIn('f.promoPrazo','Prazo da promoção',{suf:'meses',step:6})}${numIn('f.cdi','CDI esperado',{suf:'% a.a.',step:.25,hint:'Usamos o rendimento líquido de 15% de IR'})}</div>
-${chips('f.prazo',[[24,'24 meses'],[36,'36'],[48,'48'],[60,'60']],{label:'Prazo do CDC',num:1})}</section>`;}
+function fPag(){const E=R?R.rates.effective:{};const ph=v=>v==null?'':String(Math.round(v*100)/100).replace('.',',');
+ return`<section class="card"><header><h2>Premissas de negociação e crédito</h2><p>As taxas em branco usam os dados de hoje do Banco Central e as campanhas vigentes. Preencha só se você já tem uma proposta.</p></header>
+<div class="fields">${numIn('f.desc','Desconto negociado sobre a tabela',{suf:'%',step:.5,hint:'De 3% a 8% é comum; fim de mês e de trimestre ajudam'})}${numIn('f.descVista','Desconto extra para pagar à vista',{suf:'%',step:.5})}
+${numIn('f.taxa','Taxa do CDC que você recebeu',{suf:'% a.m.',step:.01,ph:ph(E.taxa),hint:'Em branco: média do mercado'})}${numIn('f.tarifas','Tarifas do contrato',{pre:'R$',step:50,hint:'Cadastro, registro de contrato e avaliação do bem'})}
+${numIn('f.promo','Taxa de condição da montadora que você recebeu',{suf:'% a.m.',step:.01,ph:ph(E.promo),hint:'Em branco: campanha vigente ou banco da montadora'})}${numIn('f.promoEnt','Entrada exigida nessa condição',{suf:'%',step:5,ph:ph(E.promoEnt)})}${numIn('f.promoPrazo','Prazo dessa condição',{suf:'meses',step:6,ph:ph(E.promoPrazo)})}
+${numIn('f.cdi','CDI esperado',{suf:'% a.a.',step:.25,ph:ph(E.taxa!=null?R.rates.cdi_pct:null),hint:'Em branco: Selic de hoje − 0,10; usamos o rendimento líquido de 15% de IR'})}</div>
+${chips('f.prazo',[[24,'24 meses'],[36,'36'],[48,'48'],[60,'60']],{label:'Prazo do financiamento',num:1})}</section>`;}
+function ratesCard(){const T=R.rates,ma=T.market_avg,fmt=v=>nf(v,2)+'% a.m.';
+ const camp=T.campaign;const d=x=>x?x.split('-').reverse().join('/'):'';
+ return`<section class="card"><header><h2>Taxas de hoje</h2><p>${esc(T.source)}${T.week?`, semana de ${d(T.week[0])} a ${d(T.week[1])}`:''}. São médias de todos os contratos de cada banco: a sua taxa depende do seu score, da entrada e do prazo.</p></header>
+ <div class="stat"><div><b>${fmt(ma.month_pct)}</b><span>média do mercado${ma.ref?` (${ma.ref})`:''}</span></div>${T.selic_pct?`<div><b>${nf(T.selic_pct,2)}%</b><span>Selic</span></div>`:''}${T.captive?`<div><b>${fmt(T.captive.month_pct)}</b><span>${esc(T.captive.label)} (banco da ${esc(R.car.brand)})</span></div>`:`<div><b>—</b><span>${esc(R.car.brand)} não tem banco próprio; financia por bancos parceiros</span></div>`}</div>
+ ${camp?`<div class="callout good"><b>${esc(camp.title)}</b><p>${nf(camp.rate_month_pct,2)}% a.m. com ${nf(camp.down_min_pct)}% de entrada, em até ${camp.term_max}x. Válida até ${d(camp.valid_until)}. ${esc(camp.notes)} <a href="${esc(camp.source_url)}" target="_blank" rel="noopener">Fonte</a></p></div>`:''}
+ ${T.best_retail.length?`<div class="tw"><table><thead><tr><th>Bancos de varejo com menor taxa média</th><th class="r">Taxa</th></tr></thead><tbody>${T.best_retail.map(b=>`<tr><td>${esc(b.label)}</td><td class="r">${fmt(b.month_pct)}</td></tr>`).join('')}</tbody></table></div>`:''}</section>`;}
 function oPag(){const c=R.car,F=R.finance,b=F.best,ch=F.options.find(o=>o.id===F.chosen),comp=F.installment_share_income;
  const cards=F.options.map(o=>`<div class="opt${o.id===b?' best':''}${o.ok?'':' off'}">${head(o.name,'',o.id===b?'<span class="pill good">Menor custo</span>':o.ok?'':'<span class="pill warn">Não fecha</span>')}
  <div class="big">${o.n?`${o.n}× ${brl(o.parc)}`:brl(o.total)}<br><small>${o.n?`entrada de ${brl(o.down)}`:'pagamento único'}</small></div>
@@ -367,6 +378,7 @@ function oPag(){const c=R.car,F=R.finance,b=F.best,ch=F.options.find(o=>o.id===F
  return`<section class="card"><header><h2>${esc(nome(c))} ${esc(c.version)}</h2><p>Tabela ${brl(c.price)} → preço negociado ${brl(F.P)} (−${nf(S.f.desc,1)}%).</p></header>
  ${dl([['Seu usado'+(R.used?` (${R.used.channels[R.used.chosen].label.toLowerCase()})`:''),brl(F.trade_net)],['Dinheiro para entrada',brl(S.p.cash)],['Total disponível para entrada',brl(F.E)]])}</section>
  <div class="opts">${cards}</div>
+ ${ratesCard()}
  ${ch.n?`<section class="callout${ch.parc>S.p.parcMax||comp>.3?' warn':' good'}"><b>Parcela de ${brl(ch.parc)}: ${pc(comp)} da renda.</b><p>${ch.parc>S.p.parcMax?`Passa ${brl(ch.parc-S.p.parcMax)} do seu limite confortável. Alongue o prazo, aumente a entrada ou desça uma versão.`:comp>.3?'Acima de 30% da renda, o banco tende a recusar ou pedir mais entrada.':'Cabe no seu orçamento e dentro do limite de 30% da renda que os bancos usam.'}</p></section>`:''}
  <section class="card"><header><h2>E o consórcio?</h2><p>Sem juros, mas você só recebe o carro quando for contemplado.</p></header>
  ${F.consorcio.carta>0?dl([['Carta de crédito',brl(F.consorcio.carta)],['Parcela estimada (80 meses)',brl(F.consorcio.parc)],['Taxa de administração + fundo de reserva','~18% no total'],['Contemplação','Sorteio ou lance; sem data garantida']]):'<p class="note">Você já cobre o valor à vista.</p>'}</section>
@@ -449,7 +461,7 @@ document.addEventListener('input',ev=>{const el=ev.target;
  if(el.dataset.flt!=null){S.flt[el.dataset.flt]=el.value;save();const pos=el.selectionStart;refresh();const n=document.getElementById(el.id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}return;}
  const k=el.dataset.k;if(!k)return;
  let v=el.type==='checkbox'?el.checked:el.type==='number'?parseFloat(el.value):el.value;
- if(el.type==='number'&&!isFinite(v))v=k==='c.ipva'?null:0;
+ if(el.type==='number'&&!isFinite(v))v=NULLABLE.has(k)?null:0;
  if(k==='u.ano')v=+v;
  set(k,v);
  if(k==='p.uf')S.c.ipva=null;

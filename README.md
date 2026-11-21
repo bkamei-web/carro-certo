@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 24 tests
+pytest -q                              # 29 tests (offline; Banco Central responses are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
@@ -103,8 +103,24 @@ The annual depreciation assumed for each brand (`dep_rate`) drives the cost-of-o
 | POST | `/api/simulate` | Full scenario: recommendation, used car, credit, costs, total cost of ownership, offers |
 | POST | `/api/admin/ingest/{kind}` | Feed upload (token required) |
 
+## Live financing conditions (`app/rates.py`)
+- **Banco Central:** three public sources with no API key, cached in SQLite for 24 h. If the Banco Central is down, the last good data is used, then the fallback values in `config.py`.
+  - The weekly average rate of each bank for vehicle loans to individuals (Olinda OData API, "Aquisição de veículos - Prefixado").
+  - The monthly market average (SGS 20749).
+  - The Selic rate (SGS 432); dates in the future are ignored.
+- **Banks shown:** truck, farm-machinery and motorcycle banks are dropped, as are 0% entries. Banks are labelled as automaker bank (GM, Hyundai, RCI, Stellantis, VW, Toyota, Honda…), retail or other lender. BYD, GWM and the other Chinese brands have no captive bank in the data; they lend through partner banks.
+- **Automaker campaigns:** no structured public source exists, so they are curated in `data/promotions.csv` (brand, optional model, rate, minimum down payment, term, end date, whether it applies to list price, source link) and expire on their end date. Today: Nissan Black November, 0% with 60% down, until 02/12/2026.
+- **How the simulation uses them:** any rate the buyer leaves empty is filled with live data.
+  - **CDC rate:** the market average.
+  - **CDI:** Selic − 0.10.
+  - **Automaker option:** the active campaign. With no campaign, the brand bank's average rate on the negotiated price. When a campaign exists, the brand's bank is offered next to it, because the campaign often requires a down payment the buyer doesn't have.
+  - **Rates the buyer types in** (from a real offer) always take precedence.
+  - **Cost of ownership comparisons:** each car is financed on its own brand's conditions.
+- **Where the buyer sees them:** `GET /api/rates?brand=`, the agent tool `taxas_financiamento`, and the "Taxas de hoje" panel in the web payment step. `POST /api/admin/rates/refresh` forces a refresh.
+- **Caveat shown to buyers:** these are weekly averages across every contract a bank signed (new and used cars, all customer profiles). A buyer's own rate depends on credit score, down payment and term.
+
 ## Reference assumptions (`app/config.py`, Nov/2026)
-CDC rate 1.89% a.m.; automaker promotional rate 0.99% a.m. with 50% down; CDI 12.5% a.a. (15% income tax deducted); contract fees R$1,200; IOF 0.38% + 0.0082% per day; IPVA by state; fuel at R$6.25 gasoline, R$4.19 ethanol, R$6.05 diesel, R$0.95/kWh at home and R$2.00/kWh public. Insurance is an estimate based on ~3.1% of the car's value adjusted for driver profile, state, model and electrification. It should be replaced with quotes from an insurance partner.
+Fallbacks when the Banco Central is unavailable: CDC rate 1.96% a.m., CDI 13.65% a.a. (15% income tax deducted); contract fees R$1,200; IOF 0.38% + 0.0082% per day; IPVA by state; fuel at R$6.25 gasoline, R$4.19 ethanol, R$6.05 diesel, R$0.95/kWh at home and R$2.00/kWh public. Insurance is an estimate based on ~3.1% of the car's value adjusted for driver profile, state, model and electrification. It should be replaced with quotes from an insurance partner.
 
 ## Roadmap
 1. Licensed listing and transaction feeds; remove the synthetic data.

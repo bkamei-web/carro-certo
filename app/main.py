@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from . import db, pricing
+from . import db, pricing, rates
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
 from .valuation import engine, ingest
 
@@ -21,8 +21,9 @@ DEFAULT_STATE = {
     "car": None,
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": True, "rev": True,
           "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None},
-    "f": {"desc": 4, "descVista": 2, "taxa": 1.89, "prazo": 48, "promo": 0.99, "promoPrazo": 36, "promoEnt": 50,
-          "cdi": 12.5, "tarifas": 1200, "escolha": None},
+    # None = use live data (Banco Central averages, active automaker campaign or captive bank rate); see rates.py
+    "f": {"desc": 4, "descVista": 2, "taxa": None, "prazo": 48, "promo": None, "promoPrazo": None, "promoEnt": None,
+          "cdi": None, "tarifas": 1200, "escolha": None},
     "c": {**DEFAULT_PRICES, "emplac": 950, "anos": 4, "ipva": None, "seg": 0},
     "q": None,
 }
@@ -44,6 +45,7 @@ def startup():
         synthetic.generate()
     pricing.catalog.cache_clear()
     threading.Thread(target=lambda: engine.channel_ratios("hy-hb20"), daemon=True).start()  # warm caches
+    threading.Thread(target=rates.snapshot, daemon=True).start()  # refresh Banco Central rates if stale
 
 
 @asynccontextmanager
@@ -155,9 +157,10 @@ def _seed_quotes(car, st, used):
     m = used["market_value"] if used else 0
     L = car["price"]
     rd = lambda x: round(x / 100) * 100
-    return [{"loja": "Concessionária A", "preco": rd(L * .97), "aval": rd(m * .90), "ent": st["p"]["cash"], "taxa": 1.89, "prazo": 48, "emplac": True, "brinde": 0, "ex": True},
-            {"loja": "Concessionária B", "preco": rd(L * .94), "aval": rd(m * .84), "ent": st["p"]["cash"], "taxa": 1.99, "prazo": 48, "emplac": False, "brinde": 1500, "ex": True},
-            {"loja": "Feirão da montadora", "preco": L, "aval": rd(m * .88), "ent": st["p"]["cash"], "taxa": .99, "prazo": 36, "emplac": True, "brinde": 0, "ex": True}]
+    return [{"loja": "Concessionária A", "preco": rd(L * .97), "aval": rd(m * .90), "ent": st["p"]["cash"], "taxa": round(st["f"]["taxa"], 2), "prazo": 48, "emplac": True, "brinde": 0, "ex": True},
+            {"loja": "Concessionária B", "preco": rd(L * .94), "aval": rd(m * .84), "ent": st["p"]["cash"], "taxa": round(st["f"]["taxa"] + .1, 2), "prazo": 48, "emplac": False, "brinde": 1500, "ex": True},
+            {"loja": "Feirão da montadora", "preco": L, "aval": rd(m * .88), "ent": st["p"]["cash"],
+             "taxa": round(st["f"]["promo"] if st["f"].get("promo") is not None else st["f"]["taxa"] - .5, 2), "prazo": 36, "emplac": True, "brinde": 0, "ex": True}]
 
 
 def _clean(o):
@@ -172,6 +175,8 @@ def simulate(state: dict):
     recs = pricing.recommend(st)
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
+    f_user = copy.deepcopy(st["f"])
+    rate_info = rates.apply_effective(st, car)
     used = _used_from_state(st)
     trade_net = used["channels"][st["u"].get("canal") or used["recommended"]]["net"] if used else 0.0
     if used:
@@ -186,8 +191,7 @@ def simulate(state: dict):
     monthly["total"] = sum(monthly.values())
     t = pricing.tco(car, st, trade_net)
     compare = [car["id"]] + [r["id"] for r in recs if r["id"] != car["id"]][:3]
-    tco_cmp = [{"id": cid, "name": f"{pricing.car_by_id(cid)['brand']} {pricing.car_by_id(cid)['model']}",
-                "version": pricing.car_by_id(cid)["version"], **pricing.tco(pricing.car_by_id(cid), st, trade_net)} for cid in compare]
+    tco_cmp = [_tco_for(pricing.car_by_id(cid), st, f_user, trade_net) for cid in compare]
     quotes = st["q"] or _seed_quotes(car, st, used)
     rec_car = next(r for r in recs if r["id"] == car["id"])
     return {
@@ -198,13 +202,40 @@ def simulate(state: dict):
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
                   "ipva_rate": pricing.ipva_rate(st), "tco": t, "tco_compare": tco_cmp, "subscription_monthly": P * .021},
         "quotes": pricing.rank_quotes(quotes, st, used),
+        "rates": {**rate_info, "effective": {k: st["f"][k] for k in ("taxa", "cdi", "promo", "promoEnt", "promoPrazo")}},
     }
+
+
+def _tco_for(c, st, f_user, trade_net):
+    """Each compared car is financed on its own brand's conditions (campaign or captive bank)."""
+    s = copy.deepcopy(st)
+    s["car"], s["f"] = c["id"], copy.deepcopy(f_user)
+    rates.apply_effective(s, c)
+    return {"id": c["id"], "name": f"{c['brand']} {c['model']}", "version": c["version"], **pricing.tco(c, s, trade_net)}
+
+
+@app.get("/api/rates")
+def market_rates(brand: str | None = None):
+    """Live financing conditions: Banco Central weekly averages by bank, market average, Selic, active campaigns."""
+    snap = rates.snapshot()
+    banks = snap["banks"] if not brand else [b for b in snap["banks"] if brand in b["brands"] or b["kind"] == "varejo"]
+    return {**snap, "banks": banks, "campaigns": [p for p in rates.promotions() if not brand or p["brand"] == brand]}
 
 
 # ---------------- admin ingestion ----------------
 def _auth(token):
     if not ADMIN_TOKEN or token != ADMIN_TOKEN:
         raise HTTPException(403, "Admin desativado ou token inválido")
+
+
+@app.post("/api/admin/rates/refresh")
+def admin_rates_refresh(x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    try:
+        snap = rates.refresh()
+    except Exception as e:
+        raise HTTPException(502, f"Banco Central indisponível: {e}")
+    return {"week": snap["week"], "banks": len(snap["banks"]), "market_avg": snap["market_avg"], "selic_pct": snap["selic_pct"]}
 
 
 @app.post("/api/admin/ingest/{kind}")

@@ -26,8 +26,9 @@ REGION = {**{u: "N" for u in ["AC", "AP", "AM", "PA", "RO", "RR", "TO"]},
           **{u: "S" for u in ["PR", "RS", "SC"]}}
 
 DEFAULT_PRICES = {"gas": 6.25, "eta": 4.19, "die": 6.05, "kwh": 0.95, "kwh_pub": 2.00}
-DEFAULT_FINANCE = {"cdc_rate": 1.89, "promo_rate": 0.99, "promo_term": 36, "promo_down": 50,
-                   "cdi": 12.5, "fees": 1200, "ir_on_cdi": 0.15}
+# Fallbacks only: live values come from the Banco Central (app/rates.py). BCB Sep/2026: 26.18% a.a.; Selic 13.75%.
+DEFAULT_FINANCE = {"cdc_rate": 1.96, "promo_rate": 0.99, "promo_term": 36, "promo_down": 50,
+                   "cdi": 13.65, "fees": 1200, "ir_on_cdi": 0.15}
 IOF_FIXED, IOF_DAILY = 0.0038, 0.000082
 
 # Used-car channel priors, as a share of the model-predicted PRIVATE ASKING price.

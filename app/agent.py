@@ -13,7 +13,7 @@ import os
 import uuid
 from datetime import date
 import anthropic
-from . import db, pricing
+from . import db, pricing, rates
 from .config import IPVA
 from .valuation import engine, ingest
 
@@ -34,6 +34,7 @@ Regras sobre números
 - Preços de tabela são referências de nov/2026; os marcados como estimativa precisam ser confirmados na concessionária.
 - A avaliação do usado vem de anúncios e negócios fechados recentes. Não use a Tabela FIPE nem peça o valor dela. Se o cliente citar a FIPE, explique que ela é uma média de preços pedidos e hoje está descolada dos negócios reais, por isso a avaliação usa o mercado. Se a ferramenta indicar dados sintéticos (ambiente de demonstração), avise o cliente que os valores do usado são ilustrativos.
 - Compare pagamentos pelo custo em valor presente, não pela parcela. Explique o "troco" (preço do 0 km menos a avaliação do usado) ao falar de propostas.
+- Taxas de financiamento: quando o cliente não informa, o sistema usa dados atuais do Banco Central (média do mercado, taxa média do banco da montadora) e campanhas vigentes das montadoras. Diga sempre de onde veio a taxa e que é média: a taxa dele depende de score, entrada e prazo. Mostre campanhas com a validade e a entrada exigida. Se o cliente tiver uma proposta de banco ou loja, use a taxa dela.
 - Seguro é estimativa: recomende cotar com um corretor.
 - Só registre uma oferta recebida na base de mercado (registrar_oferta_recebida) se o cliente autorizar explicitamente.
 
@@ -77,10 +78,10 @@ TOOLS = [
              "canal": {"type": "string", "enum": ["dealer_tradein", "private_sale", "instant_buyer"]}}},
          "f": {"type": "object", "description": "Premissas de compra e crédito", "properties": {
              "desc": {"type": "number", "description": "% de desconto negociado sobre a tabela"}, "descVista": {"type": "number"},
-             "taxa": {"type": "number", "description": "Taxa do CDC em % a.m."}, "prazo": {"type": "integer"},
-             "promo": {"type": "number"}, "promoPrazo": {"type": "integer"}, "promoEnt": {"type": "number"},
+             "taxa": {"type": "number", "description": "Taxa do CDC em % a.m., só se o cliente tiver uma proposta; senão o sistema usa a média do Banco Central"}, "prazo": {"type": "integer"},
+             "promo": {"type": "number", "description": "Taxa de uma condição de montadora que o cliente recebeu (% a.m.)"}, "promoPrazo": {"type": "integer"}, "promoEnt": {"type": "number", "description": "% de entrada exigida nessa condição"},
              "cdi": {"type": "number"}, "tarifas": {"type": "number"},
-             "escolha": {"type": "string", "enum": ["vista", "cdc", "promo"]}}},
+             "escolha": {"type": "string", "enum": ["vista", "cdc", "promo", "captive"], "description": "promo = campanha da montadora ou banco da montadora; captive = banco da montadora quando há campanha"}}},
          "c": {"type": "object", "description": "Custos", "properties": {
              "gas": {"type": "number"}, "eta": {"type": "number"}, "die": {"type": "number"}, "kwh": {"type": "number"},
              "kwh_pub": {"type": "number"}, "emplac": {"type": "number"}, "anos": {"type": "integer"},
@@ -96,6 +97,10 @@ TOOLS = [
      "description": "Explica em linguagem simples a nota de um carro para o perfil gravado: faixa, como ele vai em cada prioridade do cliente (ótimo/bom/médio/fraco) e quantos pontos perdeu ou ganhou por cada motivo. Use quando o cliente perguntar por que um carro ficou com nota alta ou baixa.",
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["car_id"], "properties": {
          "car_id": {"type": "string", "description": "id do carro, vindo de recomendar_carros ou buscar_catalogo"}}}},
+    {"name": "taxas_financiamento",
+     "description": "Condições de financiamento atuais: taxa média semanal de cada banco no financiamento de veículos (Banco Central), média do mercado, Selic, o banco da montadora da marca e as campanhas vigentes das montadoras (ex.: taxa zero), com validade e fonte.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+         "marca": {"type": "string", "description": "Marca do 0 km, ex. Chevrolet. Se omitida, usa a do carro escolhido."}}}},
     {"name": "buscar_catalogo",
      "description": "Busca versões de carros 0 km no catálogo (146 versões, 23 marcas, incluindo chinesas) por texto, carroceria, motorização, origem ou preço máximo.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
@@ -256,6 +261,23 @@ def t_explicar_nota(st, args):
             "ajustes": e["adjustments"], "alertas": r["warn"], "preco_tabela": r["price"]}
 
 
+def t_taxas_financiamento(st, args):
+    snap = rates.snapshot()
+    brand = args.get("marca")
+    if not brand and st.get("car") and pricing.car_by_id(st["car"]):
+        brand = pricing.car_by_id(st["car"])["brand"]
+    cap = rates.captive_for(brand, snap) if brand else None
+    return {"fonte": snap["source"], "semana": snap["week"], "atualizado_em": snap.get("fetched_at"),
+            "media_mercado_veiculos_pf": snap["market_avg"], "selic_pct": snap["selic_pct"], "cdi_estimado_pct": snap["cdi_est_pct"],
+            "marca": brand, "banco_da_montadora": ({"banco": cap["label"], "taxa_media_pct_am": cap["month_pct"], "taxa_media_pct_aa": cap["year_pct"]}
+                                                   if cap else ("sem banco próprio na base do Banco Central (financia por bancos parceiros)" if brand else None)),
+            "campanhas_vigentes": [p for p in rates.promotions() if not brand or p["brand"] == brand],
+            "bancos_varejo": [{"banco": b["label"], "taxa_media_pct_am": b["month_pct"]} for b in rates.best_retail(snap, 8)],
+            "bancos_montadoras": [{"banco": b["label"], "marcas": b["brands"], "taxa_media_pct_am": b["month_pct"]}
+                                  for b in snap["banks"] if b["kind"] == "montadora"],
+            "aviso": "Médias semanais de todos os contratos de cada banco; a taxa de cada cliente depende de score, entrada e prazo."}
+
+
 def t_buscar_catalogo(st, args):
     out = []
     for c in pricing.catalog():
@@ -316,7 +338,16 @@ def t_simular(st, args):
             "custo_total": {"anos": t["years"], "total": _r(t["total"]), "por_mes": _r(t["monthly"]), "depreciacao": _r(t["depreciation"]),
                             "juros": _r(t["interest"]), "revenda_estimada": _r(t["resale"])},
             "assinatura_estimada_mes": _r(C["subscription_monthly"]),
-            "consorcio": {k: _r(v) for k, v in F["consorcio"].items()}}
+            "consorcio": {k: _r(v) for k, v in F["consorcio"].items()},
+            "taxas_usadas": _rates_summary(j["rates"])}
+
+
+def _rates_summary(ri):
+    return {"premissas": ri["used"], "taxa_cdc_pct_am": round(ri["effective"]["taxa"], 2), "cdi_pct_aa": ri["cdi_pct"],
+            "media_mercado": ri["market_avg"], "selic_pct": ri["selic_pct"], "semana_bcb": ri["week"], "fonte": ri["source"],
+            "banco_da_montadora": ({"banco": ri["captive"]["label"], "taxa_media_pct_am": ri["captive"]["month_pct"]} if ri["captive"] else None),
+            "campanha_vigente": ri["campaign"],
+            "melhores_bancos_varejo": [{"banco": b["label"], "taxa_media_pct_am": b["month_pct"]} for b in ri["best_retail"]]}
 
 
 def t_comparar_custo_total(st, args):
@@ -330,6 +361,7 @@ def t_comparar_custo_total(st, args):
             continue
         s = copy.deepcopy(st)
         s["car"] = cid
+        rates.apply_effective(s, c)  # each car on its own brand's campaign / captive bank
         t = pricing.tco(c, s, tn)
         out.append({"car_id": cid, "carro": f"{c['brand']} {c['model']} {c['version']}", "preco_tabela": c["price"],
                     "anos": t["years"], "custo_total": _r(t["total"]), "por_mes": _r(t["monthly"]), "depreciacao": _r(t["depreciation"]),
@@ -340,11 +372,14 @@ def t_comparar_custo_total(st, args):
 
 def t_comparar_propostas(st, args):
     used = _sim(st)["used"]
+    eff = copy.deepcopy(st)  # live market assumptions (opportunity rate, default loan rate) without touching the session
+    car = pricing.car_by_id(eff["car"]) or pricing.car_by_id(pricing.recommend(eff)[0]["id"])
+    rates.apply_effective(eff, car)
     qs = [{"loja": q["loja"], "preco": q["preco"], "aval": q.get("aval", 0), "ent": q.get("ent", st["p"]["cash"]),
-           "taxa": q.get("taxa", st["f"]["taxa"]), "prazo": q.get("prazo", 0), "emplac": q.get("emplac", False),
+           "taxa": q.get("taxa", eff["f"]["taxa"]), "prazo": q.get("prazo", 0), "emplac": q.get("emplac", False),
            "brinde": q.get("brinde", 0)} for q in args["propostas"]]
     st["q"] = qs
-    ranked = pricing.rank_quotes(qs, st, used)
+    ranked = pricing.rank_quotes(qs, eff, used)
     return {"valor_do_usado_fora_da_loja": _r(ranked[0]["used_alt"]) if ranked else 0, "ranking": [
         {"loja": x["loja"], "troco": _r(x["troco"]), "parcelas": x["prazo"], "parcela": _r(x["parc"]),
          "cet_aa_pct": round(x["cet"] * 100, 1) if x["cet"] else None, "custo_real": _r(x["real_cost"]),
@@ -361,7 +396,7 @@ def t_registrar_oferta(st, args):
     return {"registrado": res["inserted"] == 1}
 
 
-HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "buscar_catalogo": t_buscar_catalogo,
+HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "taxas_financiamento": t_taxas_financiamento, "buscar_catalogo": t_buscar_catalogo,
             "avaliar_usado": t_avaliar_usado, "simular_pagamento_e_custos": t_simular, "comparar_custo_total": t_comparar_custo_total,
             "comparar_propostas": t_comparar_propostas, "registrar_oferta_recebida": t_registrar_oferta}
 
