@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 16 tests
+pytest -q                              # 22 tests
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
@@ -35,7 +35,26 @@ curl -X POST localhost:8000/api/chat -H 'content-type: application/json' \
 
 - **Sessions:** one per `session_id` (e.g. the WhatsApp number), stored in SQLite (`agent_sessions`): conversation history plus the buyer's data. The history is append-only and Claude's turns are stored unchanged, as the API requires for thinking blocks.
 - **Model settings:** adaptive thinking, which is always on for this model; effort `medium` (`CARROCERTO_EFFORT`); automatic prompt caching; server-side refusal fallback (`fallbacks: "default"`); at most 12 tool rounds per message. A failing tool sends its error back to Claude instead of breaking the conversation.
-- **Channels:** WhatsApp (Cloud API) or Telegram need only a webhook that forwards the text to `/api/chat` and sends back `reply`.
+- **Channels:** WhatsApp is built in (below). Telegram or others need only a webhook that forwards the text to `/api/chat` and sends back `reply`.
+
+### WhatsApp (Cloud API)
+`app/whatsapp.py` — `GET/POST /webhooks/whatsapp`.
+
+1. In Meta for Developers, create an app of type Business, add the WhatsApp product and register the business number (the test number works to start).
+2. In Meta Business Settings, create a System User with the `whatsapp_business_messaging` permission and generate a permanent token.
+3. Set these environment variables: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` (App Settings → Basic), `WHATSAPP_VERIFY_TOKEN` (any random string), `ANTHROPIC_API_KEY`. Optional: `WHATSAPP_GRAPH_VERSION` (default `v25.0`).
+4. Deploy behind public HTTPS. For local testing, expose port 8000 with a tunnel (e.g. `cloudflared tunnel --url http://localhost:8000`).
+5. In WhatsApp → Configuration: callback URL `https://<domain>/webhooks/whatsapp`, the same verify token, then subscribe to the `messages` field.
+
+How it behaves:
+- **Security:** checks `X-Hub-Signature-256` (HMAC-SHA256 with the App Secret) on every POST and rejects requests without a valid signature.
+- **Delivery:** answers 200 straight away and processes in the background, because Meta resends deliveries that are slow or fail. Each message id is processed once, since deliveries are at-least-once.
+- **Order:** one conversation turn at a time per buyer, in arrival order.
+- **While answering:** marks the message as read and shows the typing indicator. Converts Markdown to WhatsApp formatting and splits replies longer than 4,000 characters.
+- **Message types:** text, plus buttons and list replies. Audio, images and other media get a reply asking for text.
+- **Commands:** "recomeçar" restarts the conversation; "apagar meus dados" deletes the conversation and the buyer's data (LGPD).
+- **Privacy:** sessions are keyed by a salted hash of the phone number, never the number itself.
+- **24-hour window:** the agent only replies to messages the buyer sent, so it stays inside WhatsApp's 24-hour customer-service window. Reaching out to a buyer first (follow-ups, reminders) needs templates approved by Meta; this is not built.
 - **Tests:** `tests/test_agent.py` runs the real SDK over a fake HTTP transport. It checks the request (model, fallback, caching, no forced tools) and drives a scripted two-turn conversation through every main tool.
 
 ## Trade-in valuation: based on the market, not on FIPE
