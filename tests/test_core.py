@@ -95,7 +95,9 @@ def test_simulate_default_and_electrified(client):
     assert j["recs"][0]["fuel_label"] in ("Híbrido", "Híbrido flex", "Híbrido plug-in", "Elétrico")
 
 
-def test_admin_ingest_requires_token(client):
+def test_admin_ingest_requires_token(client, monkeypatch):
+    import app.main
+    monkeypatch.setattr(app.main, "ADMIN_TOKEN", "test-token")
     csv = "source,external_id,brand,model,version,model_year,km,uf,seller_type,asking_price,listed_on,delisted_on\n" \
           "feedX,1,Toyota,Corolla XEi 2.0,XEi,2021,50000,SP,private,118000,2026-11-10,\n"
     r = client.post("/api/admin/ingest/listings", files={"file": ("l.csv", csv)})

@@ -5,11 +5,38 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 12 tests
+pytest -q                              # 16 tests
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
 On first start with an empty database, the app generates a **synthetic market** (about 42k listings and 7.5k transactions). Every row is marked `synthetic=1`, and the web app shows a warning banner whenever a valuation relies on synthetic data. Set `CARROCERTO_SYNTHETIC=0` in production.
+
+## Conversational agent (no frontend)
+
+The buyer chats in Portuguese; Claude (`claude-opus-5-5`) runs the conversation and gets every number from the backend through tools. The web client is optional.
+
+```bash
+export ANTHROPIC_API_KEY=...            # or an `ant auth login` profile
+python -m app.agent                     # chat in the terminal
+curl -X POST localhost:8000/api/chat -H 'content-type: application/json' \
+     -d '{"session_id":"5541999990000","message":"Quero um SUV até 160 mil"}'
+```
+
+| Tool | What it does |
+|---|---|
+| `atualizar_dados` | Saves profile, used car (brand/model as free text, matched to the market base), credit and cost assumptions, chosen car |
+| `recomendar_carros` | Ranks the full catalog for the profile (with a Chinese-brands filter) |
+| `buscar_catalogo` | Searches versions by text, body type, engine type, origin, price |
+| `avaliar_usado` | Market valuation by sales channel |
+| `simular_pagamento_e_custos` | Cash vs. CDC vs. automaker rate, insurance, IPVA, energy, total cost of ownership |
+| `comparar_custo_total` | Total cost of ownership for up to 5 versions |
+| `comparar_propostas` | Ranks dealer offers by real cost |
+| `registrar_oferta_recebida` | Saves a real offer to the market base (only with the buyer's permission) |
+
+- **Sessions:** one per `session_id` (e.g. the WhatsApp number), stored in SQLite (`agent_sessions`): conversation history plus the buyer's data. The history is append-only and Claude's turns are stored unchanged, as the API requires for thinking blocks.
+- **Model settings:** adaptive thinking, which is always on for this model; effort `medium` (`CARROCERTO_EFFORT`); automatic prompt caching; server-side refusal fallback (`fallbacks: "default"`); at most 12 tool rounds per message. A failing tool sends its error back to Claude instead of breaking the conversation.
+- **Channels:** WhatsApp (Cloud API) or Telegram need only a webhook that forwards the text to `/api/chat` and sends back `reply`.
+- **Tests:** `tests/test_agent.py` runs the real SDK over a fake HTTP transport. It checks the request (model, fallback, caching, no forced tools) and drives a scripted two-turn conversation through every main tool.
 
 ## Trade-in valuation: based on the market, not on FIPE
 

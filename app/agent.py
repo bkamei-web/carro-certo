@@ -1,0 +1,437 @@
+"""Carro Certo — conversational agent (no frontend needed).
+
+Claude runs the conversation; every number comes from the backend tools below
+(catalog, market-based used-car valuation, credit, insurance, TCO, dealer quotes).
+
+Run in a terminal:  python -m app.agent
+Over HTTP:          POST /api/chat {"session_id": "...", "message": "..."}  (see main.py)
+"""
+from __future__ import annotations
+import copy
+import json
+import os
+import uuid
+from datetime import date
+import anthropic
+from . import db, pricing
+from .config import IPVA
+from .valuation import engine, ingest
+
+MODEL = os.environ.get("CARROCERTO_MODEL", "claude-opus-5-5")
+EFFORT = os.environ.get("CARROCERTO_EFFORT", "medium")
+MAX_TOOL_ROUNDS = 12
+
+SYSTEM_PROMPT = """Você é o Carro Certo, um consultor independente que ajuda pessoas no Brasil a comprar um carro 0 km pelo melhor negócio total: o carro certo, o melhor valor pelo usado, o pagamento mais barato, seguro, IPVA e custo de ter o carro.
+
+Como conduzir a conversa
+- Converse como um consultor experiente e direto, em português do Brasil. Faça no máximo duas perguntas por mensagem e avance com o que já sabe.
+- Caminho natural: entender necessidades e desejos → recomendar modelos → avaliar o usado → comparar pagamento → seguro e custos → comparar propostas das lojas → plano final. Siga a ordem que o cliente preferir; ele pode pular etapas.
+- O que mais importa saber cedo: estado (UF), uso (cidade/estrada), km por mês, quantas pessoas, orçamento, dinheiro para entrada, se tem carro para dar na troca, e o que pesa mais (economia, segurança, espaço, tecnologia, desempenho, revenda).
+- Sempre que o cliente informar um dado, grave com atualizar_dados antes de calcular. Quando faltar um dado, use os padrões da ferramenta e diga qual premissa usou.
+
+Regras sobre números
+- Nunca invente preço, taxa, valor de usado ou custo: use as ferramentas. Se a ferramenta não tiver o dado, diga isso.
+- Preços de tabela são referências de nov/2026; os marcados como estimativa precisam ser confirmados na concessionária.
+- A avaliação do usado vem de anúncios e negócios fechados recentes, não da Tabela FIPE. A FIPE só aparece como comparação. Se a ferramenta indicar dados sintéticos (ambiente de demonstração), avise o cliente que os valores do usado são ilustrativos.
+- Compare pagamentos pelo custo em valor presente, não pela parcela. Explique o "troco" (preço do 0 km menos a avaliação do usado) ao falar de propostas.
+- Seguro é estimativa: recomende cotar com um corretor.
+- Só registre uma oferta recebida na base de mercado (registrar_oferta_recebida) se o cliente autorizar explicitamente.
+
+Formato
+- Mensagens curtas, boas para ler no celular ou WhatsApp: parágrafos de 1 a 3 linhas, listas curtas, sem tabelas largas.
+- Valores em reais no formato R$ 123.456. Comece pela recomendação e depois dê o porquê.
+- Ao recomendar carros, mostre de 3 a 5 opções com preço, por que combinam e o principal alerta de cada uma (ex.: revenda de marca chinesa recente, câmbio manual)."""
+
+TOOLS = [
+    {"name": "atualizar_dados",
+     "description": "Grava ou altera dados do cliente na sessão: perfil (p), carro usado (u), premissas de financiamento (f), custos (c) e o carro 0 km escolhido (car_id). Envie só os campos que mudaram. Para o usado, informe marca e modelo em texto (ex.: 'Chevrolet', 'Onix LT') que a ferramenta identifica o modelo. Retorna o estado atual e avisos.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+         "p": {"type": "object", "description": "Perfil", "properties": {
+             "uf": {"type": "string", "description": "Sigla do estado, ex. SP"},
+             "reg": {"type": "string", "enum": ["capital", "interior"]},
+             "uso": {"type": "string", "enum": ["cidade", "misto", "estrada", "terra"]},
+             "kmMes": {"type": "number"}, "pessoas": {"type": "integer"},
+             "corp": {"type": "array", "items": {"type": "string", "enum": list(pricing.BODY)}, "description": "Carrocerias de interesse; vazio = qualquer"},
+             "cambio": {"type": "string", "enum": ["auto", "manual", "indif"]},
+             "comb": {"type": "string", "enum": ["indif", "flex", "eletrificado", "diesel"]},
+             "recarga": {"type": "boolean", "description": "Tem onde carregar elétrico em casa"},
+             "pr": {"type": "object", "description": "Prioridades 0-5", "properties": {k: {"type": "integer", "minimum": 0, "maximum": 5} for k in ["economia", "seguranca", "espaco", "tecnologia", "desempenho", "revenda"]}},
+             "orc": {"type": "number", "description": "Preço máximo do carro"}, "parcMax": {"type": "number"},
+             "renda": {"type": "number", "description": "Renda mensal familiar"}, "cash": {"type": "number", "description": "Dinheiro para entrada, sem contar o usado"},
+             "idade": {"type": "integer"}, "garagem": {"type": "boolean"}, "app": {"type": "boolean"}, "bonus": {"type": "integer", "minimum": 0, "maximum": 10}}},
+         "u": {"type": "object", "description": "Carro usado", "properties": {
+             "tem": {"type": "boolean"}, "marca": {"type": "string"}, "modelo": {"type": "string"},
+             "ano": {"type": "integer"}, "km": {"type": "integer"},
+             "estado": {"type": "string", "enum": ["excelente", "bom", "regular", "ruim"]},
+             "dono": {"type": "boolean", "description": "Único dono"}, "rev": {"type": "boolean", "description": "Revisões na concessionária"},
+             "hist": {"type": "string", "enum": ["nenhum", "sinistro", "leilao"]},
+             "saldo": {"type": "number", "description": "Saldo devedor de financiamento"},
+             "oferta": {"type": "number", "description": "Oferta de troca já recebida de uma loja"},
+             "fipe": {"type": "number", "description": "Valor FIPE, só para comparação"},
+             "canal": {"type": "string", "enum": ["dealer_tradein", "private_sale", "instant_buyer"]}}},
+         "f": {"type": "object", "description": "Premissas de compra e crédito", "properties": {
+             "desc": {"type": "number", "description": "% de desconto negociado sobre a tabela"}, "descVista": {"type": "number"},
+             "taxa": {"type": "number", "description": "Taxa do CDC em % a.m."}, "prazo": {"type": "integer"},
+             "promo": {"type": "number"}, "promoPrazo": {"type": "integer"}, "promoEnt": {"type": "number"},
+             "cdi": {"type": "number"}, "tarifas": {"type": "number"},
+             "escolha": {"type": "string", "enum": ["vista", "cdc", "promo"]}}},
+         "c": {"type": "object", "description": "Custos", "properties": {
+             "gas": {"type": "number"}, "eta": {"type": "number"}, "die": {"type": "number"}, "kwh": {"type": "number"},
+             "kwh_pub": {"type": "number"}, "emplac": {"type": "number"}, "anos": {"type": "integer"},
+             "ipva": {"type": "number", "description": "Alíquota de IPVA em %, se diferente da padrão do estado"},
+             "seg": {"type": "number", "description": "Cotação real de seguro anual"}}},
+         "car_id": {"type": "string", "description": "id do 0 km escolhido, vindo de recomendar_carros ou buscar_catalogo"}}}},
+    {"name": "recomendar_carros",
+     "description": "Ranqueia todo o catálogo de 0 km para o perfil gravado e retorna os melhores com nota 0-100, preço de tabela, consumo, motivos e alertas.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+         "quantidade": {"type": "integer", "minimum": 1, "maximum": 10},
+         "somente_chinesas": {"type": "boolean"}, "excluir_chinesas": {"type": "boolean"}}}},
+    {"name": "buscar_catalogo",
+     "description": "Busca versões de carros 0 km no catálogo (146 versões, 23 marcas, incluindo chinesas) por texto, carroceria, motorização, origem ou preço máximo.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+         "texto": {"type": "string", "description": "Marca, modelo ou versão"},
+         "carroceria": {"type": "string", "enum": list(pricing.BODY)},
+         "motorizacao": {"type": "string", "enum": list(pricing.FUEL)},
+         "origem": {"type": "string", "enum": ["chinesa", "outras"]},
+         "preco_max": {"type": "number"}}}},
+    {"name": "avaliar_usado",
+     "description": "Avalia o carro usado gravado na sessão pelo mercado (anúncios e negócios fechados), com valor por canal: troca na concessionária, venda particular e compra instantânea. Retorna recomendação de canal, tempo para vender, tendência de preço e confiança.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
+    {"name": "simular_pagamento_e_custos",
+     "description": "Para o 0 km escolhido: compara à vista, CDC e taxa promocional da montadora (parcela, CET, custo em valor presente), estima seguro, IPVA, combustível/energia e revisões, e calcula o custo total no horizonte de posse.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
+    {"name": "comparar_custo_total",
+     "description": "Compara o custo total de ter o carro (depreciação, juros, seguro, IPVA, energia, revisões) entre até 5 versões do catálogo, com as premissas da sessão.",
+     "input_schema": {"type": "object", "additionalProperties": False, "required": ["car_ids"], "properties": {
+         "car_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 5}}}},
+    {"name": "comparar_propostas",
+     "description": "Ranqueia propostas de concessionárias pelo custo real: pagamento em valor presente + o que o usado valeria fora da loja + emplacamento se não incluso − brindes.",
+     "input_schema": {"type": "object", "additionalProperties": False, "required": ["propostas"], "properties": {
+         "propostas": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["loja", "preco"], "properties": {
+             "loja": {"type": "string"}, "preco": {"type": "number", "description": "Preço do 0 km"},
+             "aval": {"type": "number", "description": "Avaliação do usado"}, "ent": {"type": "number", "description": "Entrada em dinheiro"},
+             "taxa": {"type": "number", "description": "% a.m."}, "prazo": {"type": "integer", "description": "0 = à vista"},
+             "emplac": {"type": "boolean", "description": "Emplacamento incluso"}, "brinde": {"type": "number"}}}}}}},
+    {"name": "registrar_oferta_recebida",
+     "description": "Registra de forma anônima uma oferta ou venda real do usado na base de mercado, para calibrar as avaliações. Use só com autorização explícita do cliente.",
+     "input_schema": {"type": "object", "additionalProperties": False, "required": ["canal", "preco"], "properties": {
+         "canal": {"type": "string", "enum": ["dealer_tradein", "private_sale", "instant_buyer"]},
+         "preco": {"type": "number"}}}},
+]
+
+
+# ---------------- session storage ----------------
+SESSIONS_SQL = """CREATE TABLE IF NOT EXISTS agent_sessions (
+  id TEXT PRIMARY KEY, state TEXT NOT NULL, messages TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)"""
+
+
+def _default_state():
+    from .main import DEFAULT_STATE
+    st = copy.deepcopy(DEFAULT_STATE)
+    st["u"] = {"tem": None, "family_id": None, "ano": None, "km": None, "estado": "bom", "dono": False, "rev": False,
+               "hist": "nenhum", "saldo": 0, "oferta": 0, "fipe": 0, "canal": None, "desc": None}
+    return st
+
+
+def load_session(sid):
+    with db.session() as con:
+        con.execute(SESSIONS_SQL)
+        row = con.execute("SELECT state, messages FROM agent_sessions WHERE id=?", (sid,)).fetchone()
+    if row:
+        return json.loads(row["state"]), json.loads(row["messages"])
+    return _default_state(), []
+
+
+def save_session(sid, state, messages):
+    with db.session() as con:
+        con.execute(SESSIONS_SQL)
+        con.execute("""INSERT INTO agent_sessions (id, state, messages, updated_at) VALUES (?,?,?,CURRENT_TIMESTAMP)
+                       ON CONFLICT(id) DO UPDATE SET state=excluded.state, messages=excluded.messages, updated_at=CURRENT_TIMESTAMP""",
+                    (sid, json.dumps(state, ensure_ascii=False), json.dumps(messages, ensure_ascii=False)))
+
+
+# ---------------- tools ----------------
+def _r(x):
+    return round(x) if isinstance(x, (int, float)) and x is not None else x
+
+
+def _used_ok(st):
+    u = st["u"]
+    return bool(u.get("tem") and u.get("family_id") and u.get("ano") and u.get("km") is not None)
+
+
+def _sim(st):
+    from .main import simulate
+    s = copy.deepcopy(st)
+    if not _used_ok(s):
+        s["u"]["tem"] = False
+    return simulate(s)
+
+
+def t_atualizar_dados(st, args):
+    warnings = []
+    for part in ("p", "f", "c"):
+        for k, v in (args.get(part) or {}).items():
+            if k == "pr":
+                st["p"]["pr"].update(v)
+            else:
+                st[part][k] = v
+    if "uf" in (args.get("p") or {}):
+        st["p"]["uf"] = st["p"]["uf"].upper()
+        if st["p"]["uf"] not in IPVA:
+            warnings.append(f"UF '{st['p']['uf']}' inválida; mantive SP.")
+            st["p"]["uf"] = "SP"
+        st["c"]["ipva"] = None
+    u_in = dict(args.get("u") or {})
+    marca, modelo = u_in.pop("marca", None), u_in.pop("modelo", None)
+    st["u"].update(u_in)
+    if marca or modelo:
+        st["u"]["tem"] = True
+        st["u"]["desc"] = f"{marca or ''} {modelo or ''}".strip()
+        with db.session() as con:
+            fid = ingest.FamilyResolver(con).resolve(marca or "", modelo or marca or "")
+            if not fid:
+                fams = [dict(r) for r in con.execute("SELECT brand, model FROM used_families WHERE lower(brand) LIKE ?",
+                                                     (f"%{(marca or '').lower()}%",))]
+        st["u"]["family_id"] = fid
+        if not fid:
+            warnings.append("Não encontrei esse modelo na base de usados. Modelos disponíveis dessa marca: "
+                            + (", ".join(f"{f['brand']} {f['model']}" for f in fams[:20]) or "nenhum"))
+    if st["u"].get("family_id") and st["u"].get("ano"):
+        with db.session() as con:
+            f = con.execute("SELECT first_year, last_year FROM used_families WHERE family_id=?", (st["u"]["family_id"],)).fetchone()
+        if not f["first_year"] <= st["u"]["ano"] <= f["last_year"]:
+            warnings.append(f"Esse modelo existe na base de {f['first_year']} a {f['last_year']}; confirme o ano.")
+    if args.get("car_id"):
+        if pricing.car_by_id(args["car_id"]):
+            st["car"] = args["car_id"]
+            st["f"]["escolha"] = None
+        else:
+            warnings.append(f"car_id '{args['car_id']}' não existe no catálogo.")
+    car = pricing.car_by_id(st["car"]) if st["car"] else None
+    st["_set"] = sorted(set(st.get("_set", [])) | set((args.get("p") or {}).keys()))
+    return {"ok": True, "avisos": warnings, "perfil": {k: v for k, v in st["p"].items()},
+            "usado": {k: st["u"].get(k) for k in ("tem", "desc", "family_id", "ano", "km", "estado", "hist", "saldo", "oferta")},
+            "carro_escolhido": f"{car['brand']} {car['model']} {car['version']}" if car else None,
+            "campos_do_perfil_ainda_no_padrao": [lab for k, lab in [("uf", "estado"), ("orc", "orçamento"), ("cash", "entrada"),
+                                                                     ("kmMes", "km/mês"), ("pessoas", "pessoas")] if k not in st["_set"]]}
+
+
+def t_recomendar_carros(st, args):
+    recs = pricing.recommend(st)
+    if args.get("somente_chinesas"):
+        recs = [r for r in recs if r["brand_origin"] == "cn"]
+    if args.get("excluir_chinesas"):
+        recs = [r for r in recs if r["brand_origin"] != "cn"]
+    n = args.get("quantidade", 5)
+    return {"total_catalogo": len(pricing.catalog()), "recomendacoes": [
+        {"car_id": r["id"], "carro": f"{r['brand']} {r['model']} {r['version']}", "nota": r["score"], "tipo": r["body_label"],
+         "motorizacao": r["fuel_label"], "cambio": r["trans"], "lugares": r["seats"], "cv": r["hp"],
+         "preco_tabela": r["price"], "preco_e_estimativa": r["price_source"] == "estimate", "consumo": r["consumption"],
+         "custo_uso_mes": _r(r["monthly_use"]), "motivos": r["why"], "alertas": r["warn"]} for r in recs[:n]]}
+
+
+def t_buscar_catalogo(st, args):
+    out = []
+    for c in pricing.catalog():
+        if args.get("texto") and args["texto"].lower() not in f"{c['brand']} {c['model']} {c['version']}".lower():
+            continue
+        if args.get("carroceria") and c["body"] != args["carroceria"] or args.get("motorizacao") and c["fuel"] != args["motorizacao"]:
+            continue
+        if args.get("origem") == "chinesa" and c["brand_origin"] != "cn" or args.get("origem") == "outras" and c["brand_origin"] == "cn":
+            continue
+        if args.get("preco_max") and c["price"] > args["preco_max"]:
+            continue
+        out.append({"car_id": c["id"], "carro": f"{c['brand']} {c['model']} {c['version']}", "tipo": pricing.BODY[c["body"]],
+                    "motorizacao": pricing.fuel_label(c), "preco_tabela": c["price"], "preco_e_estimativa": c["price_source"] == "estimate",
+                    "lugares": c["seats"], "porta_malas_l": c["trunk_l"], "cv": c["hp"]})
+    return {"encontrados": len(out), "itens": out[:25]}
+
+
+def t_avaliar_usado(st, args):
+    if not _used_ok(st):
+        return {"erro": "Faltam dados do usado: marca/modelo, ano e km (grave com atualizar_dados)."}
+    u = st["u"]
+    try:
+        v = engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], u["estado"], bool(u["dono"]),
+                              bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0), float(u.get("fipe") or 0))
+    except LookupError as e:
+        return {"erro": str(e)}
+    m = v["model"]
+    return {"carro": v["label"], "valor_mercado_venda_particular": v["market_value"],
+            "anunciado_por_particulares": v["asking_private"], "anunciado_por_lojas": v["asking_dealer"],
+            "canais": {k: {"canal": c["label"], "valor": c["value"], "faixa": [c["low"], c["high"]], "no_bolso": c["net"],
+                           "custos": c["costs"], "usa_oferta_recebida": c["from_dealer_offer"]} for k, c in v["channels"].items()},
+            "canal_recomendado": v["recommended"], "diferenca_particular_vs_troca": v["gap_private_vs_dealer"],
+            "dias_para_vender": v["days_to_sell_private"], "tendencia_preco_mes_pct": v["monthly_trend_pct"],
+            "fipe_informada": v["fipe_reference"], "mercado_vs_fipe_pct": v["fipe_gap_pct"],
+            "confianca": m["confidence"], "anuncios_comparaveis": m["n_listings"],
+            "base": "modelo próprio" if m["level"] == "family" else "modelos parecidos da mesma categoria",
+            "dados_sinteticos_demo": m["synthetic_share"] > 0, "premissas": v["priors_used"]}
+
+
+def t_simular(st, args):
+    j = _sim(st)
+    st["car"] = j["car"]["id"]
+    F, C = j["finance"], j["costs"]
+    t = C["tco"]
+    return {"carro": f"{j['car']['brand']} {j['car']['model']} {j['car']['version']}", "preco_tabela": j["car"]["price"],
+            "preco_negociado": _r(F["P"]), "desconto_premissa_pct": st["f"]["desc"],
+            "usado_no_bolso": _r(F["trade_net"]), "dinheiro_entrada": st["p"]["cash"], "total_para_entrada": _r(F["E"]),
+            "opcoes_pagamento": [{"id": o["id"], "opcao": o["name"], "viavel": o["ok"], "entrada": _r(o["down"]),
+                                  "parcelas": o["n"], "parcela": _r(o["parc"]), "total_pago": _r(o["total"]),
+                                  "cet_aa_pct": round(o["cet"] * 100, 1) if o["n"] else None, "custo_valor_presente": _r(o["pv"]),
+                                  "a_mais_que_melhor": _r(o["vs_best"]), "obs": o["note"]} for o in F["options"]],
+            "melhor_opcao": F["best"], "opcao_no_plano": F["chosen"],
+            "parcela_sobre_renda_pct": round(F["installment_share_income"] * 100, 1) if F["installment_share_income"] else None,
+            "parcela_max_cliente": st["p"]["parcMax"],
+            "custo_mensal_1o_ano": {k: _r(v) for k, v in C["monthly"].items()},
+            "seguro": {"anual": _r(C["insurance"]["quote"] or C["insurance"]["annual"]), "faixa": [_r(C["insurance"]["low"]), _r(C["insurance"]["high"])],
+                       "franquia_estimada": _r(C["insurance"]["deductible"]), "e_cotacao_real": bool(C["insurance"]["quote"])},
+            "ipva_aliquota_pct": C["ipva_rate"], "consumo": C["fuel"]["label"], "energia_obs": C["fuel"]["source"],
+            "custo_total": {"anos": t["years"], "total": _r(t["total"]), "por_mes": _r(t["monthly"]), "depreciacao": _r(t["depreciation"]),
+                            "juros": _r(t["interest"]), "revenda_estimada": _r(t["resale"])},
+            "assinatura_estimada_mes": _r(C["subscription_monthly"]),
+            "consorcio": {k: _r(v) for k, v in F["consorcio"].items()}}
+
+
+def t_comparar_custo_total(st, args):
+    used = _sim(st)["used"]
+    tn = used["channels"][used["chosen"]]["net"] if used else 0.0
+    out = []
+    for cid in args["car_ids"]:
+        c = pricing.car_by_id(cid)
+        if not c:
+            out.append({"car_id": cid, "erro": "não existe no catálogo"})
+            continue
+        s = copy.deepcopy(st)
+        s["car"] = cid
+        t = pricing.tco(c, s, tn)
+        out.append({"car_id": cid, "carro": f"{c['brand']} {c['model']} {c['version']}", "preco_tabela": c["price"],
+                    "anos": t["years"], "custo_total": _r(t["total"]), "por_mes": _r(t["monthly"]), "depreciacao": _r(t["depreciation"]),
+                    "juros": _r(t["interest"]), "seguro_ipva": _r(t["insurance"] + t["ipva"]), "energia_revisoes": _r(t["fuel"] + t["service"]),
+                    "revenda_estimada": _r(t["resale"])})
+    return {"comparacao": sorted(out, key=lambda x: x.get("custo_total", 1e12))}
+
+
+def t_comparar_propostas(st, args):
+    used = _sim(st)["used"]
+    qs = [{"loja": q["loja"], "preco": q["preco"], "aval": q.get("aval", 0), "ent": q.get("ent", st["p"]["cash"]),
+           "taxa": q.get("taxa", st["f"]["taxa"]), "prazo": q.get("prazo", 0), "emplac": q.get("emplac", False),
+           "brinde": q.get("brinde", 0)} for q in args["propostas"]]
+    st["q"] = qs
+    ranked = pricing.rank_quotes(qs, st, used)
+    return {"valor_do_usado_fora_da_loja": _r(ranked[0]["used_alt"]) if ranked else 0, "ranking": [
+        {"loja": x["loja"], "troco": _r(x["troco"]), "parcelas": x["prazo"], "parcela": _r(x["parc"]),
+         "cet_aa_pct": round(x["cet"] * 100, 1) if x["cet"] else None, "custo_real": _r(x["real_cost"]),
+         "a_mais_que_melhor": _r(x["vs_best"])} for x in ranked]}
+
+
+def t_registrar_oferta(st, args):
+    if not _used_ok(st):
+        return {"erro": "Grave antes o modelo, ano e km do usado."}
+    u = st["u"]
+    res = ingest.ingest_transactions([{"source": "user_report_agent", "channel": args["canal"], "family_id": u["family_id"],
+                                       "model_year": u["ano"], "km": u["km"], "uf": st["p"]["uf"], "price": args["preco"],
+                                       "closed_on": date.today().isoformat()}])
+    return {"registrado": res["inserted"] == 1}
+
+
+HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "buscar_catalogo": t_buscar_catalogo,
+            "avaliar_usado": t_avaliar_usado, "simular_pagamento_e_custos": t_simular, "comparar_custo_total": t_comparar_custo_total,
+            "comparar_propostas": t_comparar_propostas, "registrar_oferta_recebida": t_registrar_oferta}
+
+
+def run_tool(st, name, args):
+    try:
+        if not isinstance(args, dict):
+            raise ValueError("entrada inválida")
+        return json.dumps(HANDLERS[name](st, args), ensure_ascii=False, default=str), False
+    except Exception as e:  # tool errors go back to Claude, never crash the chat
+        return json.dumps({"erro": f"{type(e).__name__}: {e}"}, ensure_ascii=False), True
+
+
+# ---------------- agent loop ----------------
+class CarroCertoAgent:
+    def __init__(self, client: anthropic.Anthropic | None = None):
+        self.client = client or anthropic.Anthropic()
+
+    def _call(self, messages):
+        return self.client.beta.messages.create(
+            model=MODEL,
+            max_tokens=16000,
+            system=SYSTEM_PROMPT,
+            tools=TOOLS,
+            messages=messages,
+            cache_control={"type": "ephemeral"},
+            output_config={"effort": EFFORT},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+
+    def reply(self, session_id: str, user_text: str) -> str:
+        state, messages = load_session(session_id)
+        messages.append({"role": "user", "content": user_text})
+        text_out = ""
+        for _ in range(MAX_TOOL_ROUNDS):
+            resp = self._call(messages)
+            # Append the assistant turn unchanged (thinking blocks must be replayed as-is).
+            messages.append({"role": "assistant", "content": [b.to_dict() for b in resp.content]})
+            text_out = "\n".join(b.text for b in resp.content if b.type == "text").strip()
+            if resp.stop_reason == "refusal":
+                text_out = text_out or "Não consigo ajudar com esse pedido. Posso seguir com a compra do carro?"
+                break
+            if resp.stop_reason == "pause_turn":
+                continue
+            if resp.stop_reason == "max_tokens":
+                text_out = text_out or "Minha resposta ficou longa demais. Pode repetir a pergunta de forma mais específica?"
+                break
+            calls = [b for b in resp.content if b.type == "tool_use"]
+            if resp.stop_reason != "tool_use" or not calls:
+                break
+            results = []
+            for b in calls:
+                out, err = run_tool(state, b.name, b.input)
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": out, **({"is_error": True} if err else {})})
+            messages.append({"role": "user", "content": results})
+        else:
+            text_out = text_out or "Fiz muitas consultas seguidas sem concluir. Pode me dizer o que é mais importante agora?"
+        save_session(session_id, state, messages)
+        return text_out
+
+
+def main():
+    db.init_db()
+    with db.session() as con:
+        if con.execute("SELECT COUNT(*) FROM listings").fetchone()[0] == 0:
+            from .valuation import synthetic
+            synthetic.generate()
+    agent = CarroCertoAgent()
+    sid = os.environ.get("CARROCERTO_SESSION") or uuid.uuid4().hex[:12]
+    print(f"Carro Certo · sessão {sid} · digite 'sair' para encerrar\n")
+    print("Carro Certo: Oi! Sou o Carro Certo. Te ajudo a escolher o 0 km, avaliar seu usado pelo mercado e achar o pagamento mais barato. "
+          "Pra começar: em que estado você mora e como vai usar o carro no dia a dia?\n")
+    while True:
+        try:
+            msg = input("Você: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if msg.lower() in {"sair", "exit", "quit"}:
+            break
+        if not msg:
+            continue
+        try:
+            print(f"\nCarro Certo: {agent.reply(sid, msg)}\n")
+        except anthropic.AuthenticationError:
+            print("Credencial da API do Claude ausente ou inválida. Defina ANTHROPIC_API_KEY.")
+            break
+        except anthropic.RateLimitError:
+            print("Muitas solicitações agora; tente de novo em alguns segundos.")
+        except anthropic.APIConnectionError:
+            print("Sem conexão com a API do Claude.")
+        except anthropic.APIStatusError as e:
+            print(f"Erro da API ({e.status_code}). Tente novamente.")
+
+
+if __name__ == "__main__":
+    main()

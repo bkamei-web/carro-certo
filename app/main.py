@@ -211,6 +211,31 @@ async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFi
     return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows)
 
 
+class ChatIn(BaseModel):
+    session_id: str = Field(min_length=4, max_length=64, pattern=r"^[A-Za-z0-9_\-:+.]+$")
+    message: str = Field(min_length=1, max_length=4000)
+
+
+_agent = None
+
+
+@app.post("/api/chat")
+def chat(x: ChatIn):
+    """Conversational agent. One session per buyer (e.g. a WhatsApp number). No frontend needed."""
+    import anthropic
+    from .agent import CarroCertoAgent
+    global _agent
+    try:
+        _agent = _agent or CarroCertoAgent()
+        return {"session_id": x.session_id, "reply": _agent.reply(x.session_id, x.message)}
+    except anthropic.AuthenticationError:
+        raise HTTPException(503, "Credencial da API do Claude ausente ou inválida")
+    except anthropic.RateLimitError:
+        raise HTTPException(429, "Muitas solicitações; tente novamente")
+    except (anthropic.APIConnectionError, anthropic.APIStatusError):
+        raise HTTPException(502, "Falha ao falar com a API do Claude")
+
+
 @app.get("/")
 def index():
     return FileResponse(ROOT / "web" / "index.html")
