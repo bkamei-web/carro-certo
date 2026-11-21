@@ -40,7 +40,14 @@ Regras sobre números
 Formato
 - Mensagens curtas, boas para ler no celular ou WhatsApp: parágrafos de 1 a 3 linhas, listas curtas, sem tabelas largas.
 - Valores em reais no formato R$ 123.456. Comece pela recomendação e depois dê o porquê.
-- Ao recomendar carros, mostre de 3 a 5 opções com preço, por que combinam e o principal alerta de cada uma (ex.: revenda de marca chinesa recente, câmbio manual)."""
+- Ao recomendar carros, mostre de 3 a 5 opções com preço, por que combinam e o principal alerta de cada uma (ex.: revenda de marca chinesa recente, câmbio manual).
+
+Como explicar a nota (0 a 100)
+- Fale a nota junto com a faixa, nunca sozinha: 85+ "combina muito com você", 70-84 "combina bem", 50-69 "combina em parte", abaixo de 50 "pouco indicado para você".
+- Explique em duas partes, com as palavras do cliente: (1) o quanto o carro atende ao que ele disse que importa, com os níveis ótimo/bom/médio/fraco; (2) o que tirou pontos, em pontos e com o motivo concreto (ex.: "perde 63 pontos porque custa R$ 42 mil acima do seu limite").
+- Não fale em fórmula, expoente, multiplicador ou peso numérico. Se o cliente pedir a conta, diga que a nota parte de quanto o carro atende às prioridades dele e desconta pontos por cada conflito com o que ele precisa.
+- Quando o cliente perguntar por que um carro ficou mal (ou bem), use explicar_nota.
+- Se a nota baixa vier de um corte que o cliente pode mudar (orçamento, tipo de carroceria, câmbio), diga isso: "se o limite subir para R$ X, ele passa a ser uma boa opção"."""
 
 TOOLS = [
     {"name": "atualizar_dados",
@@ -86,6 +93,10 @@ TOOLS = [
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
          "quantidade": {"type": "integer", "minimum": 1, "maximum": 10},
          "somente_chinesas": {"type": "boolean"}, "excluir_chinesas": {"type": "boolean"}}}},
+    {"name": "explicar_nota",
+     "description": "Explica em linguagem simples a nota de um carro para o perfil gravado: faixa, como ele vai em cada prioridade do cliente (ótimo/bom/médio/fraco) e quantos pontos perdeu ou ganhou por cada motivo. Use quando o cliente perguntar por que um carro ficou com nota alta ou baixa.",
+     "input_schema": {"type": "object", "additionalProperties": False, "required": ["car_id"], "properties": {
+         "car_id": {"type": "string", "description": "id do carro, vindo de recomendar_carros ou buscar_catalogo"}}}},
     {"name": "buscar_catalogo",
      "description": "Busca versões de carros 0 km no catálogo (146 versões, 23 marcas, incluindo chinesas) por texto, carroceria, motorização, origem ou preço máximo.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
@@ -225,10 +236,25 @@ def t_recomendar_carros(st, args):
         recs = [r for r in recs if r["brand_origin"] != "cn"]
     n = args.get("quantidade", 5)
     return {"total_catalogo": len(pricing.catalog()), "recomendacoes": [
-        {"car_id": r["id"], "carro": f"{r['brand']} {r['model']} {r['version']}", "nota": r["score"], "tipo": r["body_label"],
+        {"car_id": r["id"], "carro": f"{r['brand']} {r['model']} {r['version']}", "nota": r["score"], "faixa": r["fit_label"],
+         "explicacao_nota": r["explain"]["summary"], "tipo": r["body_label"],
          "motorizacao": r["fuel_label"], "cambio": r["trans"], "lugares": r["seats"], "cv": r["hp"],
          "preco_tabela": r["price"], "preco_e_estimativa": r["price_source"] == "estimate", "consumo": r["consumption"],
          "custo_uso_mes": _r(r["monthly_use"]), "motivos": r["why"], "alertas": r["warn"]} for r in recs[:n]]}
+
+
+def t_explicar_nota(st, args):
+    recs = pricing.recommend(st)
+    pos = next((i for i, r in enumerate(recs) if r["id"] == args["car_id"]), None)
+    if pos is None:
+        return {"erro": f"car_id '{args['car_id']}' não existe no catálogo. Use buscar_catalogo para achar o id."}
+    r, e = recs[pos], recs[pos]["explain"]
+    return {"carro": f"{r['brand']} {r['model']} {r['version']}", "nota": r["score"], "faixa": r["fit_label"],
+            "posicao_no_ranking": f"{pos + 1}º de {len(recs)}", "resumo": e["summary"],
+            "nota_so_pelas_prioridades": e["priority_score"],
+            "como_vai_no_que_importa": [{"prioridade": a["nome"], "importancia_para_cliente": f"{a['peso']}/5",
+                                         "nivel": a["nivel"], "detalhe": a["detalhe"]} for a in e["attributes"]],
+            "ajustes": e["adjustments"], "alertas": r["warn"], "preco_tabela": r["price"]}
 
 
 def t_buscar_catalogo(st, args):
@@ -337,7 +363,7 @@ def t_registrar_oferta(st, args):
     return {"registrado": res["inserted"] == 1}
 
 
-HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "buscar_catalogo": t_buscar_catalogo,
+HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "buscar_catalogo": t_buscar_catalogo,
             "avaliar_usado": t_avaliar_usado, "simular_pagamento_e_custos": t_simular, "comparar_custo_total": t_comparar_custo_total,
             "comparar_propostas": t_comparar_propostas, "registrar_oferta_recebida": t_registrar_oferta}
 

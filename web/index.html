@@ -175,6 +175,11 @@ aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex
 .stat div{background:var(--surface-2);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .stat b{font:600 1.1rem var(--f-display);font-variant-numeric:tabular-nums}
 .stat span{font-size:.75rem;color:var(--muted)}
+.exp summary{cursor:pointer;font-size:.84rem;font-weight:600;color:var(--accent)}
+.exp{display:flex;flex-direction:column;gap:6px}
+.exp table{font-size:.8rem}
+.exp td{padding:5px 4px}
+.match small{max-width:90px;white-space:normal;line-height:1.2}
 .copied{color:var(--good);font-size:.82rem}
 textarea.copyfall{width:100%;min-height:160px;font:12px/1.4 ui-monospace,monospace;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
 @media (prefers-reduced-motion:no-preference){.car,.opt,.chip,.btn{transition:border-color .15s,background .15s,box-shadow .15s}}
@@ -253,7 +258,7 @@ const head=(t,p,pill)=>`<div style="display:flex;justify-content:space-between;g
 /* ---------- Steps ---------- */
 const STEPS=[
  {t:'Seu perfil',h:'O que você precisa',p:'Conte como você usa o carro e o que pesa na decisão. Os valores abaixo são um exemplo; ajuste e tudo recalcula.',form:fPerfil,out:oPerfil},
- {t:'Carros',h:'Os modelos que mais combinam com você',p:'A nota cruza suas prioridades com preço, custo de uso, espaço, segurança e revenda, em todo o catálogo, incluindo as marcas chinesas.',form:fCarros,out:oCarros},
+ {t:'Carros',h:'Os modelos que mais combinam com você',p:'A nota mostra o quanto cada carro combina com você: parte do que você disse que importa e perde pontos quando algo conflita com o que você precisa, como orçamento, lugares ou câmbio. Abra "Por que essa nota?" em cada carro.',form:fCarros,out:oCarros},
  {t:'Seu usado',h:'Quanto o seu carro vale no mercado de verdade',p:'A avaliação vem de anúncios e negócios fechados recentes do mesmo modelo, ajustados por ano, quilometragem, região e canal de venda. A FIPE entra só como comparação.',form:fUsado,out:oUsado},
  {t:'Pagamento',h:'À vista, CDC ou taxa de montadora',p:'Comparamos as opções pelo custo em valor presente: quanto cada uma custa hoje, considerando que o dinheiro parado renderia CDI líquido de IR.',form:fPag,out:oPag},
  {t:'Seguro e custos',h:'Seguro, IPVA e custo real de ter o carro',p:'O preço é só a entrada. Aqui entram seguro, IPVA, combustível, revisões e a depreciação até a próxima troca.',form:fCustos,out:oCustos},
@@ -287,12 +292,19 @@ function oPerfil(){const ok=R.recs.filter(x=>x.score>=65),t=R.recs[0],cn=ok.filt
  return`<section class="callout good"><b>${ok.length} das ${R.recs.length} versões do catálogo combinam bem com você${cn?`, ${cn} delas de marcas chinesas`:''}.</b><p>A mais aderente é ${nome(t)} ${t.version} (${t.score}/100), tabela ${brl(t.price)}.</p><div><button class="btn" data-go="1">Ver recomendações</button></div></section>`;}
 
 function carCard(x,top){const sel=S.car===x.id;
- return`<article class="car${sel?' sel':''}"><div class="head"><div><div class="brand">${esc(x.brand)}</div><h3>${esc(x.model)}</h3><div class="ver">${esc(x.version)}</div></div><div class="match">${x.score}<small>de 100</small></div></div>
+ return`<article class="car${sel?' sel':''}"><div class="head"><div><div class="brand">${esc(x.brand)}</div><h3>${esc(x.model)}</h3><div class="ver">${esc(x.version)}</div></div><div class="match">${x.score}<small>${x.fit_label}</small></div></div>
  ${sil(x.body)}
  <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span><span>${x.consumption}</span></div>
- ${top?`<ul class="why">${x.why.map(w=>`<li>${w}</li>`).join('')}${x.warn.map(w=>`<li class="w">${w}</li>`).join('')}</ul>`:''}
+ ${top?`<ul class="why">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}${x.warn.map(w=>`<li class="w">${esc(w)}</li>`).join('')}</ul>${explain(x)}`:''}
  <div class="price"><div><span class="hint">Tabela${x.price_source==='estimate'?' (est.)':''}</span><br><b>${brl(x.price)}</b></div><span>Uso: ~${brl(x.monthly_use)}/mês<br>energia + revisão</span></div>
  <button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button></article>`;}
+const LVL={'ótimo':'good','bom':'good','médio':'','fraco':'warn'};
+function explain(x){const e=x.explain;
+ return`<details class="exp"><summary>Por que essa nota?</summary><p class="note">${esc(e.summary)}</p>
+ <table><tbody><tr><td colspan="2"><b>No que importa para você</b></td></tr>${e.attributes.map(a=>`<tr><td>${esc(a.nome)}<br><span class="hint">${esc(a.detalhe)}</span></td><td class="r"><span class="pill ${LVL[a.nivel]}">${a.nivel}</span></td></tr>`).join('')}
+ <tr><td><b>Nota pelas suas prioridades</b></td><td class="r"><b>${e.priority_score}</b></td></tr>
+ ${e.adjustments.map(a=>`<tr><td>${esc(a.motivo)}</td><td class="r" style="color:var(${a.pontos<0?'--warn':'--good'})">${a.pontos>0?'+':''}${a.pontos}</td></tr>`).join('')}
+ <tr><td><b>Nota final</b></td><td class="r"><b>${x.score}</b></td></tr></tbody></table></details>`;}
 function fCarros(){return'';}
 function oCarros(){const top=R.recs.slice(0,6),F=S.flt;
  const brands=[...new Set(R.recs.map(x=>x.brand))].sort();
@@ -306,7 +318,7 @@ function oCarros(){const top=R.recs.slice(0,6),F=S.flt;
   <div class="inp"><select id="flt-origin" data-flt="origin"><option value="">Todas as origens</option><option value="cn"${F.origin==='cn'?' selected':''}>Marcas chinesas</option><option value="other"${F.origin==='other'?' selected':''}>Demais marcas</option></select></div>
  </div>
  <div class="tw"><table><thead><tr><th>Modelo</th><th>Tipo</th><th class="r">Nota</th><th class="r">Tabela</th><th class="r">Uso/mês</th><th></th></tr></thead><tbody>
- ${rest.map(x=>`<tr${S.car===x.id?' class="best"':''}><td><b>${esc(nome(x))}</b><br><span class="hint">${esc(x.version)} · ${x.fuel_label}${x.warn.length?` · <span style="color:var(--warn)">${esc(x.warn[0])}</span>`:''}</span></td><td>${x.body_label}</td><td class="r">${x.score}</td><td class="r">${brl(x.price)}</td><td class="r">${brl(x.monthly_use)}</td><td class="r"><button class="btn sm ${S.car===x.id?'acc':'ghost'}" data-pick="${x.id}">${S.car===x.id?'Escolhido':'Escolher'}</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum modelo com esses filtros.</td></tr>'}
+ ${rest.map(x=>`<tr${S.car===x.id?' class="best"':''}><td><b>${esc(nome(x))}</b><br><span class="hint">${esc(x.version)} · ${x.fuel_label}${x.warn.length?` · <span style="color:var(--warn)">${esc(x.warn[0])}</span>`:''}</span></td><td>${x.body_label}</td><td class="r" title="${esc(x.explain.summary)}">${x.score}<br><span class="hint">${x.fit_label}</span></td><td class="r">${brl(x.price)}</td><td class="r">${brl(x.monthly_use)}</td><td class="r"><button class="btn sm ${S.car===x.id?'acc':'ghost'}" data-pick="${x.id}">${S.car===x.id?'Escolhido':'Escolher'}</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum modelo com esses filtros.</td></tr>'}
  </tbody></table></div></section>`;}
 
 function fUsado(){const u=S.u;const brands=[...new Set(FAM.map(f=>f.brand))].sort();const models=FAM.filter(f=>f.brand===u.brand);const fam=FAM.find(f=>f.family_id===u.family_id);

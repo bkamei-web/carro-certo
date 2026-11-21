@@ -189,7 +189,34 @@ def tco(c, st, trade_net):
 
 
 # ---------------- recommendation ----------------
+ATTR_NAMES = {"economia": "Gasto para rodar", "seguranca": "Segurança", "espaco": "Espaço",
+              "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda"}
+
+
+def fit_label(score):
+    return ("Combina muito com você" if score >= 85 else "Combina bem" if score >= 70
+            else "Combina em parte" if score >= 50 else "Pouco indicado para você")
+
+
+def _level(x):
+    return "ótimo" if x >= .9 else "bom" if x >= .7 else "médio" if x >= .45 else "fraco"
+
+
+def _body_lc(b):
+    lab = BODY[b]
+    return lab if lab.startswith("SUV") else lab[0].lower() + lab[1:]
+
+
+def _brl(v):
+    return f"R$ {v:,.0f}".replace(",", ".")
+
+
 def recommend(st):
+    """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
+
+    score = 100 x fit^0.6 x cuts. 'fit' is the priority-weighted average of six 0-1 attributes;
+    'cuts' are multipliers for conflicts with stated needs (budget, seats, gearbox, body type...).
+    Each cut is reported as the points it removed, so base - sum(losses) = final score."""
     p, cat = st["p"], catalog()
     use = [(lambda a: (a["fuel"] + a["service"]) / 12)(annual_costs(c, st, use_quote=False)) for c in cat]
     mn, mx = min(use), max(use)
@@ -200,68 +227,107 @@ def recommend(st):
              "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
              "revenda": max(0, 1 - (c["dep_rate"] - .07) / .15)}
         w = sum(p["pr"].values())
-        sc = sum(p["pr"][k] * n[k] for k in n) / w if w else .5
-        mult, why, warn = 1.0, [], []
+        sc0 = sum(p["pr"][k] * n[k] for k in n) / w if w else .5
         P = neg_price(c, st)
-        if P > p["orc"] * 1.15:
-            mult *= .25
-        elif P > p["orc"]:
-            mult *= 1 - .5 * (P - p["orc"]) / (p["orc"] * .15)
-            warn.append(f"R$ {P - p['orc']:,.0f} acima do seu teto".replace(",", "."))
-        if p["pessoas"] > c["seats"]:
-            mult *= .2
-            warn.append(f"Só {c['seats']} lugares")
-        if p["corp"] and c["body"] not in p["corp"]:
-            mult *= .6
         elet = c["fuel"] in ("hev", "phev", "ev")
+
+        # bonuses (added to fit) and cuts (multipliers): (factor or delta, full reason, short reason)
+        bonus = []
+        if p["uso"] == "terra" and c["body"] in ("picape", "picapem"):
+            bonus.append((.08, "Picape ajuda no uso em estrada de terra", "ser picape no uso rural"))
+        if p["uso"] == "cidade" and elet:
+            bonus.append((.05, "Eletrificado economiza mais no trânsito da cidade", "ser eletrificado na cidade"))
+        cuts = []
+        if P > p["orc"]:
+            over = P - p["orc"]
+            f = .25 if P > p["orc"] * 1.15 else 1 - .5 * over / (p["orc"] * .15)
+            cuts.append((f, f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} (já com {st['f']['desc']:g}% de desconto)",
+                         "passar do orçamento"))
+        if p["pessoas"] > c["seats"]:
+            cuts.append((.2, f"Tem {c['seats']} lugares e você precisa de {p['pessoas']}", "ter poucos lugares"))
+        if p["corp"] and c["body"] not in p["corp"]:
+            cuts.append((.6, f"É {_body_lc(c['body'])}, fora dos tipos que você pediu ({', '.join(_body_lc(b) for b in p['corp'])})",
+                         f"ser {_body_lc(c['body'])}"))
         if p["comb"] == "eletrificado" and not elet:
-            mult *= .55
+            cuts.append((.55, "Não é híbrido nem elétrico, como você prefere", "não ser eletrificado"))
         if p["comb"] == "flex" and not c["flex"]:
-            mult *= .6
+            cuts.append((.6, "Não é flex, como você prefere", "não ser flex"))
         if p["comb"] == "diesel" and c["fuel"] != "diesel":
-            mult *= .5
+            cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
         if c["fuel"] == "ev" and not p["recarga"]:
-            mult *= .7
-            warn.append("Sem recarga em casa, o custo por km sobe e a rotina pesa")
+            cuts.append((.7, "É elétrico e você não tem onde carregar em casa: recarga na rua custa mais e toma tempo", "não ter recarga em casa"))
+        if p["cambio"] == "auto" and c["trans"] == "manual":
+            cuts.append((.5, "Câmbio manual, e você quer automático", "ter câmbio manual"))
+        if p["cambio"] == "manual" and c["trans"] == "auto":
+            cuts.append((.9, "É automático, e você prefere manual", "ser automático"))
+        if p["uso"] == "terra" and c["body"] not in ("picape", "picapem", "suv", "suvm", "suvg"):
+            cuts.append((.7, "Pouco adequado para estrada de terra (altura e suspensão)", "ser pouco adequado para terra"))
+
+        sc = min(1.0, sc0 + sum(b[0] for b in bonus))
+        base0 = 100 * max(0, sc0) ** .6
+        cur = 100 * max(0, sc) ** .6
+        adj = [{"motivo": b[1], "curto": b[2], "pontos": None} for b in bonus]
+        if bonus:
+            adj[0]["pontos"] = cur - base0  # bonuses reported together on the first line
+        for f, full, short in cuts:
+            nxt = cur * f
+            adj.append({"motivo": full, "curto": short, "pontos": nxt - cur})
+            cur = nxt
+        score = round(cur)
+        base = round(base0)
+        shown = [a for a in adj if a["pontos"] is not None]
+        for a in shown:
+            a["pontos"] = round(a["pontos"])
+        if shown:  # keep the arithmetic exact after rounding
+            shown[-1]["pontos"] += score - base - sum(a["pontos"] for a in shown)
+        adj = [a for a in adj if a["pontos"] is not None]
+
+        warn = [a["motivo"] for a in adj if a["pontos"] < 0]
         if c["fuel"] == "ev" and p["kmMes"] > 2500:
             warn.append("Rodagem alta: planeje paradas de recarga em viagens")
-        if p["cambio"] == "auto" and c["trans"] == "manual":
-            mult *= .5
-            warn.append("Câmbio manual")
-        if p["cambio"] == "manual" and c["trans"] == "auto":
-            mult *= .9
-        if p["uso"] == "terra" and c["body"] not in ("picape", "picapem", "suv", "suvm", "suvg"):
-            mult *= .7
-        if p["uso"] == "terra" and c["body"] in ("picape", "picapem"):
-            sc = min(1, sc + .08)
-        if p["uso"] == "cidade" and elet:
-            sc = min(1, sc + .05)
         if c["brand"] in NEWCOMERS:
-            warn.append("Marca recente no Brasil: rede e revenda ainda em formação")
+            warn.append("Marca recente no Brasil: rede de concessionárias e revenda ainda em formação")
         elif c["dep_rate"] >= .17:
-            warn.append("Desvalorização acima da média nos usados")
+            warn.append("Desvaloriza mais rápido que a média ao revender")
         if c["ins_factor"] >= 1.2:
             warn.append("Modelo visado ou caro de reparar: seguro acima da média")
-        labels = {"economia": f"Custo de uso baixo: ~R$ {u:,.0f}/mês em energia e revisões".replace(",", "."),
-                  "seguranca": "Pacote de segurança completo (airbags e frenagem autônoma)" if c["safety"] >= 5 else "Bom pacote de airbags e assistências",
-                  "espaco": f"Caçamba de {c['trunk_l']} L" if c["body"] in ("picape", "picapem") else
-                  f"{c['seats']} lugares e {c['trunk_l']} L de porta-malas" if c["seats"] > 5 else f"Porta-malas de {c['trunk_l']} L",
-                  "tecnologia": "Multimídia, conectividade e assistências acima da faixa", "desempenho": f"{c['hp']} cv",
-                  "revenda": "Boa liquidez e retenção de valor na revenda"}
-        for k in sorted([k for k in n if p["pr"][k] > 0], key=lambda k: -p["pr"][k] * n[k])[:3]:
-            if n[k] > .55:
-                why.append(labels[k])
-        f = fuel_cost(c, p, st["c"])
-        if c["flex"] and f["source"].startswith("etanol"):
+
+        detail = {"economia": f"~{_brl(u)}/mês em combustível/energia e revisões",
+                  "seguranca": "airbags completos e frenagem automática" if c["safety"] >= 5 else
+                               "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
+                               "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança",
+                  "espaco": f"caçamba de {c['trunk_l']} L" if c["body"] in ("picape", "picapem") else
+                            f"{c['seats']} lugares, porta-malas de {c['trunk_l']} L",
+                  "tecnologia": {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples"),
+                  "desempenho": f"{c['hp']} cv",
+                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (estimativa)"}
+        attrs = [{"nome": ATTR_NAMES[k], "nivel": _level(n[k]), "detalhe": detail[k], "peso": p["pr"][k]}
+                 for k in sorted(n, key=lambda k: -p["pr"][k]) if p["pr"][k] > 0]
+        why = [f"{ATTR_NAMES[k]} ({_level(n[k])}): {detail[k]}"
+               for k in sorted([k for k in n if p["pr"][k] > 0], key=lambda k: -p["pr"][k] * n[k])[:3] if n[k] >= .7]
+        fc = fuel_cost(c, p, st["c"])
+        if c["flex"] and fc["source"].startswith("etanol"):
             why.append("Flex: hoje o etanol compensa")
-        if elet and not any("recarga" in x for x in warn):
-            why.append({"hev": "Híbrido: forte economia no trânsito urbano", "phev": "Plug-in: roda boa parte na tomada",
+        if elet and not any("carregar" in x for x in warn):
+            why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada",
                         "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
+
+        losses = [a for a in adj if a["pontos"] < 0]
+        gains = [a for a in adj if a["pontos"] > 0]
+        if not losses:
+            summary = (f"Nota {score}: {fit_label(score).lower()} pelas suas prioridades"
+                       + (f", com bônus por {gains[0]['curto']}." if gains else ", sem nenhum ponto de conflito."))
+        else:
+            parts = [f"{abs(a['pontos'])} por {a['curto']}" for a in losses]
+            summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "
+                       + (", ".join(parts[:-1]) + " e " + parts[-1] if len(parts) > 1 else parts[0]) + ".")
         out.append({"id": c["id"], "brand": c["brand"], "model": c["model"], "version": c["version"], "body": c["body"],
                     "body_label": BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
                     "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
-                    "brand_origin": c["brand_origin"], "consumption": f["label"],
-                    "score": round(100 * max(0, sc) ** .6 * mult), "why": why[:3], "warn": warn, "monthly_use": u})
+                    "brand_origin": c["brand_origin"], "consumption": fc["label"],
+                    "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u,
+                    "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
+                                "attributes": attrs}})
     return sorted(out, key=lambda x: -x["score"])
 
 

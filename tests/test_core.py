@@ -104,3 +104,31 @@ def test_admin_ingest_requires_token(client, monkeypatch):
     assert r.status_code == 403
     r = client.post("/api/admin/ingest/listings", files={"file": ("l.csv", csv)}, headers={"x-admin-token": "test-token"})
     assert r.json()["inserted"] == 1
+
+
+# ---------- score explanation ----------
+def test_score_explanation_adds_up_and_flags_every_cut(client):
+    import copy
+    from app.main import DEFAULT_STATE
+    st = copy.deepcopy(DEFAULT_STATE)  # budget 150k, wants SUV compacto/hatch, automatic
+    recs = {r["id"]: r for r in pricing.recommend(st)}
+    for r in recs.values():
+        e = r["explain"]
+        assert e["priority_score"] + sum(a["pontos"] for a in e["adjustments"]) == r["score"], r["id"]
+        assert r["fit_label"] and e["summary"].startswith(f"Nota {r['score']}")
+    song = recs["byd-songpro-gs"]  # > 15% over budget and a SUV médio: both used to be silent
+    assert any("a mais que o seu limite" in w for w in song["warn"])
+    assert any("fora dos tipos que você pediu" in w for w in song["warn"])
+    assert "passar do orçamento" in song["explain"]["summary"] and song["fit_label"] == "Pouco indicado para você"
+    onix = recs["gm-onix-lt"]
+    assert any("Câmbio manual" in a["motivo"] and a["pontos"] < 0 for a in onix["explain"]["adjustments"])
+
+
+def test_agent_explicar_nota_tool(client):
+    import json as _j
+    from app.agent import run_tool, _default_state
+    out, err = run_tool(_default_state(), "explicar_nota", {"car_id": "byd-songpro-gs"})
+    j = _j.loads(out)
+    assert not err and j["faixa"] and j["ajustes"] and j["como_vai_no_que_importa"][0]["nivel"] in ("ótimo", "bom", "médio", "fraco")
+    out, _ = run_tool(_default_state(), "explicar_nota", {"car_id": "nope"})
+    assert "não existe" in out

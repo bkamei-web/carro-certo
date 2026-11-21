@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 22 tests
+pytest -q                              # 24 tests
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
@@ -78,6 +78,13 @@ The response includes the value for each channel with a range, the net amount af
 - **Matching listings to models:** `FamilyResolver` uses alias lists (longest alias wins, so "Onix Plus" is matched before "Onix"). It should be extended to the version level with a FIPE code ↔ version map; the FIPE code is used here only as an identifier, not as a price.
 
 Feed formats: `data/feed_templates/*.csv`. Load with `python -m scripts.ingest listings file.csv`, or `POST /api/admin/ingest/{listings|transactions}` with the `x-admin-token` header. Then run `python -m scripts.ingest purge-synthetic`.
+
+## How the score works (as the buyer sees it)
+Each version gets a 0–100 score with a band: **85+ combina muito com você**, **70–84 combina bem**, **50–69 combina em parte**, **<50 pouco indicado para você**.
+- **Priority score:** how the car does on the six things the buyer weighted (running cost, safety, space, tech, performance, resale), each shown as ótimo/bom/médio/fraco with a concrete detail, e.g. "~R$ 667/mês em combustível e revisões". Levels compare the car with the whole catalog.
+- **Adjustments:** each conflict with a stated need removes points, shown with its reason (over budget, too few seats, manual gearbox, body type not chosen, not electrified/flex/diesel, EV without home charging, unsuitable for dirt roads). Small bonuses are added for a pickup in rural use and for an electrified car in city use. The priority score plus the adjustments always equals the final score.
+- **Alerts that don't change the score:** new brand in Brazil, faster depreciation, higher insurance, EV with high mileage.
+- **Where to find it:** `recommend()` returns `fit_label` and `explain`; the agent has the `explicar_nota` tool, and the web cards have "Por que essa nota?".
 
 ## New-car catalog
 `data/catalog_new.csv` has 146 versions from 23 brands, including the Chinese brands: BYD, GWM, Caoa Chery, Omoda, Jaecoo, Geely, Leapmotor, GAC, Zeekr and JAC, plus GM's China-built EVs. `price_source` marks each price as `press_2026` (a published price found in the press) or `estimate` (my estimate, to be confirmed). Next step: a daily price feed from the automakers. Prices for Chinese brands change often, with frequent promotional batches.
