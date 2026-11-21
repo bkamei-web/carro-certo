@@ -45,14 +45,11 @@ def test_engine_recovers_trend_direction(client):
     assert engine.get_fit("tyt-hilux").monthly_trend < 0  # synthetic market falls 1.2%/month
 
 
-def test_valuation_ordering_and_fipe_is_reference_only(client):
+def test_valuation_ordering_and_no_fipe(client):
     a = client.post("/api/used/valuation", json={"family_id": "gm-onix", "model_year": 2021, "km": 60000, "uf": "SP"}).json()
-    b = client.post("/api/used/valuation", json={"family_id": "gm-onix", "model_year": 2021, "km": 60000, "uf": "SP",
-                                                 "fipe_reference": 80000}).json()
     ch = a["channels"]
     assert ch["private_sale"]["value"] > ch["dealer_tradein"]["value"] > ch["instant_buyer"]["value"]
-    assert a["market_value"] == b["market_value"]          # FIPE does not move the valuation
-    assert b["fipe_gap_pct"] < 0
+    assert not any("fipe" in k for k in a)                 # FIPE is not part of the valuation at all
 
 
 def test_more_km_and_worse_history_lower_value(client):
@@ -132,3 +129,14 @@ def test_agent_explicar_nota_tool(client):
     assert not err and j["faixa"] and j["ajustes"] and j["como_vai_no_que_importa"][0]["nivel"] in ("ótimo", "bom", "médio", "fraco")
     out, _ = run_tool(_default_state(), "explicar_nota", {"car_id": "nope"})
     assert "não existe" in out
+
+
+def test_levels_compare_with_same_type_rivals(client):
+    import copy
+    from app.main import DEFAULT_STATE
+    recs = {r["id"]: r for r in pricing.recommend(copy.deepcopy(DEFAULT_STATE))}
+    tera = {a["nome"]: a for a in recs["vw-tera-high"]["explain"]["attributes"]}
+    assert tera["Gasto para rodar"]["comparado_com"] == "SUVs compactos" and "típico dos SUVs compactos" in tera["Gasto para rodar"]["detalhe"]
+    assert tera["Segurança"]["comparado_com"] == "escala absoluta"
+    hilux = {a["nome"]: a for a in recs["tyt-hilux-sr"]["explain"]["attributes"]}
+    assert "típico das picapes médias" in hilux["Revenda"]["detalhe"] and hilux["Revenda"]["nivel"] == "ótimo"

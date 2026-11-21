@@ -212,7 +212,7 @@ const DEF={step:0,
   p:{uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:3},
   car:null,
-  u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,fipe:0,canal:null},
+  u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,canal:null},
   f:{desc:4,descVista:2,taxa:1.89,prazo:48,promo:0.99,promoPrazo:36,promoEnt:50,cdi:12.5,tarifas:1200,escolha:null},
   c:{gas:6.25,eta:4.19,die:6.05,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''}};
@@ -259,7 +259,7 @@ const head=(t,p,pill)=>`<div style="display:flex;justify-content:space-between;g
 const STEPS=[
  {t:'Seu perfil',h:'O que você precisa',p:'Conte como você usa o carro e o que pesa na decisão. Os valores abaixo são um exemplo; ajuste e tudo recalcula.',form:fPerfil,out:oPerfil},
  {t:'Carros',h:'Os modelos que mais combinam com você',p:'A nota mostra o quanto cada carro combina com você: parte do que você disse que importa e perde pontos quando algo conflita com o que você precisa, como orçamento, lugares ou câmbio. Abra "Por que essa nota?" em cada carro.',form:fCarros,out:oCarros},
- {t:'Seu usado',h:'Quanto o seu carro vale no mercado de verdade',p:'A avaliação vem de anúncios e negócios fechados recentes do mesmo modelo, ajustados por ano, quilometragem, região e canal de venda. A FIPE entra só como comparação.',form:fUsado,out:oUsado},
+ {t:'Seu usado',h:'Quanto o seu carro vale no mercado de verdade',p:'A avaliação vem de anúncios e negócios fechados recentes do mesmo modelo, ajustados por ano, quilometragem, região e canal de venda.',form:fUsado,out:oUsado},
  {t:'Pagamento',h:'À vista, CDC ou taxa de montadora',p:'Comparamos as opções pelo custo em valor presente: quanto cada uma custa hoje, considerando que o dinheiro parado renderia CDI líquido de IR.',form:fPag,out:oPag},
  {t:'Seguro e custos',h:'Seguro, IPVA e custo real de ter o carro',p:'O preço é só a entrada. Aqui entram seguro, IPVA, combustível, revisões e a depreciação até a próxima troca.',form:fCustos,out:oCustos},
  {t:'Propostas',h:'Compare as propostas das concessionárias',p:'O ranking usa o custo real, que inclui o que seu usado valeria fora da loja, para não cair no truque da avaliação alta com desconto baixo.',form:fProp,out:oProp},
@@ -337,13 +337,12 @@ ${tog('u.dono','Único dono')}${tog('u.rev','Revisões feitas na concessionária
 <div class="fields">
 ${numIn('u.saldo','Saldo devedor de financiamento',{pre:'R$',step:500,hint:'É quitado na venda e sai do valor que você recebe'})}
 ${numIn('u.oferta','Oferta que uma concessionária já fez',{pre:'R$',step:500,hint:'Opcional. Substitui a nossa estimativa de troca'})}
-${numIn('u.fipe','FIPE do seu carro (só para comparar)',{pre:'R$',step:500,hint:'Opcional. Não entra no cálculo'})}
 </div>`:''}</section>`;}
 function oUsado(){const e=R.used;if(!S.u.tem)return`<section class="callout"><b>Sem carro na troca.</b><p>A entrada será só o dinheiro que você indicou: ${brl(S.p.cash)}.</p></section>`;
  if(!e)return`<section class="callout warn"><b>Não há dados de mercado suficientes para esse modelo e ano.</b><p>Peça duas cotações (uma loja e uma plataforma de compra instantânea) e informe a melhor no campo de oferta.</p></section>`;
  const m=e.model,keys=['dealer_tradein','private_sale','instant_buyer'],tr=e.monthly_trend_pct;
  return`<section class="card"><header><h2>Valor de mercado: ${brl(e.market_value)}</h2><p>Preço provável de fechamento numa venda entre particulares para o seu ${esc(e.label)}. Anunciado hoje por particulares a ~${brl(e.asking_private)} e por lojas a ~${brl(e.asking_dealer)}.</p></header>
- <div class="stat"><div><b>${nf(m.n_listings)}</b><span>anúncios comparáveis (120 dias)</span></div><div><b>${m.confidence}</b><span>confiança da avaliação (±${pc(m.sigma*1.28,0)})</span></div><div><b>${tr>0?'+':''}${nf(tr,1)}%</b><span>tendência de preço ao mês</span></div><div><b>${e.days_to_sell_private??'—'} dias</b><span>tempo típico para vender</span></div>${e.fipe_gap_pct!=null?`<div><b>${e.fipe_gap_pct>0?'+':''}${nf(e.fipe_gap_pct,1)}%</b><span>mercado vs. FIPE (${brl(e.fipe_reference)})</span></div>`:''}</div>
+ <div class="stat"><div><b>${nf(m.n_listings)}</b><span>anúncios comparáveis (120 dias)</span></div><div><b>${m.confidence}</b><span>confiança da avaliação (±${pc(m.sigma*1.28,0)})</span></div><div><b>${tr>0?'+':''}${nf(tr,1)}%</b><span>tendência de preço ao mês</span></div><div><b>${e.days_to_sell_private??'—'} dias</b><span>tempo típico para vender</span></div></div>
  ${e.adjustments.length?`<div class="tw"><table><tbody>${e.adjustments.map(a=>`<tr><td>${a.label}</td><td class="r">${a.pct>0?'+':''}${pc(a.pct)}</td></tr>`).join('')}</tbody></table></div>`:''}
  ${m.level!=='family'?'<p class="note">Poucos anúncios deste modelo: usamos o comportamento de modelos parecidos da mesma categoria.</p>':''}</section>
  <div class="opts">${keys.map(k=>{const c=e.channels[k];return`<div class="opt${k===e.recommended?' best':''}">${head(c.label,'',k===e.recommended?'<span class="pill good">Recomendado</span>':'')}
@@ -418,7 +417,7 @@ function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen)
   <div class="opt"><span class="lbl">Seguro e IPVA (1º ano)</span><div class="big">${brl((m.ins+m.ipva)*12)}</div>${dl([['Seguro',brl(m.ins*12)],['IPVA '+S.p.uf,brl(m.ipva*12)],['Franquia estimada',brl(R.costs.insurance.deductible)]])}</div>
  </div>
  <section class="card"><header><h2>Checklist</h2></header><div class="phase">
-  <div><h3>Antes de ir à loja</h3><ul class="check"><li>Peça uma cotação de compra instantânea do seu usado: é o seu piso real, não a FIPE.</li><li>Faça simulação de crédito no seu banco e anote o CET.</li><li>Cote o seguro do ${esc(nome(c))} com um corretor (CEP e perfil reais).</li><li>Agende test drive e confira recalls do modelo.</li></ul></div>
+  <div><h3>Antes de ir à loja</h3><ul class="check"><li>Peça uma cotação de compra instantânea do seu usado: é o seu piso real de negociação.</li><li>Faça simulação de crédito no seu banco e anote o CET.</li><li>Cote o seguro do ${esc(nome(c))} com um corretor (CEP e perfil reais).</li><li>Agende test drive e confira recalls do modelo.</li></ul></div>
   <div><h3>Na negociação</h3><ul class="check"><li>Negocie o preço do 0 km primeiro e só depois fale do usado.</li><li>Peça proposta por escrito com troco, taxa, CET e prazo de entrega.</li><li>Recuse seguro prestamista, garantia estendida ou acessórios condicionados à venda.</li><li>${mes>=9?'Fim de ano: estoque de ano-modelo antigo costuma ter desconto maior.':'Fim de mês e de trimestre: vendedores têm meta e cedem mais.'}</li>${c.brand_origin==='cn'?'<li>Marca chinesa: confirme garantia da bateria, rede de assistência na sua cidade e prazo de peças.</li>':''}</ul></div>
   <div><h3>No fechamento</h3><ul class="check"><li>Confira na nota fiscal o valor, a versão, a cor e o ano/modelo.</li><li>${e&&e.chosen==='private_sale'?'Venda do usado: comunique a venda ao Detran e só entregue o carro com o dinheiro compensado.':'Usado na troca: assine a ATPV-e só com o valor acordado escrito.'}</li><li>IPVA do 0 km é proporcional aos meses restantes do ano da compra.</li><li>Ative o seguro antes de sair da loja.</li></ul></div>
  </div></section>

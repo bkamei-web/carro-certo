@@ -32,7 +32,7 @@ Como conduzir a conversa
 Regras sobre números
 - Nunca invente preço, taxa, valor de usado ou custo: use as ferramentas. Se a ferramenta não tiver o dado, diga isso.
 - Preços de tabela são referências de nov/2026; os marcados como estimativa precisam ser confirmados na concessionária.
-- A avaliação do usado vem de anúncios e negócios fechados recentes, não da Tabela FIPE. A FIPE só aparece como comparação. Se a ferramenta indicar dados sintéticos (ambiente de demonstração), avise o cliente que os valores do usado são ilustrativos.
+- A avaliação do usado vem de anúncios e negócios fechados recentes. Não use a Tabela FIPE nem peça o valor dela. Se o cliente citar a FIPE, explique que ela é uma média de preços pedidos e hoje está descolada dos negócios reais, por isso a avaliação usa o mercado. Se a ferramenta indicar dados sintéticos (ambiente de demonstração), avise o cliente que os valores do usado são ilustrativos.
 - Compare pagamentos pelo custo em valor presente, não pela parcela. Explique o "troco" (preço do 0 km menos a avaliação do usado) ao falar de propostas.
 - Seguro é estimativa: recomende cotar com um corretor.
 - Só registre uma oferta recebida na base de mercado (registrar_oferta_recebida) se o cliente autorizar explicitamente.
@@ -74,7 +74,6 @@ TOOLS = [
              "hist": {"type": "string", "enum": ["nenhum", "sinistro", "leilao"]},
              "saldo": {"type": "number", "description": "Saldo devedor de financiamento"},
              "oferta": {"type": "number", "description": "Oferta de troca já recebida de uma loja"},
-             "fipe": {"type": "number", "description": "Valor FIPE, só para comparação"},
              "canal": {"type": "string", "enum": ["dealer_tradein", "private_sale", "instant_buyer"]}}},
          "f": {"type": "object", "description": "Premissas de compra e crédito", "properties": {
              "desc": {"type": "number", "description": "% de desconto negociado sobre a tabela"}, "descVista": {"type": "number"},
@@ -140,7 +139,7 @@ def _default_state():
     from .main import DEFAULT_STATE
     st = copy.deepcopy(DEFAULT_STATE)
     st["u"] = {"tem": None, "family_id": None, "ano": None, "km": None, "estado": "bom", "dono": False, "rev": False,
-               "hist": "nenhum", "saldo": 0, "oferta": 0, "fipe": 0, "canal": None, "desc": None}
+               "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None, "desc": None}
     return st
 
 
@@ -280,7 +279,7 @@ def t_avaliar_usado(st, args):
     u = st["u"]
     try:
         v = engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], u["estado"], bool(u["dono"]),
-                              bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0), float(u.get("fipe") or 0))
+                              bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0))
     except LookupError as e:
         return {"erro": str(e)}
     m = v["model"]
@@ -290,7 +289,6 @@ def t_avaliar_usado(st, args):
                            "custos": c["costs"], "usa_oferta_recebida": c["from_dealer_offer"]} for k, c in v["channels"].items()},
             "canal_recomendado": v["recommended"], "diferenca_particular_vs_troca": v["gap_private_vs_dealer"],
             "dias_para_vender": v["days_to_sell_private"], "tendencia_preco_mes_pct": v["monthly_trend_pct"],
-            "fipe_informada": v["fipe_reference"], "mercado_vs_fipe_pct": v["fipe_gap_pct"],
             "confianca": m["confidence"], "anuncios_comparaveis": m["n_listings"],
             "base": "modelo próprio" if m["level"] == "family" else "modelos parecidos da mesma categoria",
             "dados_sinteticos_demo": m["synthetic_share"] > 0, "premissas": v["priors_used"]}

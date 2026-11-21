@@ -59,7 +59,7 @@ How it behaves:
 
 ## Trade-in valuation: based on the market, not on FIPE
 
-FIPE is a monthly national average of asking prices. Throughout 2026 it has run ahead of closed deals: transaction indices and dealer appraisal data show popular models, Onix, Hilux and Civic among them, trading 10–15% below it. The engine therefore never uses FIPE as an input. When the user enters a FIPE value, it is only shown next to the result as a gap.
+FIPE is a monthly national average of asking prices. Throughout 2026 it has run ahead of closed deals: transaction indices and dealer appraisal data show popular models, Onix, Hilux and Civic among them, trading 10–15% below it. The engine therefore does not use FIPE at all: not as an input, not as a reference shown to the buyer. If a buyer brings up FIPE, the agent explains why the valuation is based on the market instead.
 
 | Step | What it does | Data |
 |---|---|---|
@@ -81,7 +81,7 @@ Feed formats: `data/feed_templates/*.csv`. Load with `python -m scripts.ingest l
 
 ## How the score works (as the buyer sees it)
 Each version gets a 0–100 score with a band: **85+ combina muito com você**, **70–84 combina bem**, **50–69 combina em parte**, **<50 pouco indicado para você**.
-- **Priority score:** how the car does on the six things the buyer weighted (running cost, safety, space, tech, performance, resale), each shown as ótimo/bom/médio/fraco with a concrete detail, e.g. "~R$ 667/mês em combustível e revisões". Levels compare the car with the whole catalog.
+- **Priority score:** how the car does on the six things the buyer weighted (running cost, safety, space, tech, performance, resale), each shown as ótimo/bom/médio/fraco with a concrete detail. Running cost, space, performance and resale are compared with rivals of the same type (SUV compacto vs. SUV compacto, picape média vs. picape média; minivans grouped with large SUVs): the level is the car's position among them (top quarter = ótimo … bottom quarter = fraco), and the detail shows the typical rival's figure, e.g. "~R$ 667/mês em combustível e revisões (típico dos SUVs compactos: R$ 681)". Safety and tech are absolute 1–5 ratings. The 0–100 score itself still compares across the whole catalog, so a car that is cheap to run for a pickup still scores lower on running cost than a hatch for an economy-minded buyer.
 - **Adjustments:** each conflict with a stated need removes points, shown with its reason (over budget, too few seats, manual gearbox, body type not chosen, not electrified/flex/diesel, EV without home charging, unsuitable for dirt roads). Small bonuses are added for a pickup in rural use and for an electrified car in city use. The priority score plus the adjustments always equals the final score.
 - **Alerts that don't change the score:** new brand in Brazil, faster depreciation, higher insurance, EV with high mileage.
 - **Where to find it:** `recommend()` returns `fit_label` and `explain`; the agent has the `explicar_nota` tool, and the web cards have "Por que essa nota?".

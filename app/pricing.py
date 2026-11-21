@@ -2,6 +2,7 @@
 from __future__ import annotations
 import math
 from functools import lru_cache
+from statistics import median
 from . import db
 from .config import IPVA, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR
 
@@ -202,6 +203,28 @@ def _level(x):
     return "ótimo" if x >= .9 else "bom" if x >= .7 else "médio" if x >= .45 else "fraco"
 
 
+# Peer groups for showing levels: a car is described against rivals of the same type.
+PEER_GROUP = {"minivan": "suvg"}
+PEER_NAME = {"hatch": "dos hatches", "sedan": "dos sedãs", "suv": "dos SUVs compactos", "suvm": "dos SUVs médios",
+             "suvg": "dos SUVs grandes e minivans", "picape": "das picapes compactas", "picapem": "das picapes médias"}
+RELATIVE_ATTRS = ("economia", "espaco", "desempenho", "revenda")  # safety/tech are absolute 1-5 ratings
+
+
+def _share_better(v, values, higher_is_better):
+    """Share of rivals (excluding the car itself) this value beats; ties count half. 1 = best of the group."""
+    others = list(values)
+    others.remove(v)
+    if not others:
+        return .5
+    better = sum((v > o) if higher_is_better else (v < o) for o in others)
+    ties = sum(v == o for o in others)
+    return (better + .5 * ties) / len(others)
+
+
+def _peer_level(share):
+    return "ótimo" if share >= .75 else "bom" if share >= .5 else "médio" if share >= .25 else "fraco"
+
+
 def _body_lc(b):
     lab = BODY[b]
     return lab if lab.startswith("SUV") else lab[0].lower() + lab[1:]
@@ -220,6 +243,10 @@ def recommend(st):
     p, cat = st["p"], catalog()
     use = [(lambda a: (a["fuel"] + a["service"]) / 12)(annual_costs(c, st, use_quote=False)) for c in cat]
     mn, mx = min(use), max(use)
+    groups = {}
+    for c, u in zip(cat, use):
+        g = groups.setdefault(PEER_GROUP.get(c["body"], c["body"]), {"economia": [], "espaco": [], "desempenho": [], "revenda": []})
+        g["economia"].append(round(u, 2)); g["espaco"].append(c["trunk_l"]); g["desempenho"].append(c["hp"]); g["revenda"].append(c["dep_rate"])
     out = []
     for c, u in zip(cat, use):
         n = {"economia": 1 - (u - mn) / (mx - mn), "seguranca": c["safety"] / 5,
@@ -292,19 +319,29 @@ def recommend(st):
         if c["ins_factor"] >= 1.2:
             warn.append("Modelo visado ou caro de reparar: seguro acima da média")
 
-        detail = {"economia": f"~{_brl(u)}/mês em combustível/energia e revisões",
+        gk = PEER_GROUP.get(c["body"], c["body"])
+        g, peers = groups[gk], PEER_NAME[gk]
+        typ = {k: median(v) for k, v in g.items()}  # the typical rival of the same type
+        share = {"economia": _share_better(round(u, 2), g["economia"], False), "espaco": _share_better(c["trunk_l"], g["espaco"], True),
+                 "desempenho": _share_better(c["hp"], g["desempenho"], True), "revenda": _share_better(c["dep_rate"], g["revenda"], False)}
+        level = {k: _peer_level(share[k]) if k in RELATIVE_ATTRS else _level(n[k]) for k in n}
+        cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
+        detail = {"economia": f"~{_brl(u)}/mês em combustível/energia e revisões (típico {peers}: {_brl(typ['economia'])})",
                   "seguranca": "airbags completos e frenagem automática" if c["safety"] >= 5 else
                                "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
                                "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança",
-                  "espaco": f"caçamba de {c['trunk_l']} L" if c["body"] in ("picape", "picapem") else
-                            f"{c['seats']} lugares, porta-malas de {c['trunk_l']} L",
+                  "espaco": (f"{c['seats']} lugares, " if c["body"] not in ("picape", "picapem") else "")
+                            + f"{cargo} de {c['trunk_l']} L (típico {peers}: {typ['espaco']:.0f} L)",
                   "tecnologia": {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples"),
-                  "desempenho": f"{c['hp']} cv",
-                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (estimativa)"}
-        attrs = [{"nome": ATTR_NAMES[k], "nivel": _level(n[k]), "detalhe": detail[k], "peso": p["pr"][k]}
+                  "desempenho": f"{c['hp']} cv (típico {peers}: {typ['desempenho']:.0f} cv)",
+                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa)"}
+        attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": p["pr"][k],
+                  "comparado_com": PEER_NAME[gk][4:] if k in RELATIVE_ATTRS else "escala absoluta"}
                  for k in sorted(n, key=lambda k: -p["pr"][k]) if p["pr"][k] > 0]
-        why = [f"{ATTR_NAMES[k]} ({_level(n[k])}): {detail[k]}"
-               for k in sorted([k for k in n if p["pr"][k] > 0], key=lambda k: -p["pr"][k] * n[k])[:3] if n[k] >= .7]
+        rank = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
+        why = [f"{ATTR_NAMES[k]} ({level[k]}): {detail[k]}"
+               for k in sorted([k for k in n if p["pr"][k] > 0 and rank[level[k]] >= 2],
+                               key=lambda k: (-p["pr"][k] * rank[level[k]], -p["pr"][k]))[:3]]
         fc = fuel_cost(c, p, st["c"])
         if c["flex"] and fc["source"].startswith("etanol"):
             why.append("Flex: hoje o etanol compensa")

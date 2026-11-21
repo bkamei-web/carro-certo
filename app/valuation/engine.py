@@ -1,6 +1,6 @@
 """Market-based used-car valuation.
 
-Pipeline (FIPE is never an input; it is only compared against at the end):
+Pipeline (market data only; FIPE is not used anywhere):
  1. Comparables: recent asking prices for the same model family (listings table).
  2. Hedonic model: weighted ridge regression of log(price / reference new price) on age, age²,
     km, region, seller type and listing recency. Recent listings weigh more (half-life 45 days).
@@ -163,7 +163,7 @@ def channel_ratios(family_id: str):
 
 def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
                dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
-               fipe_reference=0.0, private_sale_costs=450.0):
+               private_sale_costs=450.0):
     with db.session() as con:
         fam = con.execute("SELECT * FROM used_families WHERE family_id=?", (family_id,)).fetchone()
     if not fam:
@@ -207,8 +207,6 @@ def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom
         "days_to_sell_private": round(dom) if dom else None,
         "monthly_trend_pct": round(fit.monthly_trend * 100, 2),
         "retention_vs_new": round(market / ref, 3), "ref_new_price": ref,
-        "fipe_reference": fipe_reference or None,
-        "fipe_gap_pct": round((market / fipe_reference - 1) * 100, 1) if fipe_reference else None,
         "model": {"level": level, "n_listings": n, "sigma": round(fit.sigma, 3), "confidence": confidence,
                   "as_of": fit.as_of.isoformat(), "synthetic_share": round(fit.synthetic_share, 2)},
         "priors_used": ["Estado de conservação e histórico são ajustes de referência (ainda sem dados de vistoria)."]

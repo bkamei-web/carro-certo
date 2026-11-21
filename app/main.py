@@ -20,7 +20,7 @@ DEFAULT_STATE = {
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": 3},
     "car": None,
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": True, "rev": True,
-          "hist": "nenhum", "saldo": 0, "oferta": 0, "fipe": 0, "canal": None},
+          "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None},
     "f": {"desc": 4, "descVista": 2, "taxa": 1.89, "prazo": 48, "promo": 0.99, "promoPrazo": 36, "promoEnt": 50,
           "cdi": 12.5, "tarifas": 1200, "escolha": None},
     "c": {**DEFAULT_PRICES, "emplac": 950, "anos": 4, "ipva": None, "seg": 0},
@@ -104,7 +104,6 @@ class UsedIn(BaseModel):
     history: Literal["nenhum", "sinistro", "leilao"] = "nenhum"
     outstanding_loan: float = 0
     dealer_offer: float = 0
-    fipe_reference: float = 0
 
 
 @app.post("/api/used/valuation")
@@ -147,7 +146,7 @@ def _used_from_state(st):
         return None
     try:
         return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], u["estado"], bool(u["dono"]),
-                                 bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0), float(u.get("fipe") or 0))
+                                 bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0))
     except (KeyError, LookupError):
         return None
 
