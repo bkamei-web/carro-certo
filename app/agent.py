@@ -35,6 +35,7 @@ Regras sobre números
 - A avaliação do usado vem de anúncios e negócios fechados recentes. Não use a Tabela FIPE nem peça o valor dela. Se o cliente citar a FIPE, explique que ela é uma média de preços pedidos e hoje está descolada dos negócios reais, por isso a avaliação usa o mercado. Se a ferramenta indicar dados sintéticos (ambiente de demonstração), avise o cliente que os valores do usado são ilustrativos.
 - Compare pagamentos pelo custo em valor presente, não pela parcela. Explique o "troco" (preço do 0 km menos a avaliação do usado) ao falar de propostas.
 - Taxas de financiamento: quando o cliente não informa, o sistema usa dados atuais do Banco Central (média do mercado, taxa média do banco da montadora) e campanhas vigentes das montadoras. Diga sempre de onde veio a taxa e que é média: a taxa dele depende de score, entrada e prazo. Mostre campanhas com a validade e a entrada exigida. Se o cliente tiver uma proposta de banco ou loja, use a taxa dela.
+- Ofertas das montadoras (preço promocional, bônus no usado, taxa especial) vêm de ofertas_vigentes, coletadas toda semana dos sites oficiais. Cite validade e condições; se a oferta exigir entrada ou público específico (CPF, CNPJ, PcD), diga.
 - Seguro é estimativa: recomende cotar com um corretor.
 - Só registre uma oferta recebida na base de mercado (registrar_oferta_recebida) se o cliente autorizar explicitamente.
 
@@ -101,6 +102,10 @@ TOOLS = [
      "description": "Condições de financiamento atuais: taxa média semanal de cada banco no financiamento de veículos (Banco Central), média do mercado, Selic, o banco da montadora da marca e as campanhas vigentes das montadoras (ex.: taxa zero), com validade e fonte.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
          "marca": {"type": "string", "description": "Marca do 0 km, ex. Chevrolet. Se omitida, usa a do carro escolhido."}}}},
+    {"name": "ofertas_vigentes",
+     "description": "Ofertas vigentes publicadas pelas montadoras (taxa de financiamento, preço promocional, bônus no usado), coletadas toda semana dos sites oficiais e conferidas. Traz validade, condições e link da fonte.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+         "marca": {"type": "string"}, "car_id": {"type": "string", "description": "Filtra ofertas que valem para esta versão"}}}},
     {"name": "buscar_catalogo",
      "description": "Busca versões de carros 0 km no catálogo (146 versões, 23 marcas, incluindo chinesas) por texto, carroceria, motorização, origem ou preço máximo.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
@@ -278,6 +283,25 @@ def t_taxas_financiamento(st, args):
             "aviso": "Médias semanais de todos os contratos de cada banco; a taxa de cada cliente depende de score, entrada e prazo."}
 
 
+def t_ofertas_vigentes(st, args):
+    from .offers.store import live_offers
+    brand = args.get("marca")
+    car = pricing.car_by_id(args["car_id"]) if args.get("car_id") else None
+    if car:
+        brand = car["brand"]
+    rows = live_offers(brand=brand)
+    if car:
+        rows = [o for o in rows if not o["model_ids"] or car["id"] in o["model_ids"]]
+    camp = [p for p in rates.promotions() if p.get("origin") == "manual" and (not brand or p["brand"] == brand)]
+    return {"ofertas": [{"marca": o["brand"], "modelo": o["model"], "versao": o["version"], "tipo": o["offer_type"],
+                         "taxa_pct_am": o["rate_month_pct"], "entrada_min_pct": o["down_min_pct"], "prazo_max": o["term_max"],
+                         "preco_de": o["list_price"], "preco_por": o["offer_price"], "bonus_usado": o["bonus_value"],
+                         "publico": o["audience"], "valida_ate": o["valid_until"], "condicoes": o["conditions"], "fonte": o["source_url"],
+                         "origem": "site oficial" if o["via"] == "site" else "busca na web, revisada", "visto_em": o["last_seen"]} for o in rows[:30]],
+            "campanhas_cadastradas_manualmente": camp,
+            "aviso": "Ofertas mudam por região e estoque; confirme na concessionária. Sem ofertas listadas não significa que não existam."}
+
+
 def t_buscar_catalogo(st, args):
     out = []
     for c in pricing.catalog():
@@ -396,7 +420,7 @@ def t_registrar_oferta(st, args):
     return {"registrado": res["inserted"] == 1}
 
 
-HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "taxas_financiamento": t_taxas_financiamento, "buscar_catalogo": t_buscar_catalogo,
+HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "taxas_financiamento": t_taxas_financiamento, "ofertas_vigentes": t_ofertas_vigentes, "buscar_catalogo": t_buscar_catalogo,
             "avaliar_usado": t_avaliar_usado, "simular_pagamento_e_custos": t_simular, "comparar_custo_total": t_comparar_custo_total,
             "comparar_propostas": t_comparar_propostas, "registrar_oferta_recebida": t_registrar_oferta}
 

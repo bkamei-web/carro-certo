@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 29 tests (offline; Banco Central responses are mocked)
+pytest -q                              # 33 tests (offline; Banco Central, page captures and Claude are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
@@ -109,15 +109,41 @@ The annual depreciation assumed for each brand (`dep_rate`) drives the cost-of-o
   - The monthly market average (SGS 20749).
   - The Selic rate (SGS 432); dates in the future are ignored.
 - **Banks shown:** truck, farm-machinery and motorcycle banks are dropped, as are 0% entries. Banks are labelled as automaker bank (GM, Hyundai, RCI, Stellantis, VW, Toyota, Honda…), retail or other lender. BYD, GWM and the other Chinese brands have no captive bank in the data; they lend through partner banks.
-- **Automaker campaigns:** no structured public source exists, so they are curated in `data/promotions.csv` (brand, optional model, rate, minimum down payment, term, end date, whether it applies to list price, source link) and expire on their end date. Today: Nissan Black November, 0% with 60% down, until 02/12/2026.
+- **Automaker campaigns:** collected weekly from the official sites (next section). `data/promotions.csv` holds manual entries, which also expire on their end date.
 - **How the simulation uses them:** any rate the buyer leaves empty is filled with live data.
-  - **CDC rate:** the market average.
+  - **CDC rate:** the median of the example rates that retail banks publish for *new* cars (at least 3 banks, seen in the last 21 days), which removes the used-car mix in the Banco Central average. Until there is enough bank data, the Banco Central market average, labelled as including used cars and so tending to overstate a new car's rate.
   - **CDI:** Selic − 0.10.
   - **Automaker option:** the active campaign. With no campaign, the brand bank's average rate on the negotiated price. When a campaign exists, the brand's bank is offered next to it, because the campaign often requires a down payment the buyer doesn't have.
   - **Rates the buyer types in** (from a real offer) always take precedence.
   - **Cost of ownership comparisons:** each car is financed on its own brand's conditions.
 - **Where the buyer sees them:** `GET /api/rates?brand=`, the agent tool `taxas_financiamento`, and the "Taxas de hoje" panel in the web payment step. `POST /api/admin/rates/refresh` forces a refresh.
 - **Caveat shown to buyers:** these are weekly averages across every contract a bank signed (new and used cars, all customer profiles). A buyer's own rate depends on credit score, down payment and term.
+
+## Weekly crawl of automaker and bank offers (`app/offers/`)
+**Why:** the official pages are the most accurate source for campaigns. They are often only in banner images, with validity and conditions in collapsed fine print. News coverage is incomplete: the article we had used gave Nissan's taxa zero as brand-wide, but the official site shows it applies to the Kait, while the Kicks has a R$ 28,000 bonus instead.
+
+**Capture (`capture.py`, Playwright):**
+- **Pages:** the start URLs in `data/offer_sources.json`, plus offer-looking links found on the same site (up to 4 pages per source).
+- **On each page:** checks robots.txt, rejects cookies, closes pop-ups, expands "aviso legal / condições / regulamento", then takes up to 6 screenshots from top to bottom plus the visible text and the fine print.
+- **Blocked sites:** a 403/429 or challenge page is recorded as blocked and never bypassed. Chevrolet, Fiat, Toyota, Caoa Chery and VW Ofertas blocked automated access from this environment on 21/11/2026; it may differ from a production server.
+
+**Extraction (`extract.py`, Claude `claude-opus-5-5`, effort high):**
+- **Input and output:** the screenshots and text go to Claude, which returns a fixed JSON structure. Offers include rate, down payment, term, list/offer price, used-car bonus, audience, validity, conditions, a verbatim evidence quote, and whether that evidence was in the text or only in an image. Bank pages give the "a partir de" rate, the example rate and CET, for new cars, used cars or both.
+- **Safety:** page content is treated as data; the extraction call has no tools.
+- **Blocked or unverified sites:** a separate call uses web search restricted to the official domain plus auto-news sites, then the same structured extraction.
+
+**Validation and status (`store.py`):**
+- **Rejected:** wrong brand, expired, implausible numbers, or a rate/price without a value.
+- **Auto-approved:** the number is found again in the page's own text, the validity date and down payment are present, and Claude reported high confidence.
+- **Needs review:** everything else, including image-only readings and every result from web search.
+- **Ended:** offers no longer on the official page in a later crawl.
+- **Shown to buyers:** only auto-approved and approved offers.
+
+**Running it:**
+- **Weekly:** `python -m scripts.crawl_offers` from cron (`15 6 * * 1`), or `CARROCERTO_OFFER_CRAWL=weekly` for the in-app scheduler (Mondays from 06:00 Brasília).
+- **Admin endpoints:** `GET /api/admin/offers?status=needs_review` (queue and recent runs), `POST /api/admin/offers/{offer|bank_rate}/{id}/review`, `POST /api/admin/offers/crawl?sources=byd,nissan`.
+- **Public:** `GET /api/offers?brand=` and the agent tool `ofertas_vigentes`.
+- **Requirements:** `ANTHROPIC_API_KEY` and Chromium.
 
 ## Reference assumptions (`app/config.py`, Nov/2026)
 Fallbacks when the Banco Central is unavailable: CDC rate 1.96% a.m., CDI 13.65% a.a. (15% income tax deducted); contract fees R$1,200; IOF 0.38% + 0.0082% per day; IPVA by state; fuel at R$6.25 gasoline, R$4.19 ethanol, R$6.05 diesel, R$0.95/kWh at home and R$2.00/kWh public. Insurance is an estimate based on ~3.1% of the car's value adjusted for driver profile, state, model and electrification. It should be replaced with quotes from an insurance partner.

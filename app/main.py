@@ -46,6 +46,8 @@ def startup():
     pricing.catalog.cache_clear()
     threading.Thread(target=lambda: engine.channel_ratios("hy-hb20"), daemon=True).start()  # warm caches
     threading.Thread(target=rates.snapshot, daemon=True).start()  # refresh Banco Central rates if stale
+    from .offers import run as offers_run
+    offers_run.start_scheduler()  # weekly crawl of automaker/bank sites when CARROCERTO_OFFER_CRAWL=weekly
 
 
 @asynccontextmanager
@@ -226,6 +228,54 @@ def market_rates(brand: str | None = None):
 def _auth(token):
     if not ADMIN_TOKEN or token != ADMIN_TOKEN:
         raise HTTPException(403, "Admin desativado ou token inválido")
+
+
+@app.get("/api/offers")
+def current_offers(brand: str | None = None):
+    """Approved, unexpired offers from automaker and bank sites (weekly crawl) plus manual campaigns."""
+    from .offers import store as offers_store
+    return {"offers": offers_store.live_offers(brand=brand), "financing_campaigns": [p for p in rates.promotions() if not brand or p["brand"] == brand],
+            "retail_0km_reference": offers_store.retail_0km_reference()}
+
+
+@app.get("/api/admin/offers")
+def admin_offers(status: str = "needs_review", x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from .offers import store as offers_store
+    offers_store.init()
+    with db.session() as con:
+        offers = [dict(r) for r in con.execute("SELECT * FROM offers WHERE status=? ORDER BY brand, last_seen DESC", (status,))]
+        bank = [dict(r) for r in con.execute("SELECT * FROM bank_rates WHERE status=? ORDER BY bank", (status,))]
+        runs = [dict(r) for r in con.execute("SELECT * FROM crawl_runs ORDER BY id DESC LIMIT 60")]
+    return {"offers": offers, "bank_rates": bank, "recent_runs": runs}
+
+
+class Review(BaseModel):
+    decision: Literal["approved", "rejected"]
+    reviewer: str = Field(default="admin", max_length=60)
+
+
+@app.post("/api/admin/offers/{kind}/{item_id}/review")
+def admin_review(kind: Literal["offer", "bank_rate"], item_id: int, x: Review, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    table = "offers" if kind == "offer" else "bank_rates"
+    with db.session() as con:
+        extra = ", reviewed_by=?" if table == "offers" else ""
+        args = (x.decision, x.reviewer, item_id) if extra else (x.decision, item_id)
+        n = con.execute(f"UPDATE {table} SET status=?{extra} WHERE id=?", args).rowcount
+    if not n:
+        raise HTTPException(404, "Item não encontrado")
+    return {"id": item_id, "status": x.decision}
+
+
+@app.post("/api/admin/offers/crawl")
+def admin_crawl(sources: str | None = None, x_admin_token: str = Header("")):
+    """Starts a crawl in the background (all sources, or a comma-separated list of source ids)."""
+    _auth(x_admin_token)
+    from .offers import run as offers_run
+    ids = [s.strip() for s in sources.split(",")] if sources else None
+    threading.Thread(target=offers_run.crawl_all, args=(ids,), daemon=True).start()
+    return {"started": True, "sources": ids or "all"}
 
 
 @app.post("/api/admin/rates/refresh")

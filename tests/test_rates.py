@@ -58,8 +58,8 @@ def test_effective_assumptions_by_brand():
     assert st["f"]["taxa"] == 1.96 and st["f"]["cdi"] == 13.65 and st["f"]["promo"] == 1.17 and "Banco GM" in st["f"]["_promo"]["name"]
     assert info["best_retail"][0]["label"] == "Caixa"
     st = _state(); rates.apply_effective(st, pricing.car_by_id("ns-kicks-advance"))
-    if rates.promotions():  # campaign active on the run date: campaign + captive both offered
-        assert st["f"]["promo"] == 0 and st["f"]["promoEnt"] == 60 and "Banco RCI" in st["f"]["_captive"]["name"]
+    assert rates.promotion_for(pricing.car_by_id("ns-kicks-advance")) is None  # official site: taxa zero is on the Kait, not the Kicks
+    assert st["f"]["promo"] == 1.01 and "Banco RCI" in st["f"]["_promo"]["name"]
     st = _state(); rates.apply_effective(st, pricing.car_by_id("byd-dolphin-gs"))
     assert st["f"]["_promo"] is None and st["f"]["_captive"] is None
     st = _state(); st["f"].update(taxa=1.5, promo=0.49, promoEnt=40)
