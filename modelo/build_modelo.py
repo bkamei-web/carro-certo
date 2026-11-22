@@ -199,8 +199,8 @@ inp("tax_inc", "IRPJ + CSLL sobre EBITDA positivo", "%", 0.34, PCT,
 r += 1
 
 section(P, r, "Custos fixos", 8); r += 1
-inp("headcount", "Equipe (média no ano)", "pessoas", [10, 22, 40, 60, 80], NUM, "Produto, dados, operação, comercial B2B, compliance. Premissa.")
-inp("cost_head", "Custo mensal médio por pessoa (com encargos), Ano 1", "R$/mês", 20000, BRL, "Premissa.")
+EQ_LINK_ROW = r  # yearly links to the Equipe sheet (filled once it exists)
+r += 2
 inp("wage_growth", "Reajuste anual do custo de pessoal", "%", 0.05, PCT, "Premissa.")
 inp("tech", "Tecnologia e infraestrutura (fora a IA por lead)", "R$/mês", [25000, 50000, 90000, 140000, 190000], BRL, "Nuvem, dados de mercado licenciados, ferramentas. Premissa.")
 inp("ga", "Despesas gerais e administrativas", "R$/mês", [30000, 50000, 80000, 110000, 140000], BRL, "Escritório, contabilidade, jurídico recorrente. Premissa.")
@@ -209,6 +209,55 @@ r += 1
 section(P, r, "Linha do tempo regulatória (calculada na aba Regulatório)", 8); r += 1
 LINKROWS_START = r  # filled after the Regulatório sheet exists
 r += 3
+
+# ============================================================ Equipe (função por função)
+E = wb.create_sheet("Equipe")
+for col, w in zip("ABCDEFGHI", [34, 58, 15, 11, 11, 11, 11, 11, 58]):
+    E.column_dimensions[col].width = w
+put(E, "A1", "Carro Certo — Equipe enxuta, função por função", bold=True, size=14)
+put(E, "A2", "Princípio: a IA opera a jornada do cliente (conversa, recomendação, avaliação, simulação, propostas, coleta de ofertas, renovações). "
+    "Pessoas só onde a lei exige um responsável, onde há negociação entre empresas ou onde a IA precisa de supervisão.", italic=True, color=GREY, wrap=True)
+E.merge_cells("A2:I2"); E.row_dimensions[2].height = 30
+header_row(E, 4, ["Função", "Por que precisa de pessoa", "Custo/mês por pessoa (R$, com encargos)", *[y.split(" ")[0] + " " + y.split(" ")[1] for y in YEARS], "O que fica com a IA"])
+roles = [
+    ("Gestão (CEO e CFO/operações)", "Captação, parcerias estratégicas, finanças e responsabilidade legal das empresas.", 30000, [2, 2, 2, 3, 3],
+     "Relatórios, conciliação de comissões, acompanhamento de indicadores."),
+    ("Engenharia de software e IA", "Construir e manter o agente, as integrações (WhatsApp, bancos, seguradoras) e a infraestrutura.", 25000, [2, 3, 4, 5, 6],
+     "Testes automatizados, revisão de código assistida, monitoramento."),
+    ("Dados e modelos", "Avaliação de usado por mercado, qualidade da coleta de ofertas, produtos B2B de dados.", 25000, [1, 1, 1, 2, 2],
+     "Coleta semanal, extração de ofertas e recalibração automática dos modelos."),
+    ("Regulatório: corretor diretor técnico + compliance/PLD", "Exigência legal: a corretora precisa de diretor técnico habilitado (SUSEP); o correspondente precisa de controles de PLD/FT e LGPD.", 20000, [1, 1, 2, 2, 2],
+     "Triagem de alertas, trilha de auditoria das conversas, consentimentos."),
+    ("Parcerias e vendas B2B", "Negociar com concessionárias, bancos, seguradoras e montadoras; vender dados e API.", 18000, [1, 2, 3, 3, 4],
+     "Prospecção, propostas e acompanhamento de contratos."),
+    ("Growth (mídia e marca)", "Estratégia de mídia, criativos e orçamento; a execução é automatizada.", 20000, [1, 1, 1, 2, 2],
+     "Lances, testes de criativos e relatórios de mídia."),
+    ("Operação humana (exceções e revisão)", "Casos que a IA escala (reclamação, documentação travada), revisão das ofertas sem confirmação automática.", 9000, [1, 1, 2, 3, 3],
+     "Todo o atendimento padrão; casos de pico vão para um parceiro terceirizado, pago por compra (Premissas)."),
+]
+e0 = 5
+for i, (role, why, cost, heads, ai) in enumerate(roles):
+    rr = e0 + i
+    put(E, f"A{rr}", role, bold=True, wrap=True)
+    put(E, f"B{rr}", why, color=GREY, wrap=True)
+    put(E, f"C{rr}", cost, BRL, color=BLUE)
+    for j, h in enumerate(heads):
+        put(E, f"{CL(4 + j)}{rr}", h, NUM, color=BLUE, align="center")
+    put(E, f"I{rr}", ai, color=GREY, wrap=True)
+    E.row_dimensions[rr].height = 42
+el = e0 + len(roles) - 1
+tot = el + 1
+put(E, f"A{tot}", "Total de pessoas", bold=True)
+put(E, f"A{tot + 1}", "Folha mensal (R$, preços do Ano 1)", bold=True)
+put(E, f"A{tot + 2}", "Compras por pessoa no ano", bold=True)
+put(E, f"A{tot + 3}", "Referência: plano anterior (rampa genérica)", color=GREY)
+for j, old in enumerate([10, 22, 40, 60, 80]):
+    cc = CL(4 + j)
+    put(E, f"{cc}{tot}", f"=SUM({cc}{e0}:{cc}{el})", NUM, bold=True, align="center")
+    put(E, f"{cc}{tot + 1}", f"=SUMPRODUCT($C${e0}:$C${el},{cc}{e0}:{cc}{el})", BRL, bold=True)
+    put(E, f"{cc}{tot + 3}", old, NUM, color=GREY, align="center")
+put(E, f"B{tot + 1}", "O reajuste anual do custo de pessoal está na aba Premissas.", color=GREY)
+EQ = {"heads": tot, "payroll": tot + 1, "per_buy": tot + 2}
 
 # ============================================================ Regulatório
 R = wb.create_sheet("Regulatório")
@@ -279,6 +328,16 @@ for name, label in [("ins_golive", "Início da receita de seguro"), ("corban_gol
     put(P, f"H{rr}", "Calculado na aba Regulatório a partir dos prazos de cada etapa.", color=GREY, wrap=True)
     N[name] = f"Premissas!$C${rr}"
     rr += 1
+
+for k, (name, label, unit, src_row, fmt) in enumerate([
+        ("headcount", "Equipe (pessoas)", "pessoas", EQ["heads"], NUM),
+        ("payroll", "Folha mensal, preços do Ano 1", "R$/mês", EQ["payroll"], BRL)]):
+    rr = EQ_LINK_ROW + k
+    put(P, f"A{rr}", label); put(P, f"B{rr}", unit, color=GREY)
+    for j in range(5):
+        put(P, f"{CL(3 + j)}{rr}", f"=Equipe!{CL(4 + j)}{src_row}", fmt, color=GREEN)
+    put(P, f"H{rr}", "Calculado na aba Equipe (função por função).", color=GREY, wrap=True)
+    V[name] = f"Premissas!$C${rr}:$G${rr}"
 
 fin_amt = f"{N['price']}*(1-{N['desc']})*(1-{N['entry']})"
 for i, (canal, comm, base, note) in enumerate([
@@ -389,7 +448,7 @@ mrow("var_buy", "(−) Operação por compra", "R$", lambda c, m: f"=-{c}{ROW['b
 mrow("mkt", "(−) Mídia de performance", "R$", lambda c, m: f"=-{c}{ROW['budget']}", BRL)
 mrow("contrib", "Margem de contribuição", "R$", lambda c, m: f"={c}{ROW['net_rev']}+{c}{ROW['var_lead']}+{c}{ROW['var_buy']}+{c}{ROW['mkt']}", BRL, bold=True)
 mrow("people", "(−) Pessoal", "R$",
-     lambda c, m: f"=-{yv('headcount', c)}*{N['cost_head']}*(1+{N['wage_growth']})^({c}${ROW['year']}-1)", BRL)
+     lambda c, m: f"=-{yv('payroll', c)}*(1+{N['wage_growth']})^({c}${ROW['year']}-1)", BRL)
 mrow("tech", "(−) Tecnologia e infraestrutura", "R$", lambda c, m: f"=-{yv('tech', c)}", BRL)
 mrow("ga", "(−) Despesas gerais e administrativas", "R$", lambda c, m: f"=-{yv('ga', c)}", BRL)
 mrow("reg_mo", "(−) Regulatório recorrente (compliance, multicálculo)", "R$",
@@ -502,6 +561,10 @@ for name, label, fx in [
         fx = f"={DEC['B']}+{DEC['P']}-{DEC['L']}-{DEC['MK']}-{DEC['FX']}-'Resumo Anual'!$F${SR['ebitda']}"
     put(S, f"F{sr}", fx, BRLK)
     sr += 1
+
+for j in range(5):
+    cc = CL(4 + j)
+    put(E, f"{cc}{EQ['per_buy']}", f"=IF({cc}{EQ['heads']}>0,'Resumo Anual'!{CL(2 + j)}{SR['buys']}/{cc}{EQ['heads']},0)", NUM, bold=True, align="center")
 
 # chart: revenue mix + EBITDA
 ch = BarChart(); ch.type = "col"; ch.grouping = "stacked"; ch.overlap = 100
@@ -643,6 +706,7 @@ rr = 7 + len(caprows) + 1
 put(C, f"B{rr}", "Como usar", bold=True, size=12, color=VERM); rr += 1
 for lab, desc in [
     ("Premissas", "Todas as entradas. Troque o cenário em 'Cenário ativo'."),
+    ("Equipe", "Equipe função por função: o que exige pessoa e o que fica com a IA. Define a folha de pagamento."),
     ("Regulatório", "Prazos e custos de corretora (SUSEP) e correspondente bancário; definem os meses de início das receitas. Inclui a comparação de comissões."),
     ("Resumo Anual", "Volume, receita por fonte, resultado, caixa e indicadores, com gráfico."),
     ("Sensibilidades", "Unidade econômica por compra e 5 tabelas de sensibilidade."),
