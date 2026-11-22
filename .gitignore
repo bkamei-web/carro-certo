@@ -3,3 +3,4 @@ __pycache__/
 *.db-*
 .pytest_cache/
 carro-certo.zip
+carro-certo.bundle
