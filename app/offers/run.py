@@ -5,14 +5,17 @@ import json
 import logging
 import os
 import threading
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .. import db
 from ..config import DATA_DIR
 from . import capture, extract, store
 
 log = logging.getLogger("carrocerto.offers")
-BRT = ZoneInfo("America/Sao_Paulo")
+try:
+    BRT = ZoneInfo("America/Sao_Paulo")
+except ZoneInfoNotFoundError:  # Windows without the tzdata package; Brazil has had no daylight saving time since 2019
+    BRT = timezone(timedelta(hours=-3), "BRT")
 
 
 def sources(ids=None):
