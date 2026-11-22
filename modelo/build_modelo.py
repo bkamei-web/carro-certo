@@ -191,7 +191,7 @@ r += 1
 
 section(P, r, "Custos variáveis e tributos", 8); r += 1
 inp("cost_lead", "IA (Claude) + WhatsApp por lead atendido", "R$/lead", 2.50, BRL2, "Premissa; medir o custo real de tokens e mensagens por conversa.")
-inp("cost_purchase", "Atendimento humano + IA + operação por compra", "R$/compra", 150, BRL, "Concierge nos casos complexos, documentação e pós-venda. Premissa.")
+inp("cost_purchase", "Atendimento humano + IA + operação por compra", "R$/compra", 170, BRL, "Sem equipe interna: casos que a IA escala vão a um parceiro terceirizado, pago por compra. Premissa.")
 inp("tax_rev", "Tributos sobre a receita", "% da receita", 0.09, PCT,
     "Simplificação do lucro presumido de serviços (PIS 0,65% + COFINS 3% + ISS 2–5%). A Reforma Tributária (CBS/IBS a partir de 2027) muda isso: validar com contador.")
 inp("tax_inc", "IRPJ + CSLL sobre EBITDA positivo", "%", 0.34, PCT,
@@ -203,7 +203,20 @@ EQ_LINK_ROW = r  # yearly links to the Equipe sheet (filled once it exists)
 r += 2
 inp("wage_growth", "Reajuste anual do custo de pessoal", "%", 0.05, PCT, "Premissa.")
 inp("tech", "Tecnologia e infraestrutura (fora a IA por lead)", "R$/mês", [25000, 50000, 90000, 140000, 190000], BRL, "Nuvem, dados de mercado licenciados, ferramentas. Premissa.")
-inp("ga", "Despesas gerais e administrativas", "R$/mês", [30000, 50000, 80000, 110000, 140000], BRL, "Escritório, contabilidade, jurídico recorrente. Premissa.")
+inp("ga", "Despesas gerais e administrativas", "R$/mês", [15000, 20000, 25000, 30000, 35000], BRL, "Sem escritório: operação remota, seguros empresariais, bancos, softwares de gestão. Premissa.")
+r += 1
+section(P, r, "Automação e serviços contratados (substituem a equipe)", 8); r += 1
+inp("out_dev", "Engenharia de software terceirizada + agentes de IA de programação", "R$/mês", [60000, 80000, 100000, 120000, 140000], BRL,
+    "Software house sob contrato para manter o agente, as integrações e a infraestrutura, com agentes de IA de programação. Premissa.", key=True)
+inp("out_data", "Ciência de dados sob demanda (avaliação de usado, ofertas, produtos B2B)", "R$/mês", [15000, 20000, 30000, 40000, 50000], BRL,
+    "Consultoria por projeto; a coleta e a recalibração são automáticas. Premissa.")
+inp("out_growth", "Agência e automação de mídia", "R$/mês", [15000, 20000, 30000, 40000, 50000], BRL, "Criativos e gestão de campanhas; lances automáticos. Premissa.")
+inp("out_back", "Contabilidade, jurídico recorrente e encarregado de dados (DPO) como serviço", "R$/mês", [20000, 25000, 30000, 35000, 40000], BRL,
+    "Contador (obrigatório), advogado regulatório e DPO exigido pela LGPD, todos contratados. Premissa.")
+inp("out_ops", "Operação humana terceirizada fixa (revisão de ofertas, exceções)", "R$/mês", [8000, 12000, 18000, 24000, 30000], BRL,
+    "Fila de revisão da coleta semanal e casos escalados pela IA. Os picos por compra estão em 'Atendimento humano + IA + operação por compra'. Premissa.")
+inp("b2b_comm", "Comissão de representantes comerciais (vendas B2B e credenciamento)", "% da receita B2B", 0.15, PCT,
+    "Representantes autônomos pagos por resultado em vez de equipe comercial. Premissa.")
 r += 1
 
 section(P, r, "Linha do tempo regulatória (calculada na aba Regulatório)", 8); r += 1
@@ -214,26 +227,16 @@ r += 3
 E = wb.create_sheet("Equipe")
 for col, w in zip("ABCDEFGHI", [34, 58, 15, 11, 11, 11, 11, 11, 58]):
     E.column_dimensions[col].width = w
-put(E, "A1", "Carro Certo — Equipe enxuta, função por função", bold=True, size=14)
-put(E, "A2", "Princípio: a IA opera a jornada do cliente (conversa, recomendação, avaliação, simulação, propostas, coleta de ofertas, renovações). "
-    "Pessoas só onde a lei exige um responsável, onde há negociação entre empresas ou onde a IA precisa de supervisão.", italic=True, color=GREY, wrap=True)
+put(E, "A1", "Carro Certo — Equipe mínima exigida por lei e regulação", bold=True, size=14)
+put(E, "A2", "Só pessoas que a lei ou a regulação exigem. Todo o resto é IA ou serviço contratado (aba Premissas, seção Automação e serviços contratados). "
+    "Encarregado de dados (LGPD) e contador também são obrigatórios, mas podem ser serviços externos.", italic=True, color=GREY, wrap=True)
 E.merge_cells("A2:I2"); E.row_dimensions[2].height = 30
-header_row(E, 4, ["Função", "Por que precisa de pessoa", "Custo/mês por pessoa (R$, com encargos)", *[y.split(" ")[0] + " " + y.split(" ")[1] for y in YEARS], "O que fica com a IA"])
+header_row(E, 4, ["Função", "Base legal / regulatória", "Custo/mês por pessoa (R$, com encargos ou pró-labore)", *[y.split(" ")[0] + " " + y.split(" ")[1] for y in YEARS], "Responsabilidades (o restante é automatizado)"])
 roles = [
-    ("Gestão (CEO e CFO/operações)", "Captação, parcerias estratégicas, finanças e responsabilidade legal das empresas.", 30000, [2, 2, 2, 3, 3],
-     "Relatórios, conciliação de comissões, acompanhamento de indicadores."),
-    ("Engenharia de software e IA", "Construir e manter o agente, as integrações (WhatsApp, bancos, seguradoras) e a infraestrutura.", 25000, [2, 3, 4, 5, 6],
-     "Testes automatizados, revisão de código assistida, monitoramento."),
-    ("Dados e modelos", "Avaliação de usado por mercado, qualidade da coleta de ofertas, produtos B2B de dados.", 25000, [1, 1, 1, 2, 2],
-     "Coleta semanal, extração de ofertas e recalibração automática dos modelos."),
-    ("Regulatório: corretor diretor técnico + compliance/PLD", "Exigência legal: a corretora precisa de diretor técnico habilitado (SUSEP); o correspondente precisa de controles de PLD/FT e LGPD.", 20000, [1, 1, 2, 2, 2],
-     "Triagem de alertas, trilha de auditoria das conversas, consentimentos."),
-    ("Parcerias e vendas B2B", "Negociar com concessionárias, bancos, seguradoras e montadoras; vender dados e API.", 18000, [1, 2, 3, 3, 4],
-     "Prospecção, propostas e acompanhamento de contratos."),
-    ("Growth (mídia e marca)", "Estratégia de mídia, criativos e orçamento; a execução é automatizada.", 20000, [1, 1, 1, 2, 2],
-     "Lances, testes de criativos e relatórios de mídia."),
-    ("Operação humana (exceções e revisão)", "Casos que a IA escala (reclamação, documentação travada), revisão das ofertas sem confirmação automática.", 9000, [1, 1, 2, 3, 3],
-     "Todo o atendimento padrão; casos de pico vão para um parceiro terceirizado, pago por compra (Premissas)."),
+    ("Sócio-administrador (representante legal das duas empresas)", "Toda sociedade precisa de administrador (Código Civil). Assina contratos com bancos, seguradoras e concessionárias.", 30000, [1, 1, 1, 1, 1],
+     "Representação legal, captação, negociação de parcerias e supervisão dos agentes de IA."),
+    ("Corretor habilitado: diretor técnico da corretora + responsável certificado do correspondente e compliance", "Res. CNSP 493/2026 (diretor técnico com registro na SUSEP); Res. CMN 4.935/2021 (equipe certificada para crédito); PLD/FT e LGPD exigidos pelos bancos e pela SUSEP.", 25000, [1, 1, 1, 1, 1],
+     "Responsável técnico e de compliance; aprova a fila de revisão de ofertas e as exceções regulatórias. Pode precisar de reforço se os bancos exigirem segregação de funções."),
 ]
 e0 = 5
 for i, (role, why, cost, heads, ai) in enumerate(roles):
@@ -244,18 +247,20 @@ for i, (role, why, cost, heads, ai) in enumerate(roles):
     for j, h in enumerate(heads):
         put(E, f"{CL(4 + j)}{rr}", h, NUM, color=BLUE, align="center")
     put(E, f"I{rr}", ai, color=GREY, wrap=True)
-    E.row_dimensions[rr].height = 42
+    E.row_dimensions[rr].height = 60
 el = e0 + len(roles) - 1
 tot = el + 1
 put(E, f"A{tot}", "Total de pessoas", bold=True)
 put(E, f"A{tot + 1}", "Folha mensal (R$, preços do Ano 1)", bold=True)
 put(E, f"A{tot + 2}", "Compras por pessoa no ano", bold=True)
-put(E, f"A{tot + 3}", "Referência: plano anterior (rampa genérica)", color=GREY)
-for j, old in enumerate([10, 22, 40, 60, 80]):
+put(E, f"A{tot + 3}", "Referência: equipe enxuta anterior", color=GREY)
+put(E, f"A{tot + 4}", "Referência: primeira versão (rampa genérica)", color=GREY)
+for j, (old, lean) in enumerate(zip([10, 22, 40, 60, 80], [9, 11, 15, 20, 22])):
     cc = CL(4 + j)
     put(E, f"{cc}{tot}", f"=SUM({cc}{e0}:{cc}{el})", NUM, bold=True, align="center")
     put(E, f"{cc}{tot + 1}", f"=SUMPRODUCT($C${e0}:$C${el},{cc}{e0}:{cc}{el})", BRL, bold=True)
-    put(E, f"{cc}{tot + 3}", old, NUM, color=GREY, align="center")
+    put(E, f"{cc}{tot + 3}", lean, NUM, color=GREY, align="center")
+    put(E, f"{cc}{tot + 4}", old, NUM, color=GREY, align="center")
 put(E, f"B{tot + 1}", "O reajuste anual do custo de pessoal está na aba Premissas.", color=GREY)
 EQ = {"heads": tot, "payroll": tot + 1, "per_buy": tot + 2}
 
@@ -451,12 +456,15 @@ mrow("people", "(−) Pessoal", "R$",
      lambda c, m: f"=-{yv('payroll', c)}*(1+{N['wage_growth']})^({c}${ROW['year']}-1)", BRL)
 mrow("tech", "(−) Tecnologia e infraestrutura", "R$", lambda c, m: f"=-{yv('tech', c)}", BRL)
 mrow("ga", "(−) Despesas gerais e administrativas", "R$", lambda c, m: f"=-{yv('ga', c)}", BRL)
+mrow("outsourced", "(−) Automação e serviços contratados", "R$",
+     lambda c, m: "=-(" + "+".join(yv(k, c) for k in ["out_dev", "out_data", "out_growth", "out_back", "out_ops"]) + ")", BRL)
+mrow("b2b_comm", "(−) Comissão de representantes B2B", "R$", lambda c, m: f"=-{c}{ROW['rev_b2b']}*{N['b2b_comm']}", BRL)
 mrow("reg_mo", "(−) Regulatório recorrente (compliance, multicálculo)", "R$",
      lambda c, m: f"=-({c}{ROW['corban_on']}*{RG['mo_corban']}+{c}{ROW['ins_on']}*{RG['mo_ins']})", BRL)
 mrow("reg_once", "(−) Regulatório pontual (estruturação, habilitação, contratos diretos)", "R$",
      lambda c, m: f"=-(IF({c}$4=1,{RG['oneoff_start']},0)+IF({c}$4={N['direct_switch']},{RG['oneoff_direct']},0))", BRL)
 mrow("ebitda", "EBITDA", "R$",
-     lambda c, m: f"={c}{ROW['contrib']}+{c}{ROW['people']}+{c}{ROW['tech']}+{c}{ROW['ga']}+{c}{ROW['reg_mo']}+{c}{ROW['reg_once']}", BRL, bold=True)
+     lambda c, m: f"={c}{ROW['contrib']}+{c}{ROW['people']}+{c}{ROW['tech']}+{c}{ROW['ga']}+{c}{ROW['outsourced']}+{c}{ROW['b2b_comm']}+{c}{ROW['reg_mo']}+{c}{ROW['reg_once']}", BRL, bold=True)
 mrow("tax_inc", "(−) IRPJ + CSLL (simplificado)", "R$", lambda c, m: f"=-MAX(0,{c}{ROW['ebitda']})*{N['tax_inc']}", BRL)
 mrow("fco", "Fluxo de caixa operacional", "R$", lambda c, m: f"={c}{ROW['ebitda']}+{c}{ROW['tax_inc']}", BRL, bold=True)
 cum_row = mr
@@ -516,6 +524,7 @@ section(S, sr, "Resultado (R$ mil)", 7); sr += 1
 for k, lab, b in [("tax_rev", "(−) Tributos sobre a receita", False), ("net_rev", "Receita líquida", True), ("var_lead", "(−) IA + WhatsApp por lead", False),
                   ("var_buy", "(−) Operação por compra", False), ("mkt", "(−) Mídia de performance", False), ("contrib", "Margem de contribuição", True),
                   ("people", "(−) Pessoal", False), ("tech", "(−) Tecnologia e infraestrutura", False), ("ga", "(−) Gerais e administrativas", False),
+                  ("outsourced", "(−) Automação e serviços contratados", False), ("b2b_comm", "(−) Comissão de representantes B2B", False),
                   ("reg_mo", "(−) Regulatório recorrente", False), ("reg_once", "(−) Regulatório pontual", False), ("ebitda", "EBITDA", True),
                   ("tax_inc", "(−) IRPJ + CSLL", False), ("fco", "Fluxo de caixa operacional", True)]:
     srow(k, lab, BRLK, src=k, bold=b)
@@ -550,9 +559,9 @@ for name, label, fx in [
     ("P", "Contribuição ligada a compras (receita exceto B2B, líquida de tributos, − operação por compra)",
      f"=(F{SR['rev']}-F{SR['rev_b2b']})*(1-{N['tax_rev']})+F{SR['var_buy']}"),
     ("L", "Custo ligado a leads (IA + WhatsApp)", f"=-F{SR['var_lead']}"),
-    ("B", "B2B líquido de tributos", f"=F{SR['rev_b2b']}*(1-{N['tax_rev']})"),
+    ("B", "B2B líquido de tributos e de comissão de representantes", f"=F{SR['rev_b2b']}*(1-{N['tax_rev']})+F{SR['b2b_comm']}"),
     ("MK", "Mídia", f"=-F{SR['mkt']}"),
-    ("FX", "Fixos + regulatório", f"=-(F{SR['people']}+F{SR['tech']}+F{SR['ga']}+F{SR['reg_mo']}+F{SR['reg_once']})"),
+    ("FX", "Fixos, serviços contratados e regulatório", f"=-(F{SR['people']}+F{SR['tech']}+F{SR['ga']}+F{SR['outsourced']}+F{SR['reg_mo']}+F{SR['reg_once']})"),
     ("CHK", "Checagem: B + P − L − Mídia − Fixos = EBITDA Ano 5 (deve ser zero)", None),
 ]:
     put(S, f"A{sr}", label, wrap=True)
@@ -706,7 +715,7 @@ rr = 7 + len(caprows) + 1
 put(C, f"B{rr}", "Como usar", bold=True, size=12, color=VERM); rr += 1
 for lab, desc in [
     ("Premissas", "Todas as entradas. Troque o cenário em 'Cenário ativo'."),
-    ("Equipe", "Equipe função por função: o que exige pessoa e o que fica com a IA. Define a folha de pagamento."),
+    ("Equipe", "Só as pessoas exigidas por lei e regulação. Define a folha de pagamento."),
     ("Regulatório", "Prazos e custos de corretora (SUSEP) e correspondente bancário; definem os meses de início das receitas. Inclui a comparação de comissões."),
     ("Resumo Anual", "Volume, receita por fonte, resultado, caixa e indicadores, com gráfico."),
     ("Sensibilidades", "Unidade econômica por compra e 5 tabelas de sensibilidade."),
