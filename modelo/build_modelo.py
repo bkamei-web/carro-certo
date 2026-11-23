@@ -206,8 +206,8 @@ inp("tech", "Tecnologia e infraestrutura (fora a IA por lead)", "R$/mês", [2500
 inp("ga", "Despesas gerais e administrativas", "R$/mês", [15000, 20000, 25000, 30000, 35000], BRL, "Sem escritório: operação remota, seguros empresariais, bancos, softwares de gestão. Premissa.")
 r += 1
 section(P, r, "Automação e serviços contratados (substituem a equipe)", 8); r += 1
-inp("out_dev", "Engenharia de software terceirizada + agentes de IA de programação", "R$/mês", [60000, 80000, 100000, 120000, 140000], BRL,
-    "Software house sob contrato para manter o agente, as integrações e a infraestrutura, com agentes de IA de programação. Premissa.", key=True)
+inp("out_dev", "Apoio de engenharia: prestador de reserva + Claude Code + teste de invasão", "R$/mês", [15000, 17000, 19000, 21000, 23000], BRL,
+    "Prestador para revisão de código, plantão, férias e picos (~R$ 8–15 mil); assinatura/uso do Claude Code; teste de invasão anual rateado. O engenheiro está na aba Equipe. Premissa.", key=True)
 inp("out_data", "Ciência de dados sob demanda (avaliação de usado, ofertas, produtos B2B)", "R$/mês", [15000, 20000, 30000, 40000, 50000], BRL,
     "Consultoria por projeto; a coleta e a recalibração são automáticas. Premissa.")
 inp("out_growth", "Agência e automação de mídia", "R$/mês", [15000, 20000, 30000, 40000, 50000], BRL, "Criativos e gestão de campanhas; lances automáticos. Premissa.")
@@ -227,7 +227,7 @@ r += 3
 E = wb.create_sheet("Equipe")
 for col, w in zip("ABCDEFGHI", [34, 58, 15, 11, 11, 11, 11, 11, 58]):
     E.column_dimensions[col].width = w
-put(E, "A1", "Carro Certo — Equipe mínima exigida por lei e regulação", bold=True, size=14)
+put(E, "A1", "Carro Certo — Equipe mínima: exigida por lei e regulação + 1 engenheiro", bold=True, size=14)
 put(E, "A2", "Só pessoas que a lei ou a regulação exigem. Todo o resto é IA ou serviço contratado (aba Premissas, seção Automação e serviços contratados). "
     "Encarregado de dados (LGPD) e contador também são obrigatórios, mas podem ser serviços externos.", italic=True, color=GREY, wrap=True)
 E.merge_cells("A2:I2"); E.row_dimensions[2].height = 30
@@ -237,6 +237,8 @@ roles = [
      "Representação legal, captação, negociação de parcerias e supervisão dos agentes de IA."),
     ("Corretor habilitado: diretor técnico da corretora + responsável certificado do correspondente e compliance", "Res. CNSP 493/2026 (diretor técnico com registro na SUSEP); Res. CMN 4.935/2021 (equipe certificada para crédito); PLD/FT e LGPD exigidos pelos bancos e pela SUSEP.", 25000, [1, 1, 1, 1, 1],
      "Responsável técnico e de compliance; aprova a fila de revisão de ofertas e as exceções regulatórias. Pode precisar de reforço se os bancos exigirem segregação de funções."),
+    ("Engenheiro sênior usando Claude Code (não exigido por lei)", "Escolha de negócio: substitui a software house com custo menor e mantém o código e os dados sob controle da empresa (pesa na due diligence de bancos e investidores).", 32000, [1, 1, 1, 1, 1],
+     "Desenvolvimento, operação e integrações com bancos e seguradoras. Revisão de código, plantão e picos com o prestador de reserva (Premissas)."),
 ]
 e0 = 5
 for i, (role, why, cost, heads, ai) in enumerate(roles):
@@ -715,7 +717,7 @@ rr = 7 + len(caprows) + 1
 put(C, f"B{rr}", "Como usar", bold=True, size=12, color=VERM); rr += 1
 for lab, desc in [
     ("Premissas", "Todas as entradas. Troque o cenário em 'Cenário ativo'."),
-    ("Equipe", "Só as pessoas exigidas por lei e regulação. Define a folha de pagamento."),
+    ("Equipe", "Pessoas exigidas por lei e regulação + 1 engenheiro usando Claude Code. Define a folha de pagamento."),
     ("Regulatório", "Prazos e custos de corretora (SUSEP) e correspondente bancário; definem os meses de início das receitas. Inclui a comparação de comissões."),
     ("Resumo Anual", "Volume, receita por fonte, resultado, caixa e indicadores, com gráfico."),
     ("Sensibilidades", "Unidade econômica por compra e 5 tabelas de sensibilidade."),
