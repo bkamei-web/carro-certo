@@ -194,16 +194,16 @@ inp("cost_lead", "IA (Claude) + WhatsApp por lead atendido", "R$/lead", 2.50, BR
 inp("cost_purchase", "Atendimento humano + IA + operação por compra", "R$/compra", 170, BRL, "Sem equipe interna: casos que a IA escala vão a um parceiro terceirizado, pago por compra. Premissa.")
 inp("plate_share", "Leads que informam a placa do usado", "% dos leads", 0.25, PCT,
     "Premissa: leads com carro na troca que mandam a placa. A consulta repetida da mesma placa em 30 dias sai do cache, sem custo.")
-inp("lookup_basic", "Consulta básica por placa (modelo, ano, versão)", "R$/consulta", 1.00, BRL2,
-    "Faixa pública de provedores menores: R$ 0,03 a R$ 1,10 (API Placas, Simples API, Direct Data). Serasa e Assertiva: só sob proposta. Premissa pelo topo da faixa.", key=True)
+inp("lookup_basic", "Consulta básica por placa (modelo, ano, versão)", "R$/consulta", 1.10, BRL2,
+    "Direct Data, tabela pública do pré-pago em 25/11/2026: Consulta Veicular Nacional R$ 1,10 (sem contrato mínimo; desconto progressivo no pós-pago). Provedores menores cobram R$ 0,03 a R$ 0,10. Serasa e Assertiva: só sob proposta.", key=True)
 inp("hist_per_buy", "Consultas de histórico completo por compra", "consultas/compra", 1.5, '0.0',
     "Só quando o cliente avança (escolhe o carro ou pede proposta); inclui reconsultas. Premissa.")
-inp("lookup_full", "Histórico completo (leilão, sinistro, roubo, gravame, débitos)", "R$/consulta", 15, BRL,
-    "Faixa pública muito larga: R$ 0,20 a R$ 36, conforme a cobertura das bases. Estimativa R$ 5–30 sob proposta; usado o meio. Validar com Serasa e um distribuidor.", key=True)
+inp("lookup_full", "Histórico completo (gravame, roubo e furto, leilão, proprietários)", "R$/consulta", 19.35, BRL2,
+    "Direct Data, tabela pública do pré-pago: gravame R$ 1,80 + roubo e furto R$ 1,45 + leilão R$ 12,00 + proprietários R$ 4,10 = R$ 19,35. Não inclui indício de sinistro (o Assertiva vende em consulta separada, sem preço público). Pós-pago tem desconto progressivo. Validar cobertura das bases.", key=True)
 inp("credere_fee", "Credere ou similar: mensalidade (contrato por API)", "R$/mês", 1500, BRL,
-    "Preço público do módulo completo: R$ 690 (anual) a R$ 1.528 (mensal) por loja ao mês. O Carro Certo é um canal digital nacional: negociar contrato por API com preço por volume. Começa com o correspondente.")
+    "Site da Credere em 25/11/2026: Vendas Completo R$ 690 (anual) a R$ 1.528 (mensal) por loja ao mês; Básico R$ 340 a R$ 748. Exige loja com CNPJ e credenciamento próprio nos bancos, então o Carro Certo só se encaixa depois de ter credenciamento direto; o produto 'Credere API' não tem página nem preço (só contato por WhatsApp). Valor do modelo é uma premissa para um contrato por API.")
 inp("credere_comm", "Parte da comissão de financiamento retida pela Credere ou similar", "% da receita de financiamento", 0.0, PCT,
-    "Reportagens antigas citam comissão de 0,1% a 6% paga pelos bancos à Credere. Perguntar na proposta. Zero = sem repasse; teste 10–25% para ver o efeito.", key=True)
+    "O site atual não menciona comissão: cobra só mensalidade fixa por loja, e usa o acesso da própria loja a cada banco. Reportagens antigas citavam 0,1% a 6% pago pelos bancos; não confirmado. Perguntar no contrato por API. Zero = sem repasse; teste 10–25%.", key=True)
 inp("tax_rev", "Tributos sobre a receita", "% da receita", 0.09, PCT,
     "Simplificação do lucro presumido de serviços (PIS 0,65% + COFINS 3% + ISS 2–5%). A Reforma Tributária (CBS/IBS a partir de 2027) muda isso: validar com contador.")
 inp("tax_inc", "IRPJ + CSLL sobre EBITDA positivo", "%", 0.34, PCT,
