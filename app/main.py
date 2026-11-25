@@ -108,6 +108,8 @@ class UsedIn(BaseModel):
     history: Literal["nenhum", "sinistro", "leilao"] = "nenhum"
     outstanding_loan: float = 0
     dealer_offer: float = 0
+    debts: float = 0
+    history_verified: bool = False
 
 
 @app.post("/api/used/valuation")
@@ -135,6 +137,72 @@ class DealReport(BaseModel):
     closed_on: date | None = None
 
 
+class PlateIn(BaseModel):
+    plate: str = Field(min_length=7, max_length=8)
+    consent: bool
+    subject: str = Field(default="web", max_length=64, description="Pseudonymous id for the consent log (never a CPF)")
+
+
+@app.post("/api/vehicle/lookup")
+def vehicle_lookup(x: PlateIn):
+    """Vehicle history by plate (auction, accident, theft, lien, debts). Requires the buyer's explicit consent."""
+    from dataclasses import asdict
+    from .integrations import privacy, vehicle
+    if not x.consent:
+        raise HTTPException(400, "Consulta exige autorização explícita do cliente")
+    try:
+        rep = vehicle.lookup(x.plate)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except vehicle.ProviderNotConfigured as e:
+        raise HTTPException(503, str(e))
+    privacy.record_consent(x.subject, "consulta_veicular")
+    fid = vehicle.resolve_family(rep)
+    fam = None
+    if fid:
+        with db.session() as con:
+            row = con.execute("SELECT brand, model FROM used_families WHERE family_id=?", (fid,)).fetchone()
+            fam = dict(row) if row else None
+    return {**asdict(rep), "debts_total": rep.debts_total, "history_code": rep.history_code(), "family_id": fid, "family": fam}
+
+
+class PreAnalysisIn(BaseModel):
+    consent: bool
+    cpf: str = Field(min_length=11, max_length=14)
+    monthly_income: float = Field(gt=0)
+    car_id: str
+    negotiated_price: float | None = None
+    down_payment: float = Field(ge=0)
+    term_months: int = Field(ge=6, le=72)
+    uf: str = "SP"
+
+
+@app.post("/api/credit/pre-analysis")
+def credit_pre_analysis(x: PreAnalysisIn):
+    """Multi-bank pre-analysis as correspondente bancário. The CPF is used for this call only and never stored."""
+    from .integrations import credit, privacy
+    if not x.consent:
+        raise HTTPException(400, "Pré-análise exige autorização explícita do cliente")
+    if not privacy.cpf_valid(x.cpf):
+        raise HTTPException(422, "CPF inválido")
+    car = pricing.car_by_id(x.car_id)
+    if not car:
+        raise HTTPException(404, "Carro não encontrado")
+    price = x.negotiated_price or car["price"]
+    prop = credit.Proposal(cpf="".join(ch for ch in x.cpf if ch.isdigit()), monthly_income=x.monthly_income, vehicle_price=price,
+                           down_payment=x.down_payment, term_months=x.term_months, brand=car["brand"], uf=x.uf)
+    try:
+        results = credit.get_provider().submit(prop)
+    except credit.ProviderNotConfigured as e:
+        raise HTTPException(503, str(e))
+    consent = privacy.record_consent(privacy.digest(prop.cpf), "pre_analise_credito")
+    b = credit.best(results)
+    return {"cpf": privacy.mask_cpf(prop.cpf), "financed": prop.financed, "results": credit.as_dicts(results),
+            "best": {"bank": b.bank, "rate_month_pct": b.rate_month_pct, "valid_until": b.valid_until} if b else None,
+            "notice": "Pré-análise não é aprovação: o banco confirma após análise final e documentos.",
+            "demo": isinstance(credit.get_provider(), credit.MockCreditProvider), "consent": consent}
+
+
 @app.post("/api/deals/report")
 def report_deal(d: DealReport):
     """Buyers report real offers/sales. This crowdsourced closing data feeds the channel ratios."""
@@ -146,11 +214,12 @@ def report_deal(d: DealReport):
 # ---------------- simulation ----------------
 def _used_from_state(st):
     u = st["u"]
-    if not u.get("tem") or not u.get("family_id"):
+    if not u.get("tem") or not u.get("family_id") or u.get("roubo"):
         return None
     try:
         return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], u["estado"], bool(u["dono"]),
-                                 bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0))
+                                 bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
+                                 debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")))
     except (KeyError, LookupError):
         return None
 

@@ -183,7 +183,11 @@ def apply_effective(st: dict, car: dict) -> dict:
     used = {}
     from .offers.store import retail_0km_reference
     ref0 = retail_0km_reference()
-    if f.get("taxa") is None and ref0:
+    pre = st.get("pre_best")
+    if f.get("taxa") is None and pre and pre.get("valid_until", "") >= date.today().isoformat():
+        f["taxa"] = pre["rate_month_pct"]
+        used["taxa"] = f"pré-análise do {pre['bank']} para este cliente (válida até {pre['valid_until']})"
+    elif f.get("taxa") is None and ref0:
         f["taxa"] = ref0["month_pct"]
         used["taxa"] = f"taxa de exemplo para 0 km publicada por {len(ref0['banks'])} bancos de varejo (mediana)"
     elif f.get("taxa") is None:

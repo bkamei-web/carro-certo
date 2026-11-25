@@ -180,6 +180,7 @@ aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex
 .exp table{font-size:.8rem}
 .exp td{padding:5px 4px}
 .match small{max-width:90px;white-space:normal;line-height:1.2}
+.plate-box{display:flex;flex-direction:column;gap:10px;border:1px dashed var(--line);border-radius:var(--r);padding:12px}
 .copied{color:var(--good);font-size:.82rem}
 textarea.copyfall{width:100%;min-height:160px;font:12px/1.4 ui-monospace,monospace;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
 @media (prefers-reduced-motion:no-preference){.car,.opt,.chip,.btn{transition:border-color .15s,background .15s,box-shadow .15s}}
@@ -212,7 +213,7 @@ const DEF={step:0,
   p:{uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:3},
   car:null,
-  u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,canal:null},
+  u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
   f:{desc:4,descVista:2,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
   c:{gas:6.25,eta:4.19,die:6.05,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''}};
@@ -326,7 +327,13 @@ function fUsado(){const u=S.u;const brands=[...new Set(FAM.map(f=>f.brand))].sor
  const years=fam?Array.from({length:fam.last_year-fam.first_year+1},(_,i)=>fam.last_year-i):[];
  return`<section class="card"><header><h2>Você vai dar um carro na troca?</h2></header>
 ${tog('u.tem','Sim, tenho um carro para vender ou dar na troca')}
-${u.tem?`<div class="fields">
+${u.tem?`<div class="plate-box">
+<div class="fields">${txtIn('u.placa','Placa do seu carro',{ph:'ABC1D23'})}</div>
+${tog('u.consent','Autorizo consultar o histórico desta placa (leilão, sinistro, roubo e furto, gravame e débitos) em bases veiculares, para avaliar o carro.')}
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn acc" data-plate>Consultar placa</button><span id="platemsg" class="note" aria-live="polite">Preenche modelo, ano e histórico sozinho. Placas de demonstração: CRT2C26, LEI1L00, GRV5A00, ROU8B00.</span></div>
+${u.rep?plateReport(u.rep):''}
+</div>
+<div class="fields">
 ${sel('u.brand','Marca',brands.map(b=>[b,b]),{full:1})}
 ${sel('u.family_id','Modelo',models.map(f=>[f.family_id,f.model]),{full:1})}
 ${sel('u.ano','Ano do modelo',years.map(y=>[y,y]))}
@@ -339,11 +346,21 @@ ${tog('u.dono','Único dono')}${tog('u.rev','Revisões feitas na concessionária
 ${numIn('u.saldo','Saldo devedor de financiamento',{pre:'R$',step:500,hint:'É quitado na venda e sai do valor que você recebe'})}
 ${numIn('u.oferta','Oferta que uma concessionária já fez',{pre:'R$',step:500,hint:'Opcional. Substitui a nossa estimativa de troca'})}
 </div>`:''}</section>`;}
-function oUsado(){const e=R.used;if(!S.u.tem)return`<section class="callout"><b>Sem carro na troca.</b><p>A entrada será só o dinheiro que você indicou: ${brl(S.p.cash)}.</p></section>`;
+function plateReport(rep){const flags=[];
+ if(rep.theft_active)flags.push('<span class="pill warn">Roubo/furto ativo</span>');
+ if(rep.auction&&rep.auction.length)flags.push('<span class="pill warn">Passagem por leilão</span>');
+ if(rep.accident&&rep.accident!=='nenhum')flags.push(`<span class="pill warn">Sinistro (${({pequena:'pequena',media:'média',grande:'grande'})[rep.accident]||esc(rep.accident)} monta)</span>`);
+ if(rep.lien)flags.push(`<span class="pill warn">Gravame${rep.lien_agent?': '+esc(rep.lien_agent):''}</span>`);
+ if(rep.debts_total>0)flags.push(`<span class="pill warn">Débitos ${brl(rep.debts_total)}</span>`);
+ if(!flags.length)flags.push('<span class="pill good">Sem leilão, sinistro, roubo, gravame ou débitos</span>');
+ return`<div class="callout ${rep.theft_active?'warn':'good'}"><b>${esc(rep.brand)} ${esc(rep.model)} ${rep.model_year} · placa ${esc(rep.plate_masked)}</b><div class="chips">${flags.join('')}</div><p class="note">Consultado em ${esc(rep.consulted_at.replace('T',' '))} · fonte ${esc(rep.provider)}${rep.demo?' (dados de demonstração)':''}${rep.lien?' · informe abaixo o saldo devedor do financiamento':''}</p></div>`;}
+function oUsado(){if(S.u.tem&&S.u.roubo)return`<section class="callout warn"><b>A consulta indicou registro de roubo ou furto ativo para esta placa.</b><p>Não seguimos com a avaliação. Pode ser um erro de cadastro: verifique a situação do veículo no Detran e, se necessário, com a polícia.</p></section>`;
+ const e=R.used;if(!S.u.tem)return`<section class="callout"><b>Sem carro na troca.</b><p>A entrada será só o dinheiro que você indicou: ${brl(S.p.cash)}.</p></section>`;
  if(!e)return`<section class="callout warn"><b>Não há dados de mercado suficientes para esse modelo e ano.</b><p>Peça duas cotações (uma loja e uma plataforma de compra instantânea) e informe a melhor no campo de oferta.</p></section>`;
  const m=e.model,keys=['dealer_tradein','private_sale','instant_buyer'],tr=e.monthly_trend_pct;
  return`<section class="card"><header><h2>Valor de mercado: ${brl(e.market_value)}</h2><p>Preço provável de fechamento numa venda entre particulares para o seu ${esc(e.label)}. Anunciado hoje por particulares a ~${brl(e.asking_private)} e por lojas a ~${brl(e.asking_dealer)}.</p></header>
  <div class="stat"><div><b>${nf(m.n_listings)}</b><span>anúncios comparáveis (120 dias)</span></div><div><b>${m.confidence}</b><span>confiança da avaliação (±${pc(m.sigma*1.28,0)})</span></div><div><b>${tr>0?'+':''}${nf(tr,1)}%</b><span>tendência de preço ao mês</span></div><div><b>${e.days_to_sell_private??'—'} dias</b><span>tempo típico para vender</span></div></div>
+ ${e.history_verified?'<p class="note"><span class="pill good">Histórico verificado pela placa</span>'+(e.debts_deducted?` · débitos de ${brl(e.debts_deducted)} já descontados do valor que você recebe`:'')+'</p>':''}
  ${e.adjustments.length?`<div class="tw"><table><tbody>${e.adjustments.map(a=>`<tr><td>${a.label}</td><td class="r">${a.pct>0?'+':''}${pc(a.pct)}</td></tr>`).join('')}</tbody></table></div>`:''}
  ${m.level!=='family'?'<p class="note">Poucos anúncios deste modelo: usamos o comportamento de modelos parecidos da mesma categoria.</p>':''}</section>
  <div class="opts">${keys.map(k=>{const c=e.channels[k];return`<div class="opt${k===e.recommended?' best':''}">${head(c.label,'',k===e.recommended?'<span class="pill good">Recomendado</span>':'')}
@@ -466,6 +483,7 @@ document.addEventListener('input',ev=>{const el=ev.target;
  if(k==='u.ano')v=+v;
  set(k,v);
  if(k==='p.uf')S.c.ipva=null;
+ if(['u.brand','u.family_id','u.ano','u.placa'].includes(k)&&S.u.verificado){Object.assign(S.u,{verificado:false,rep:null,hist:'nenhum',debitos:0,roubo:false});}
  if(k==='u.brand'){const f=FAM.find(x=>x.brand===v);S.u.family_id=f.family_id;S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
  if(k==='u.family_id'){const f=FAM.find(x=>x.family_id===v);S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
  const qm=k.match(/^q\.(\d+)\./);if(qm)S.q[+qm[1]].ex=false;
@@ -484,6 +502,14 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
  if(d.delq!=null){S.q.splice(+d.delq,1);if(!S.q.length)S.q=[blank()];save();render();queue(false);return;}
  if(d.clearq!=null){S.q=[blank()];save();render();queue(false);return;}
  if(d.reset!=null){S=clone(DEF);save();R=null;render();await simulate();render();return;}
+ if(d.plate!=null){const msg=$('#platemsg');if(!S.u.consent){msg.textContent='Marque a autorização para consultar a placa.';return;}
+   msg.textContent='Consultando…';
+   try{const r=await fetch(API+'/vehicle/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plate:S.u.placa,consent:true,subject:'web'})});
+     const j=await r.json();if(!r.ok){msg.textContent=j.detail||'Não foi possível consultar agora.';return;}
+     Object.assign(S.u,{rep:j,verificado:true,hist:j.history_code,debitos:j.debts_total,roubo:j.theft_active,ano:j.model_year});if(j.owners!=null)S.u.dono=j.owners===1;
+     if(j.family){S.u.brand=j.family.brand;S.u.family_id=j.family_id;}
+     save();render();queue(true);}
+   catch(e){msg.textContent='Não foi possível consultar agora.';}return;}
  if(d.report!=null){const msg=$('#repmsg');try{const r=await fetch(API+'/deals/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:'dealer_tradein',family_id:S.u.family_id,model_year:S.u.ano,km:S.u.km,uf:S.p.uf,price:S.u.oferta})});msg.textContent=r.ok?'Obrigado! Oferta registrada.':'Não foi possível enviar agora.';}catch(e){msg.textContent='Não foi possível enviar agora.';}return;}
  if(d.copy!=null){const txt=resumoTxt(),msg=$('#copymsg');
    const fall=()=>{$('#copyfall').innerHTML=`<textarea class="copyfall" readonly>${esc(txt)}</textarea>`;const ta=$('#copyfall textarea');ta.focus();ta.select();msg.textContent='Selecione e copie o texto abaixo.';};

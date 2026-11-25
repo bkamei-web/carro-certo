@@ -29,6 +29,14 @@ Como conduzir a conversa
 - O que mais importa saber cedo: estado (UF), uso (cidade/estrada), km por mês, quantas pessoas, orçamento, dinheiro para entrada, se tem carro para dar na troca, e o que pesa mais (economia, segurança, espaço, tecnologia, desempenho, revenda).
 - Sempre que o cliente informar um dado, grave com atualizar_dados antes de calcular. Quando faltar um dado, use os padrões da ferramenta e diga qual premissa usou.
 
+Placa do usado e pré-análise de crédito
+- Para avaliar o usado, peça primeiro a placa: com ela a consulta traz modelo, ano, leilão, sinistro, roubo, gravame e débitos. Antes de consultar, peça a autorização do cliente em uma frase clara ("Posso consultar o histórico desta placa em bases veiculares?") e só chame consultar_placa com consentimento=true depois de um sim explícito. Depois, pergunte só a quilometragem e o estado de conservação.
+- Se a consulta indicar roubo ou furto ativo, não avalie nem siga com a troca: explique com cuidado que pode ser erro de cadastro e oriente o cliente a verificar no Detran e com a polícia.
+- Gravame ativo significa financiamento em aberto: pergunte o saldo devedor. Débitos encontrados (IPVA, licenciamento, multas) já saem do valor que o cliente recebe.
+- Pré-análise de financiamento: ofereça quando o cliente tiver escolhido o carro. Antes, explique em linguagem simples o que será enviado (CPF, renda e dados da compra aos bancos parceiros, que consultam birôs de crédito) e peça autorização explícita. Peça o CPF dizendo que ele fica protegido e que você não vê o número. Chame pre_analise_credito só com consentimento=true.
+- Ao mostrar o resultado, deixe claro que pré-análise não é aprovação: o banco confirma depois da análise final e dos documentos. Mostre o banco, a taxa, a parcela e a validade; se houver condição (entrada maior), diga qual.
+- Nunca peça nem repita o número do CPF por escrito; use só o final mascarado.
+
 Regras sobre números
 - Nunca invente preço, taxa, valor de usado ou custo: use as ferramentas. Se a ferramenta não tiver o dado, diga isso.
 - Preços de tabela são referências de nov/2026; os marcados como estimativa precisam ser confirmados na concessionária.
@@ -114,6 +122,18 @@ TOOLS = [
          "motorizacao": {"type": "string", "enum": list(pricing.FUEL)},
          "origem": {"type": "string", "enum": ["chinesa", "outras"]},
          "preco_max": {"type": "number"}}}},
+    {"name": "consultar_placa",
+     "description": "Consulta o histórico do carro usado pela placa (modelo, ano, leilão, sinistro, roubo/furto, gravame, débitos) e grava os dados verificados na sessão. Exige autorização explícita do cliente antes.",
+     "input_schema": {"type": "object", "additionalProperties": False, "required": ["placa", "consentimento"], "properties": {
+         "placa": {"type": "string", "description": "Placa no formato ABC1D23 ou ABC1234"},
+         "consentimento": {"type": "boolean", "description": "true só se o cliente autorizou explicitamente a consulta nesta conversa"}}}},
+    {"name": "pre_analise_credito",
+     "description": "Envia o pedido de pré-análise de financiamento aos bancos parceiros (como correspondente bancário) para o 0 km escolhido e devolve, por banco, status, taxa, parcela e validade. Usa o CPF que o cliente enviou (protegido; você não vê o número). Exige autorização explícita.",
+     "input_schema": {"type": "object", "additionalProperties": False, "required": ["consentimento", "renda_mensal"], "properties": {
+         "consentimento": {"type": "boolean", "description": "true só se o cliente autorizou explicitamente a pré-análise nesta conversa"},
+         "renda_mensal": {"type": "number", "description": "Renda mensal bruta do cliente em R$"},
+         "entrada": {"type": "number", "description": "Entrada total em R$ (usado + dinheiro). Se omitida, usa a da simulação."},
+         "prazo_meses": {"type": "integer", "description": "Prazo desejado; se omitido, usa o da simulação."}}}},
     {"name": "avaliar_usado",
      "description": "Avalia o carro usado gravado na sessão pelo mercado (anúncios e negócios fechados), com valor por canal: troca na concessionária, venda particular e compra instantânea. Retorna recomendação de canal, tempo para vender, tendência de preço e confiança.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
@@ -149,7 +169,7 @@ def _default_state():
     from .main import DEFAULT_STATE
     st = copy.deepcopy(DEFAULT_STATE)
     st["u"] = {"tem": None, "family_id": None, "ano": None, "km": None, "estado": "bom", "dono": False, "rev": False,
-               "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None, "desc": None}
+               "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None, "desc": None, "debitos": 0, "verificado": False}
     return st
 
 
@@ -319,13 +339,78 @@ def t_buscar_catalogo(st, args):
     return {"encontrados": len(out), "itens": out[:25]}
 
 
+def t_consultar_placa(st, args):
+    from .integrations import privacy, vehicle
+    if not args.get("consentimento"):
+        return {"erro": "Sem autorização do cliente. Peça a autorização para consultar a placa antes."}
+    try:
+        rep = vehicle.lookup(args["placa"])
+    except ValueError as e:
+        return {"erro": str(e)}
+    except vehicle.ProviderNotConfigured as e:
+        return {"erro": str(e)}
+    privacy.record_consent(st.get("_sid", "desconhecido"), "consulta_veicular")
+    fid = vehicle.resolve_family(rep)
+    u = st["u"]
+    u.update(tem=True, family_id=fid, ano=rep.model_year, hist=rep.history_code(), debitos=rep.debts_total, verificado=True,
+             desc=f"{rep.brand} {rep.model} {rep.model_year}", placa=rep.plate_masked, gravame=rep.lien, roubo=rep.theft_active)
+    if rep.owners is not None:
+        u["dono"] = rep.owners == 1  # verified, overrides what the buyer said
+    if rep.lien and not u.get("saldo"):
+        aviso_gravame = "Gravame ativo: pergunte o saldo devedor do financiamento."
+    else:
+        aviso_gravame = None
+    return {"placa": rep.plate_masked, "carro": f"{rep.brand} {rep.model}", "ano_modelo": rep.model_year,
+            "modelo_na_base_de_mercado": bool(fid), "roubo_furto_ativo": rep.theft_active,
+            "leilao": rep.auction, "sinistro": {"media": "média"}.get(rep.accident, rep.accident), "gravame": rep.lien, "agente_gravame": rep.lien_agent,
+            "debitos": rep.debts, "debitos_total": rep.debts_total, "proprietarios": rep.owners, "recalls_abertos": rep.recalls_open,
+            "fonte": rep.provider, "consultado_em": rep.consulted_at, "dados_de_demonstracao": rep.demo,
+            "proximo_passo": "NÃO avalie: roubo/furto ativo." if rep.theft_active else "Pergunte a quilometragem e o estado de conservação, depois use avaliar_usado.",
+            "aviso_gravame": aviso_gravame}
+
+
+def t_pre_analise(st, args):
+    from .integrations import credit, privacy
+    if not args.get("consentimento"):
+        return {"erro": "Sem autorização do cliente. Explique o que será enviado e peça a autorização antes."}
+    vault = st.setdefault("_vault", {})
+    cpf = privacy.decrypt(vault["cpf"]) if vault.get("cpf") else None
+    if not cpf:
+        return {"erro": "CPF não recebido. Peça ao cliente que envie o CPF na conversa (ele é protegido automaticamente)."}
+    j = _sim(st)
+    car, F = j["car"], j["finance"]
+    entrada = float(args.get("entrada") or F["E"])
+    prazo = int(args.get("prazo_meses") or st["f"]["prazo"])
+    prop = credit.Proposal(cpf=cpf, monthly_income=float(args["renda_mensal"]), vehicle_price=float(F["P"]), down_payment=entrada,
+                           term_months=prazo, brand=car["brand"], uf=st["p"]["uf"])
+    try:
+        results = credit.get_provider().submit(prop)
+    except credit.ProviderNotConfigured as e:
+        return {"erro": str(e)}
+    finally:
+        cpf = None
+    consent = privacy.record_consent(st.get("_sid", "desconhecido"), "pre_analise_credito")
+    vault.pop("cpf", None)  # erased after use; only the masked hint stays
+    b = credit.best(results)
+    st["pre_analysis"] = credit.as_dicts(results)
+    st["pre_best"] = ({"bank": b.bank, "rate_month_pct": b.rate_month_pct, "valid_until": b.valid_until} if b else None)
+    st["p"]["renda"] = float(args["renda_mensal"])
+    return {"cpf": vault.get("cpf_hint"), "carro": f"{car['brand']} {car['model']} {car['version']}", "valor_financiado": round(prop.financed),
+            "prazo_meses": prazo, "resultados": st["pre_analysis"], "melhor_pre_aprovacao": st["pre_best"],
+            "aviso": "Pré-análise não é aprovação: o banco confirma após análise final e documentos.",
+            "dados_de_demonstracao": isinstance(credit.get_provider(), credit.MockCreditProvider), "consentimento": consent}
+
+
 def t_avaliar_usado(st, args):
+    if st["u"].get("roubo"):
+        return {"erro": "Consulta da placa indicou roubo/furto ativo: não avaliar. Oriente o cliente a verificar no Detran e com a polícia."}
     if not _used_ok(st):
         return {"erro": "Faltam dados do usado: marca/modelo, ano e km (grave com atualizar_dados)."}
     u = st["u"]
     try:
         v = engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], u["estado"], bool(u["dono"]),
-                              bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0))
+                              bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
+                              debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")))
     except LookupError as e:
         return {"erro": str(e)}
     m = v["model"]
@@ -337,6 +422,7 @@ def t_avaliar_usado(st, args):
             "dias_para_vender": v["days_to_sell_private"], "tendencia_preco_mes_pct": v["monthly_trend_pct"],
             "confianca": m["confidence"], "anuncios_comparaveis": m["n_listings"],
             "base": "modelo próprio" if m["level"] == "family" else "modelos parecidos da mesma categoria",
+            "historico_verificado_pela_placa": v["history_verified"], "debitos_descontados": v["debts_deducted"],
             "dados_sinteticos_demo": m["synthetic_share"] > 0, "premissas": v["priors_used"]}
 
 
@@ -420,7 +506,7 @@ def t_registrar_oferta(st, args):
     return {"registrado": res["inserted"] == 1}
 
 
-HANDLERS = {"atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "taxas_financiamento": t_taxas_financiamento, "ofertas_vigentes": t_ofertas_vigentes, "buscar_catalogo": t_buscar_catalogo,
+HANDLERS = {"consultar_placa": t_consultar_placa, "pre_analise_credito": t_pre_analise, "atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "taxas_financiamento": t_taxas_financiamento, "ofertas_vigentes": t_ofertas_vigentes, "buscar_catalogo": t_buscar_catalogo,
             "avaliar_usado": t_avaliar_usado, "simular_pagamento_e_custos": t_simular, "comparar_custo_total": t_comparar_custo_total,
             "comparar_propostas": t_comparar_propostas, "registrar_oferta_recebida": t_registrar_oferta}
 
@@ -453,7 +539,10 @@ class CarroCertoAgent:
         )
 
     def reply(self, session_id: str, user_text: str) -> str:
+        from .integrations.privacy import redact_cpfs
         state, messages = load_session(session_id)
+        state["_sid"] = session_id
+        user_text = redact_cpfs(user_text, state.setdefault("_vault", {}))  # the CPF never enters the conversation history
         messages.append({"role": "user", "content": user_text})
         text_out = ""
         for _ in range(MAX_TOOL_ROUNDS):

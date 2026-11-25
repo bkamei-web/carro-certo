@@ -163,7 +163,9 @@ def channel_ratios(family_id: str):
 
 def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
                dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
-               private_sale_costs=450.0):
+               private_sale_costs=450.0, debts=0.0, history_verified=False):
+    """history_verified: history came from a plate lookup (auction/accident records), not from the buyer's word.
+    debts: IPVA, licensing and fines found on the plate; paid at the sale, so they come off what the buyer receives."""
     with db.session() as con:
         fam = con.execute("SELECT * FROM used_families WHERE family_id=?", (family_id,)).fetchone()
     if not fam:
@@ -176,7 +178,8 @@ def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom
     log_ask = fit.predict_log(age, km, uf, dealer=False)
     ask_private = ref * math.exp(log_ask)
     ask_dealer = ref * math.exp(fit.predict_log(age, km, uf, dealer=True))
-    adj = [("Estado de conservação", CONDITION_ADJ[condition]), ("Histórico", HISTORY_ADJ[history]),
+    adj = [("Estado de conservação", CONDITION_ADJ[condition]),
+           ("Histórico (verificado pela placa)" if history_verified else "Histórico (informado pelo cliente)", HISTORY_ADJ[history]),
            ("Único dono", 0.02 if single_owner else 0.0), ("Revisões em concessionária", 0.02 if dealer_service else 0.0)]
     adj_factor = 1 + sum(a for _, a in adj)
     ratios = channel_ratios(family_id)
@@ -189,7 +192,7 @@ def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom
         channels[c] = {"label": CHANNEL_LABEL[c], "value": round(val), "low": round(mid * math.exp(-z * fit.sigma)),
                        "high": round(mid * math.exp(z * fit.sigma)), "ratio_to_ask": round(r["ratio"], 3),
                        "ratio_source": r["source"], "n_transactions": r["n_family"], "costs": costs,
-                       "net": round(val - costs - outstanding_loan),
+                       "net": round(val - costs - outstanding_loan - debts),
                        "from_dealer_offer": bool(c == "dealer_tradein" and dealer_offer > 0)}
     del channels["auction"]
     market = channels["private_sale"]["value"]
@@ -204,12 +207,14 @@ def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom
         "market_value": market, "asking_private": round(ask_private * adj_factor),
         "asking_dealer": round(ask_dealer * adj_factor), "adjustments": [{"label": l, "pct": a} for l, a in adj if a],
         "channels": channels, "recommended": rec, "gap_private_vs_dealer": round(gap),
+        "debts_deducted": round(debts), "history_verified": history_verified,
         "days_to_sell_private": round(dom) if dom else None,
         "monthly_trend_pct": round(fit.monthly_trend * 100, 2),
         "retention_vs_new": round(market / ref, 3), "ref_new_price": ref,
         "model": {"level": level, "n_listings": n, "sigma": round(fit.sigma, 3), "confidence": confidence,
                   "as_of": fit.as_of.isoformat(), "synthetic_share": round(fit.synthetic_share, 2)},
-        "priors_used": ["Estado de conservação e histórico são ajustes de referência (ainda sem dados de vistoria)."]
+        "priors_used": [("Estado de conservação é ajuste de referência (sem vistoria); o histórico foi verificado pela placa."
+                         if history_verified else "Estado de conservação e histórico são ajustes de referência (ainda sem dados de vistoria nem consulta da placa).")]
                        + [f"Razão de fechamento '{CHANNEL_LABEL[c]}' usa valor de referência (poucas transações)."
                           for c, r in ratios.items() if r["source"] == "prior" and c != "auction"],
     }

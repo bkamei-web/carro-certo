@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 33 tests (offline; Banco Central, page captures and Claude are mocked)
+pytest -q                              # 39 tests (offline; Banco Central, page captures, Claude and providers are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
@@ -56,6 +56,23 @@ How it behaves:
 - **Privacy:** sessions are keyed by a salted hash of the phone number, never the number itself.
 - **24-hour window:** the agent only replies to messages the buyer sent, so it stays inside WhatsApp's 24-hour customer-service window. Reaching out to a buyer first (follow-ups, reminders) needs templates approved by Meta; this is not built.
 - **Tests:** `tests/test_agent.py` runs the real SDK over a fake HTTP transport. It checks the request (model, fallback, caching, no forced tools) and drives a scripted two-turn conversation through every main tool.
+
+## Plate lookup and multi-bank pre-analysis (`app/integrations/`)
+**Plate lookup (`vehicle.py`).** The buyer sends the plate. The lookup returns model and year, plus auction, accident, theft, lien, debts (IPVA, licensing, fines), number of owners and open recalls.
+- **Effect on the valuation:** the auction and accident adjustments, and "single owner", come from the record instead of what the buyer says. Debts come off what the buyer receives. An active theft record stops the valuation, and the buyer is told to check with the Detran.
+- **Consent and storage:** explicit consent is recorded for each lookup. Reports are cached for 30 days, keyed by a salted hash of the plate.
+- **Providers:** one interface for Serasa Extrato Veicular and distributors such as Assertiva, Connect or Adaptti; choose with `CARROCERTO_VEHICLE_PROVIDER`. Only `mock` is implemented. Real adapters are written from each provider's contract documentation; endpoints are not guessed.
+- **Demo plates:** `CRT2C26` (clean), `LEI1L00` (auction, accident, debts), `GRV5A00` (lien and debts), `ROU8B00` (theft).
+
+**Pre-analysis (`credit.py`).** As correspondente bancário, the proposal goes to several banks: the brand's captive bank plus retail banks. Each bank answers pre-approved, conditional (needs a larger down payment) or refused, with rate, installment and validity.
+- **Effect on the simulation:** the best pre-approval becomes the CDC rate, labelled with the bank and its validity.
+- **Not an approval:** the agent always says that the bank confirms after its final analysis and the documents.
+- **Providers:** `CARROCERTO_CREDIT_PROVIDER`. Only `mock` is implemented: it is deterministic per CPF and starts from each bank's real Banco Central average. A Credere adapter needs the contract, API credentials and Carro Certo's own access to the banks.
+
+**Personal data (LGPD, `privacy.py`)**
+- **CPF:** validated, then replaced by a masked placeholder before the message enters the conversation history. Claude never sees the number. It is held encrypted (Fernet, key in `CARROCERTO_VAULT_KEY`) only until the pre-analysis is sent, then erased. A test scans the database file to confirm the CPF is never stored.
+- **Consents:** each bureau or bank query requires explicit consent, stored with purpose, text version and time (`consents` table).
+- **API:** `POST /api/vehicle/lookup`, `POST /api/credit/pre-analysis`. Agent tools: `consultar_placa`, `pre_analise_credito`. The web used-car step has the plate field.
 
 ## Trade-in valuation: based on the market, not on FIPE
 
