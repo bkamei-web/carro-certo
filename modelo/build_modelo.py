@@ -192,6 +192,18 @@ r += 1
 section(P, r, "Custos variáveis e tributos", 8); r += 1
 inp("cost_lead", "IA (Claude) + WhatsApp por lead atendido", "R$/lead", 2.50, BRL2, "Premissa; medir o custo real de tokens e mensagens por conversa.")
 inp("cost_purchase", "Atendimento humano + IA + operação por compra", "R$/compra", 170, BRL, "Sem equipe interna: casos que a IA escala vão a um parceiro terceirizado, pago por compra. Premissa.")
+inp("plate_share", "Leads que informam a placa do usado", "% dos leads", 0.25, PCT,
+    "Premissa: leads com carro na troca que mandam a placa. A consulta repetida da mesma placa em 30 dias sai do cache, sem custo.")
+inp("lookup_basic", "Consulta básica por placa (modelo, ano, versão)", "R$/consulta", 1.00, BRL2,
+    "Faixa pública de provedores menores: R$ 0,03 a R$ 1,10 (API Placas, Simples API, Direct Data). Serasa e Assertiva: só sob proposta. Premissa pelo topo da faixa.", key=True)
+inp("hist_per_buy", "Consultas de histórico completo por compra", "consultas/compra", 1.5, '0.0',
+    "Só quando o cliente avança (escolhe o carro ou pede proposta); inclui reconsultas. Premissa.")
+inp("lookup_full", "Histórico completo (leilão, sinistro, roubo, gravame, débitos)", "R$/consulta", 15, BRL,
+    "Faixa pública muito larga: R$ 0,20 a R$ 36, conforme a cobertura das bases. Estimativa R$ 5–30 sob proposta; usado o meio. Validar com Serasa e um distribuidor.", key=True)
+inp("credere_fee", "Credere ou similar: mensalidade (contrato por API)", "R$/mês", 1500, BRL,
+    "Preço público do módulo completo: R$ 690 (anual) a R$ 1.528 (mensal) por loja ao mês. O Carro Certo é um canal digital nacional: negociar contrato por API com preço por volume. Começa com o correspondente.")
+inp("credere_comm", "Parte da comissão de financiamento retida pela Credere ou similar", "% da receita de financiamento", 0.0, PCT,
+    "Reportagens antigas citam comissão de 0,1% a 6% paga pelos bancos à Credere. Perguntar na proposta. Zero = sem repasse; teste 10–25% para ver o efeito.", key=True)
 inp("tax_rev", "Tributos sobre a receita", "% da receita", 0.09, PCT,
     "Simplificação do lucro presumido de serviços (PIS 0,65% + COFINS 3% + ISS 2–5%). A Reforma Tributária (CBS/IBS a partir de 2027) muda isso: validar com contador.")
 inp("tax_inc", "IRPJ + CSLL sobre EBITDA positivo", "%", 0.34, PCT,
@@ -452,8 +464,11 @@ mrow("tax_rev", "(−) Tributos sobre a receita", "R$", lambda c, m: f"=-{c}{ROW
 mrow("net_rev", "Receita líquida", "R$", lambda c, m: f"={c}{ROW['rev']}+{c}{ROW['tax_rev']}", BRL, bold=True)
 mrow("var_lead", "(−) IA + WhatsApp por lead", "R$", lambda c, m: f"=-{c}{ROW['leads']}*{N['cost_lead']}", BRL)
 mrow("var_buy", "(−) Operação por compra", "R$", lambda c, m: f"=-{c}{ROW['buys']}*{N['cost_purchase']}", BRL)
+mrow("var_basic", "(−) Consultas básicas de placa", "R$", lambda c, m: f"=-{c}{ROW['leads']}*{N['plate_share']}*{N['lookup_basic']}", BRL)
+mrow("var_hist", "(−) Histórico completo de placa", "R$", lambda c, m: f"=-{c}{ROW['buys']}*{N['hist_per_buy']}*{N['lookup_full']}", BRL)
+mrow("var_credere", "(−) Comissão repassada à Credere", "R$", lambda c, m: f"=-{c}{ROW['rev_fin']}*{N['credere_comm']}", BRL)
 mrow("mkt", "(−) Mídia de performance", "R$", lambda c, m: f"=-{c}{ROW['budget']}", BRL)
-mrow("contrib", "Margem de contribuição", "R$", lambda c, m: f"={c}{ROW['net_rev']}+{c}{ROW['var_lead']}+{c}{ROW['var_buy']}+{c}{ROW['mkt']}", BRL, bold=True)
+mrow("contrib", "Margem de contribuição", "R$", lambda c, m: f"={c}{ROW['net_rev']}+{c}{ROW['var_lead']}+{c}{ROW['var_buy']}+{c}{ROW['var_basic']}+{c}{ROW['var_hist']}+{c}{ROW['var_credere']}+{c}{ROW['mkt']}", BRL, bold=True)
 mrow("people", "(−) Pessoal", "R$",
      lambda c, m: f"=-{yv('payroll', c)}*(1+{N['wage_growth']})^({c}${ROW['year']}-1)", BRL)
 mrow("tech", "(−) Tecnologia e infraestrutura", "R$", lambda c, m: f"=-{yv('tech', c)}", BRL)
@@ -463,10 +478,11 @@ mrow("outsourced", "(−) Automação e serviços contratados", "R$",
 mrow("b2b_comm", "(−) Comissão de representantes B2B", "R$", lambda c, m: f"=-{c}{ROW['rev_b2b']}*{N['b2b_comm']}", BRL)
 mrow("reg_mo", "(−) Regulatório recorrente (compliance, multicálculo)", "R$",
      lambda c, m: f"=-({c}{ROW['corban_on']}*{RG['mo_corban']}+{c}{ROW['ins_on']}*{RG['mo_ins']})", BRL)
+mrow("credere_fee", "(−) Mensalidade da Credere ou similar", "R$", lambda c, m: f"=-{c}{ROW['corban_on']}*{N['credere_fee']}", BRL)
 mrow("reg_once", "(−) Regulatório pontual (estruturação, habilitação, contratos diretos)", "R$",
      lambda c, m: f"=-(IF({c}$4=1,{RG['oneoff_start']},0)+IF({c}$4={N['direct_switch']},{RG['oneoff_direct']},0))", BRL)
 mrow("ebitda", "EBITDA", "R$",
-     lambda c, m: f"={c}{ROW['contrib']}+{c}{ROW['people']}+{c}{ROW['tech']}+{c}{ROW['ga']}+{c}{ROW['outsourced']}+{c}{ROW['b2b_comm']}+{c}{ROW['reg_mo']}+{c}{ROW['reg_once']}", BRL, bold=True)
+     lambda c, m: f"={c}{ROW['contrib']}+{c}{ROW['people']}+{c}{ROW['tech']}+{c}{ROW['ga']}+{c}{ROW['outsourced']}+{c}{ROW['b2b_comm']}+{c}{ROW['reg_mo']}+{c}{ROW['credere_fee']}+{c}{ROW['reg_once']}", BRL, bold=True)
 mrow("tax_inc", "(−) IRPJ + CSLL (simplificado)", "R$", lambda c, m: f"=-MAX(0,{c}{ROW['ebitda']})*{N['tax_inc']}", BRL)
 mrow("fco", "Fluxo de caixa operacional", "R$", lambda c, m: f"={c}{ROW['ebitda']}+{c}{ROW['tax_inc']}", BRL, bold=True)
 cum_row = mr
@@ -524,10 +540,11 @@ srow("growth", "Crescimento da receita", PCT, kind="f",
 sr += 1
 section(S, sr, "Resultado (R$ mil)", 7); sr += 1
 for k, lab, b in [("tax_rev", "(−) Tributos sobre a receita", False), ("net_rev", "Receita líquida", True), ("var_lead", "(−) IA + WhatsApp por lead", False),
-                  ("var_buy", "(−) Operação por compra", False), ("mkt", "(−) Mídia de performance", False), ("contrib", "Margem de contribuição", True),
+                  ("var_buy", "(−) Operação por compra", False), ("var_basic", "(−) Consultas básicas de placa", False),
+                  ("var_hist", "(−) Histórico completo de placa", False), ("var_credere", "(−) Comissão repassada à Credere", False), ("mkt", "(−) Mídia de performance", False), ("contrib", "Margem de contribuição", True),
                   ("people", "(−) Pessoal", False), ("tech", "(−) Tecnologia e infraestrutura", False), ("ga", "(−) Gerais e administrativas", False),
                   ("outsourced", "(−) Automação e serviços contratados", False), ("b2b_comm", "(−) Comissão de representantes B2B", False),
-                  ("reg_mo", "(−) Regulatório recorrente", False), ("reg_once", "(−) Regulatório pontual", False), ("ebitda", "EBITDA", True),
+                  ("reg_mo", "(−) Regulatório recorrente", False), ("credere_fee", "(−) Mensalidade da Credere ou similar", False), ("reg_once", "(−) Regulatório pontual", False), ("ebitda", "EBITDA", True),
                   ("tax_inc", "(−) IRPJ + CSLL", False), ("fco", "Fluxo de caixa operacional", True)]:
     srow(k, lab, BRLK, src=k, bold=b)
 srow("margin", "Margem EBITDA", PCT, kind="f", formula=lambda c: f"=IF({c}{SR['rev']}>0,{c}{SR['ebitda']}/{c}{SR['rev']},0)",
@@ -558,12 +575,12 @@ sr += 1
 section(S, sr, "Decomposição do Ano 5 (usada na sensibilidade de EBITDA)", 7); sr += 1
 DEC = {}
 for name, label, fx in [
-    ("P", "Contribuição ligada a compras (receita exceto B2B, líquida de tributos, − operação por compra)",
-     f"=(F{SR['rev']}-F{SR['rev_b2b']})*(1-{N['tax_rev']})+F{SR['var_buy']}"),
-    ("L", "Custo ligado a leads (IA + WhatsApp)", f"=-F{SR['var_lead']}"),
+    ("P", "Contribuição ligada a compras (receita exceto B2B, líquida de tributos, − operação, histórico de placa e comissão da Credere)",
+     f"=(F{SR['rev']}-F{SR['rev_b2b']})*(1-{N['tax_rev']})+F{SR['var_buy']}+F{SR['var_hist']}+F{SR['var_credere']}"),
+    ("L", "Custo ligado a leads (IA + WhatsApp + consulta básica de placa)", f"=-(F{SR['var_lead']}+F{SR['var_basic']})"),
     ("B", "B2B líquido de tributos e de comissão de representantes", f"=F{SR['rev_b2b']}*(1-{N['tax_rev']})+F{SR['b2b_comm']}"),
     ("MK", "Mídia", f"=-F{SR['mkt']}"),
-    ("FX", "Fixos, serviços contratados e regulatório", f"=-(F{SR['people']}+F{SR['tech']}+F{SR['ga']}+F{SR['outsourced']}+F{SR['reg_mo']}+F{SR['reg_once']})"),
+    ("FX", "Fixos, serviços contratados e regulatório", f"=-(F{SR['people']}+F{SR['tech']}+F{SR['ga']}+F{SR['outsourced']}+F{SR['reg_mo']}+F{SR['credere_fee']}+F{SR['reg_once']})"),
     ("CHK", "Checagem: B + P − L − Mídia − Fixos = EBITDA Ano 5 (deve ser zero)", None),
 ]:
     put(S, f"A{sr}", label, wrap=True)
@@ -614,7 +631,10 @@ rows_ue = [
     ("r_ren", "Receita de renovações por compra", f"={y5('ins_att')}*{N['m_att']}*{N['premium']}*(1+{N['prem_chg']})*{N['comm_ren']}", BRL),
     ("ltv", "LTV bruto por compra (transacional + renovações)", None, BRL),
     ("conv5", "Conversão lead → compra", f"={y5('conv')}*{N['m_conv']}", PCT),
-    ("ltv_net", "LTV líquido de tributos, operação e IA por lead", None, BRL),
+    ("c_hist", "Histórico completo de placa por compra", f"={N['hist_per_buy']}*{N['lookup_full']}", BRL),
+    ("c_credere", "Comissão repassada à Credere por compra", None, BRL),
+    ("c_lead", "Custo por lead (IA + WhatsApp + consulta básica)", f"={N['cost_lead']}+{N['plate_share']}*{N['lookup_basic']}", BRL2),
+    ("ltv_net", "LTV líquido de tributos, operação, consultas e IA por lead", None, BRL),
     ("cac", "CAC (mídia por compra, já com orgânicos)", f"={y5('cpl')}*{N['m_cpl']}/(UE_conv5*(1+{y5('organic')}))", BRL),
     ("ltv_cac", "LTV líquido / CAC", None, MULT),
     ("unit", "Contribuição por compra (LTV líquido − CAC)", None, BRL),
@@ -630,7 +650,9 @@ U[UE["r_fin"].replace("$", "")].value = f"={N['fin_share']}*{y5('fin_att')}*{N['
 U[UE["r_trans"].replace("$", "")].value = f"={UE['r_fin']}+{UE['r_ins']}+{UE['r_dealer']}+{UE['r_trade']}+{UE['r_addon']}"
 U[UE["r_ren"].replace("$", "")].value = U[UE["r_ren"].replace("$", "")].value + f"*{UE['ren_n']}"
 U[UE["ltv"].replace("$", "")].value = f"={UE['r_trans']}+{UE['r_ren']}"
-U[UE["ltv_net"].replace("$", "")].value = f"={UE['ltv']}*(1-{N['tax_rev']})-{N['cost_purchase']}-{N['cost_lead']}/{UE['conv5']}"
+U[UE["c_credere"].replace("$", "")].value = f"={N['credere_comm']}*{UE['r_fin']}"
+U[UE["ltv_net"].replace("$", "")].value = (f"={UE['ltv']}*(1-{N['tax_rev']})-{N['cost_purchase']}-{UE['c_hist']}-{UE['c_credere']}"
+                                           f"-{UE['c_lead']}/{UE['conv5']}")
 U[UE["cac"].replace("$", "")].value = U[UE["cac"].replace("$", "")].value.replace("UE_conv5", UE["conv5"])
 U[UE["ltv_cac"].replace("$", "")].value = f"=IF({UE['cac']}>0,{UE['ltv_net']}/{UE['cac']},0)"
 U[UE["unit"].replace("$", "")].value = f"={UE['ltv_net']}-{UE['cac']}"
@@ -664,9 +686,9 @@ table("1. Receita transacional por compra (R$): attach de seguro × attach de fi
       lambda rr_, cc: f"={N['fin_share']}*{cc}*{UE['fin_amt']}*{UE['mix']}+{rr_}*{N['premium']}*{N['comm_new']}+{UE['r_dealer']}+{UE['r_trade']}+{UE['r_addon']}",
       BRL, base_row=2, base_col=3)
 table("2. LTV líquido / CAC: conversão × custo por lead",
-      "Com mais conversão, a IA por lead pesa menos por compra e o CAC cai. Abaixo de 3,0x, o crescimento consome caixa demais.",
+      "Com mais conversão, a IA e a consulta de placa por lead pesam menos por compra e o CAC cai. Abaixo de 3,0x, o crescimento consome caixa demais.",
       "Conversão", "CPL (R$)", [0.02, 0.03, 0.04, 0.05, 0.06], [25, 35, 45, 55, 65], PCT, BRL,
-      lambda rr_, cc: (f"=IF({cc}>0,({UE['ltv']}*(1-{N['tax_rev']})-{N['cost_purchase']}-{N['cost_lead']}/{rr_})"
+      lambda rr_, cc: (f"=IF({cc}>0,({UE['ltv']}*(1-{N['tax_rev']})-{N['cost_purchase']}-{UE['c_hist']}-{UE['c_credere']}-{UE['c_lead']}/{rr_})"
                        f"/({cc}/({rr_}*(1+{y5('organic')}))),0)"), MULT, base_row=3, base_col=1)
 ins_total = f"'Resumo Anual'!$G${SR['rev_ins_new']}+'Resumo Anual'!$G${SR['rev_ins_ren']}"
 table("3. Receita de seguro em 5 anos (R$): multiplicador de attach × comissão de corretagem",
@@ -734,6 +756,7 @@ put(C, f"B{rr}", "Limites do modelo", bold=True, size=12, color=VERM); rr += 1
 for t in [
     "Todas as premissas são de planejamento e precisam de validação (comissões com bancos e seguradoras, conversão com testes reais).",
     "Tributos simplificados (lucro presumido; IR/CSLL sobre EBITDA positivo, sem compensar prejuízos). A Reforma Tributária a partir de 2027 muda o cálculo.",
+    "Custos de consulta de placa e da Credere são faixas públicas de provedores menores e preços de página oficial: Serasa e Assertiva só passam preço sob proposta. Validar antes de decidir.",
     "Sem capital de giro: comissões recebidas no mês da venda. Na prática, bancos e seguradoras pagam com defasagem, o que aumenta a necessidade de caixa.",
     "Sem capex, depreciação ou valuation. Necessidade de caixa calculada sem aportes.",
 ]:
