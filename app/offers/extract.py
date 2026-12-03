@@ -18,24 +18,26 @@ NEWS_DOMAINS = ["autoesporte.globo.com", "quatrorodas.abril.com.br", "autopapo.c
                 "autossegredos.com.br", "carplace.com.br", "webmotors.com.br", "vrum.com.br", "uol.com.br"]
 
 N = lambda t: {"anyOf": [{"type": t}, {"type": "null"}]}  # noqa: E731
+E = {"type": "string"}  # text fields use "" for "not shown" (the API accepts at most 16 nullable fields per schema)
+TEXT_FIELDS = ("model", "version", "valid_from", "valid_until", "audience", "source_url")
 OFFER = {"type": "object", "additionalProperties": False, "required": [
     "brand", "model", "version", "offer_type", "rate_month_pct", "down_min_pct", "term_max", "list_price", "offer_price",
     "bonus_value", "valid_from", "valid_until", "audience", "conditions", "evidence", "evidence_in", "confidence", "source_url"],
     "properties": {
-        "brand": {"type": "string"}, "model": N("string"), "version": N("string"),
+        "brand": {"type": "string"}, "model": E, "version": E,
         "offer_type": {"type": "string", "enum": ["taxa_financiamento", "preco_promocional", "bonus_usado", "outro"]},
         "rate_month_pct": N("number"), "down_min_pct": N("number"), "term_max": N("integer"),
         "list_price": N("number"), "offer_price": N("number"), "bonus_value": N("number"),
-        "valid_from": N("string"), "valid_until": N("string"), "audience": N("string"),
+        "valid_from": E, "valid_until": E, "audience": E,
         "conditions": {"type": "string"}, "evidence": {"type": "string"},
         "evidence_in": {"type": "string", "enum": ["texto", "imagem", "ambos"]},
-        "confidence": {"type": "string", "enum": ["alta", "media", "baixa"]}, "source_url": N("string")}}
+        "confidence": {"type": "string", "enum": ["alta", "media", "baixa"]}, "source_url": E}}
 BANK_RATE = {"type": "object", "additionalProperties": False, "required": [
     "bank", "product", "rate_from_month_pct", "rate_example_month_pct", "cet_example_year_pct", "term_example", "evidence", "evidence_in", "source_url"],
     "properties": {"bank": {"type": "string"}, "product": {"type": "string", "enum": ["0km", "usado", "ambos"]},
                    "rate_from_month_pct": N("number"), "rate_example_month_pct": N("number"), "cet_example_year_pct": N("number"),
                    "term_example": N("integer"), "evidence": {"type": "string"}, "evidence_in": {"type": "string", "enum": ["texto", "imagem", "ambos"]},
-                   "source_url": N("string")}}
+                   "source_url": E}}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["page_has_offers", "offers", "bank_rates", "notes"],
           "properties": {"page_has_offers": {"type": "boolean"}, "offers": {"type": "array", "items": OFFER},
                          "bank_rates": {"type": "array", "items": BANK_RATE}, "notes": {"type": "string"}}}
@@ -47,16 +49,26 @@ Regras
 - Extraia só o que está escrito ou visível. Não deduza, não complete e não use conhecimento prévio sobre ofertas.
 - Leia as imagens com atenção: banners costumam trazer taxa, entrada, prazo e preço; as letras miúdas trazem validade e condições.
 - Taxas em % ao mês. Se a página só der % ao ano, converta ((1+a)^(1/12)-1) e diga isso em conditions.
-- Datas no formato AAAA-MM-DD. Se não houver validade escrita, use null.
+- Datas no formato AAAA-MM-DD. Se não houver validade escrita, use "".
 - evidence: copie literalmente o trecho que comprova os números (taxa, entrada, prazo, preço, validade). evidence_in: onde o trecho aparece (texto da página, só na imagem, ou ambos).
 - confidence: alta só se taxa/preço, condições e validade estão legíveis e explícitos; media se falta algum; baixa se a leitura é incerta.
-- Uma oferta por combinação de modelo/versão e condição. model null = vale para a linha toda da marca.
+- Uma oferta por combinação de modelo/versão e condição. model "" = vale para a linha toda da marca. Texto que a página não mostra: "".
 - bank_rates: só para páginas de banco. rate_from = "a partir de"; rate_example = taxa do exemplo de financiamento ou de CET publicado. product = 0km, usado ou ambos, conforme a página.
 - Se a página não tem ofertas, devolva listas vazias e page_has_offers=false."""
 
 
 def _client():
     return anthropic.Anthropic()
+
+
+def _parse(text: str) -> dict:
+    """JSON from Claude with "" text fields turned back into None, as the rest of the code expects."""
+    data = json.loads(text)
+    for item in (data.get("offers") or []) + (data.get("bank_rates") or []):
+        for k in TEXT_FIELDS:
+            if k in item and item[k] == "":
+                item[k] = None
+    return data
 
 
 def _call(client, messages, tools=None, schema=True):
@@ -82,7 +94,7 @@ def extract_page(cap, src: dict, client=None) -> dict:
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(img).decode()}})
     content.append({"type": "text", "text": f"Extraia as ofertas e taxas desta página. Use source_url = {cap.url}."})
     resp = _call(client, [{"role": "user", "content": content}])
-    return json.loads(next(b.text for b in resp.content if b.type == "text"))
+    return _parse(next(b.text for b in resp.content if b.type == "text"))
 
 
 def search_source(src: dict, client=None) -> tuple[dict, str]:
@@ -112,4 +124,4 @@ def search_source(src: dict, client=None) -> tuple[dict, str]:
         f"Fonte: {who} ({src['kind']}), pesquisa na web em {date.today().isoformat()}. URLs citadas: {', '.join(urls) or 'nenhuma'}.\n\n"
         f"<achados>\n{findings}\n</achados>\n\nExtraia as ofertas e taxas desses achados, com source_url de cada uma. "
         f"evidence_in = 'texto'.")}])
-    return json.loads(next(b.text for b in resp.content if b.type == "text")), findings
+    return _parse(next(b.text for b in resp.content if b.type == "text")), findings
