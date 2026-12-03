@@ -175,3 +175,18 @@ def test_every_third_party_import_is_in_requirements():
                 if pkg.lower() not in reqs:
                     missing.add(f"{top} ({f.relative_to(root)})")
     assert not missing, f"bibliotecas usadas em app/ e ausentes do requirements.txt: {sorted(missing)}"
+
+
+def test_every_claude_schema_stays_within_the_api_union_limit():
+    # The API refuses output schemas with more than 16 nullable/union parameters (specs failed in production with 87).
+    import importlib
+
+    def unions(x):
+        if isinstance(x, dict):
+            return ("anyOf" in x or "oneOf" in x or isinstance(x.get("type"), list)) + sum(unions(v) for v in x.values())
+        return sum(unions(v) for v in x) if isinstance(x, list) else 0
+    for name in ("app.specs.extract", "app.offers.extract", "app.reviews.collect"):
+        mod = importlib.import_module(name)
+        for k, v in vars(mod).items():
+            if isinstance(v, dict) and v.get("type") == "object":
+                assert unions(v) <= 16, f"{name}.{k} has {unions(v)} union types"
