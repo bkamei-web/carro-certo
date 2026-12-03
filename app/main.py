@@ -443,6 +443,15 @@ async def admin_reviews_import(kind: Literal["consumidor_gov", "latin_ncap", "pb
         raise HTTPException(500, f"Falha ao processar o arquivo ({type(e).__name__}: {e}). Confira se é o arquivo certo para este cartão.")
 
 
+@app.post("/api/admin/reviews/resolve")
+def admin_reviews_resolve(x_admin_token: str = Header("")):
+    """Applies the automatic rules to everything already imported: most recent Latin NCAP result per model, and per
+    catalog version the Inmetro row with the same powertrain, engine size and turbo, newest model year first."""
+    _auth(x_admin_token)
+    from .reviews import importers
+    return importers.resolve_latest()
+
+
 @app.post("/api/admin/reviews/youtube")
 def admin_reviews_youtube(x_admin_token: str = Header("")):
     """Refreshes review-video links from curated channels (YouTube Data API, YOUTUBE_API_KEY). Links only, never scored."""

@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 69 tests (offline; Banco Central, page captures, Claude and providers are mocked)
+pytest -q                              # 72 tests (offline; Banco Central, page captures, Claude and providers are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto   # or deploy on Railway (below)
 ```
 
@@ -24,7 +24,7 @@ The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the 
    - `CARROCERTO_VAULT_KEY` and `CARROCERTO_HASH_SALT` are optional: if unset they are generated on first start and kept in `/srv/state/secrets.json`. Back up the volume: losing them makes stored plate hashes unreadable.
 4. Click the service card → **Settings → Networking → Public Networking → Generate Domain** for a public `https://….up.railway.app` address (WhatsApp needs HTTPS), or add your own domain.
 
-5. Open `https://<your-domain>/admin` and sign in with `CARROCERTO_ADMIN_TOKEN`: upload the Consumidor.gov.br CSV, the Latin NCAP and Inmetro PDFs and recall CSVs, and approve or reject the review queues (one by one or in bulk).
+5. Open `https://<your-domain>/admin` and sign in with `CARROCERTO_ADMIN_TOKEN`: upload the Consumidor.gov.br CSV, the Latin NCAP and Inmetro PDFs and recall CSVs. Latin NCAP and Inmetro are decided by rule ("Manter só os mais recentes" re-applies the rules to everything already imported); the queues are for checking and undoing.
 
 The first start builds a synthetic market of ~42k listings (about a minute). Chromium for the offer crawler makes the image large; the crawler runs only with `CARROCERTO_OFFER_CRAWL=weekly`.
 
@@ -122,8 +122,8 @@ Each catalog version gets a **reputation from 0 to 100** built from two kinds of
 | Source | File | What it feeds | Review |
 |---|---|---|---|
 | **Consumidor.gov.br** (Senacon) | Monthly open-data CSV (Indicadores → Dados Abertos), `;`, Latin-1 | Owners' side of the reputation, per brand, next to Reclame Aqui. Our 0-10 index uses RA's formula without "would return" (not asked there): `(answered% × 2 + score 0-10 × 10 × 3 + solved% × 3) / 80`. Only rows in the automakers' segment or vehicle area count, so a bank with the brand's name stays out. | Approved on import |
-| **Latin NCAP** | "Todos os resultados desde 2020" PDF | Replaces the catalog's 1-5 equipment rating in the **Safety** priority: `0.4 adults + 0.2 children + 0.2 pedestrians/cyclists + 0.2 safety assist`; alert below 50% adult protection. Latin NCAP tests the least-equipped version. | **Every row** (the PDF wraps names; some models have an older and a newer result: approve only the one for cars sold today; if two stay approved, the lower one is used) |
-| **Inmetro PBEV** | Table PDF | Official city/highway km/l (gasoline or diesel column), kWh/100 km (from MJ/km) and EV range replace the catalog estimates; cards show "(Inmetro)". | Strong version matches applied; the rest wait (e.g. "LT 1.0T" vs "LT 1.0 Turbo") |
+| **Latin NCAP** | "Todos os resultados desde 2020" PDF | Replaces the catalog's 1-5 equipment rating in the **Safety** priority: `0.4 adults + 0.2 children + 0.2 pedestrians/cyclists + 0.2 safety assist`; alert below 50% adult protection. Latin NCAP tests the least-equipped version. | Automatic: per model the most recent result stays ("desde <date/VIN>" over "até", "Novo X" over "X", crew cab over single cab) |
+| **Inmetro PBEV** | Table PDF | Official city/highway km/l (gasoline or diesel column), kWh/100 km (from MJ/km) and EV range replace the catalog estimates; cards show "(Inmetro)". | Automatic: each table row is offered to every trim of its model; per catalog version only rows with the same powertrain (combustion/hybrid/plug-in/electric) and engine size (also from codes: 170/200 TSI and T200 = 1.0, T270 = 1.3, 250 TSI = 1.4) count; then a turbo row for a 'Turbo' version, the newest model year (MY27 > MY26 > none), the closest trim name. On the Jan/2026 table: 127 of 146 versions. |
 | **Recalls** | Senacon "Recall - Campanhas de Chamamento" or a curated CSV (`marca;modelo;data_inicio;quantidade;defeito;risco`) | Alert "N recalls nos últimos 3 anos" per model. Not scored: a recall also shows an automaker acting on a defect. | Approved on import |
 
 The Senatran recall dataset on dados.transportes.gov.br only has a national yearly total, so it is not used.

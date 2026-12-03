@@ -141,7 +141,8 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
 
     <section class="card">
       <header>
-        <div class="grow"><h2>Revisão</h2><p class="muted small">Aprove só o que confere com a fonte. Itens com borda amarela têm outro resultado para o mesmo modelo.</p></div>
+        <div class="grow"><h2>Revisão</h2><p class="muted small">Latin NCAP e Inmetro são decididos sozinhos: fica só o resultado mais recente de cada carro (ano-modelo MY27 antes de MY26, produção atual antes da antiga), com o mesmo tipo de motor. Aqui você só confere ou desfaz.</p></div>
+        <button class="btn sm primary" id="resolve" title="Mantém só o resultado mais recente de cada carro e aplica as regras automáticas">Manter só os mais recentes</button>
         <label class="small muted" for="status">Mostrar</label>
         <select id="status"><option value="needs_review">Aguardando revisão</option><option value="approved">Aprovados</option><option value="rejected">Rejeitados</option></select>
       </header>
@@ -322,10 +323,10 @@ function summarize(kind, r) {
     if (!e.length) return "Nenhuma montadora do catálogo encontrada no arquivo.";
     return `${e.length} marca(s):\n` + e.map(([b, v]) => `${b}: ${v.status === "approved" ? "atualizada" : v.status === "needs_review" ? "na fila de revisão" : "ignorada"}${v.reasons && v.reasons.length ? " (" + v.reasons.join("; ") + ")" : ""}`).join("\n");
   }
-  if (kind === "latin_ncap") return `${r.needs_review} resultado(s) na fila de revisão.`
-    + (r.conflicts && r.conflicts.length ? `\nModelos com mais de um resultado (revise com atenção): ${[...new Set(r.conflicts)].join(", ")}.` : "")
+  if (kind === "latin_ncap") return `${r.aprovados_automaticamente ?? 0} resultado(s) em vigor (o mais recente de cada modelo).`
+    + (r.conflicts && r.conflicts.length ? `\nModelos que tinham mais de um resultado (ficou o mais recente): ${[...new Set(r.conflicts.map(x => x.toLowerCase()))].join(", ")}.` : "")
     + (r.unmatched && r.unmatched.length ? `\nFora do catálogo (ignorados): ${r.unmatched.length}.` : "");
-  if (kind === "pbev") return `${r.approved} versão(ões) com consumo oficial aplicado.\n${r.needs_review} na fila de revisão.\n${r.unmatched} fora do catálogo (ignoradas).`;
+  if (kind === "pbev") return `${r.approved} versão(ões) do catálogo com consumo oficial aplicado (ano-modelo mais recente e mesmo motor).\n${r.unmatched} linha(s) da tabela de modelos fora do catálogo (ignoradas).`;
   return `${r.approved} recall(s) registrados. ${r.skipped} linha(s) ignoradas (marca fora do catálogo ou data inválida).`;
 }
 
@@ -343,6 +344,16 @@ $$(".imp").forEach(box => {
     btn.disabled = false; btn.textContent = kind.endsWith("ncap") || kind === "pbev" ? "Enviar PDF" : "Enviar CSV";
   };
 });
+
+$("#resolve").onclick = async () => {
+  const b = $("#resolve"); b.disabled = true;
+  try {
+    const r = await api("/api/admin/reviews/resolve", {method: "POST"});
+    toast(`Pronto: ${r.seguranca_aprovados} testes de segurança e ${r.consumo_aprovados} consumos em vigor; versões antigas descartadas.`);
+    await refresh();
+  } catch (e) { toast(e.message); }
+  b.disabled = false;
+};
 
 $("#yt").onclick = async () => {
   try { await api("/api/admin/reviews/youtube", {method: "POST"}); toast("Atualização dos vídeos começou. Leva alguns minutos."); }

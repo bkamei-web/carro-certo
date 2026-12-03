@@ -70,18 +70,25 @@ def test_latin_ncap_parse_match_and_conflicts():
     # Kia is not in the catalog; 'Yaris' must not match 'Yaris Cross'
     assert set(res["unmatched"]) == {"KIA K4", "TOYOTA YARIS SEDAN / HATCHBACK"}
     assert set(res["conflicts"]) == {"HYUNDAI NOVO HB20", "HYUNDAI HB20"}  # two results for the same model
-    q = importers.queue()["safety"]
-    argo = next(r for r in q if r["model"].startswith("Argo"))
-    assert set(json.loads(argo["model_ids"])) >= {"fiat-argo-drive", "fiat-cronos-drive"}
-    assert importers.safety_for_all() == {}  # nothing reaches buyers before review
+    safety = importers.safety_for_all()
+    # resolved by rule, nobody has to approve: the current-production result wins ('desde' over 'até', 'Novo X' over 'X')
+    assert safety["hy-hb20-sense"]["adult_pct"] == 68
+    assert {"fiat-argo-drive", "fiat-cronos-drive"} <= set(safety) and importers.queue()["safety"] == []
+    rejected = importers.queue("rejected")["safety"]
+    assert [r["model"] for r in rejected] == ["Hb20"] and rejected[0]["reviewed_by"] == importers.AUTO
+
+
+def test_a_person_rejection_survives_the_automatic_rules():
+    importers.import_latin_ncap(importers.parse_latin_ncap_text(NCAP_TEXT), today=TODAY)
+    argo = next(r for r in importers.queue("approved")["safety"] if r["model"].startswith("Argo"))
+    importers.review("safety", argo["id"], False, "maria")
+    importers.resolve_latest()
+    assert "fiat-argo-drive" not in importers.safety_for_all()
 
 
 def test_latin_ncap_changes_safety_attribute_and_warns():
-    importers.import_latin_ncap(importers.parse_latin_ncap_text(NCAP_TEXT), today=TODAY)
     before = {r["id"]: r for r in pricing.recommend(state())}
-    for r in importers.queue()["safety"]:
-        if r["model"].startswith(("Argo", "Tracker")):
-            assert importers.review("safety", r["id"], True)
+    importers.import_latin_ncap(importers.parse_latin_ncap_text(NCAP_TEXT), today=TODAY)
     after = {r["id"]: r for r in pricing.recommend(state())}
     argo, tracker = after["fiat-argo-drive"], after["gm-tracker-lt"]
     seg = next(a for a in argo["explain"]["attributes"] if a["nome"] == "Segurança")
@@ -117,12 +124,6 @@ def test_pbev_import_applies_strong_matches_only():
     assert (mobi["kml_city"], mobi["kml_hwy"], mobi["consumption_source"]) == (14.5, 15.8, "inmetro_pbev")
     mini = pricing.car_by_id("byd-dolphinmini-gs")
     assert mini["kwh_100km"] == pytest.approx(11.4) and mini["ev_range_km"] == 280 and mini["consumption_source"] == "inmetro_pbev"
-    # a weak match waits for a person and does not touch the catalog until approved
-    pending = [r for r in importers.queue()["pbev"] if r["catalog_id"].startswith("gm-onix")]
-    if pending:
-        assert pricing.car_by_id(pending[0]["catalog_id"])["consumption_source"] == "estimate"
-        importers.review("pbev", pending[0]["id"], True)
-        assert pricing.car_by_id(pending[0]["catalog_id"])["consumption_source"] == "inmetro_pbev"
     assert importers._undouble("VVWW") == "VW" and importers._undouble("AAUUDDII") == "AUDI" and importers._undouble("FIAT") == "FIAT"
 
 
@@ -271,3 +272,37 @@ def test_admin_page_is_served_and_actions_need_the_token(monkeypatch):
     assert c.get("/api/admin/reviews").status_code == 403
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     assert c.post("/api/admin/reviews/youtube", headers={"x-admin-token": "t"}).status_code == 400
+
+
+
+def test_pbev_keeps_newest_model_year_same_engine_and_powertrain():
+    table = pbev_row(
+        {"brand": "JEEP", "model": "RENEGADE", "version": "SPORT T270", "engine": "1.3T-16V", "prop": "Combustão", "gc": "10,2", "gh": "11,5"},
+        {"brand": "JEEP", "model": "RENEGADE", "version": "SPORT T270 (MY27)", "engine": "1.3T-16V", "prop": "Combustão", "gc": "10,9", "gh": "12,0"},
+        {"brand": "CHEVROLET", "model": "ONIX", "version": "MT", "engine": "1.0T - 12V", "prop": "Combustão", "gc": "13,7", "gh": "17,7"},
+        {"brand": "CHEVROLET", "model": "ONIX", "version": "MT", "engine": "1.0 - 12 V", "prop": "Combustão", "gc": "13,5", "gh": "16,3"},
+        {"brand": "VVWW", "model": "NIVUS", "version": "GTS 1.4TSI", "engine": "1.4-16V", "prop": "Combustão", "gc": "11,6", "gh": "14,2"},
+        {"brand": "VW", "model": "NIVUS", "version": "COMFORTLINE TSI", "engine": "1.0-12V", "prop": "Combustão", "gc": "12,4", "gh": "14,8"},
+        {"brand": "TOYOTA", "model": "COROLLA", "version": "GLI HEV", "engine": "1.8 16V", "prop": "Híbrido", "gc": "17,5", "gh": "15,2"},
+        {"brand": "TOYOTA", "model": "COROLLA", "version": "GLI", "engine": "2.0-16V", "prop": "Combustão", "gc": "11,6", "gh": "14,6"},
+        {"brand": "RENAULT", "model": "KARDIAN", "version": "EVO AT", "engine": "1.0 12V", "prop": "Combustão", "gc": "12,7", "gh": "14,7"})
+    importers.import_pbev(list(importers.parse_pbev_tables([table])), "t.pdf", today=TODAY)
+    car = pricing.car_by_id
+    assert (car("jeep-renegade-sport")["kml_city"], car("jeep-renegade-sport")["kml_hwy"]) == (10.9, 12.0)  # MY27 over no year
+    assert car("gm-onix-base")["kml_hwy"] == 16.3  # aspirated engine for 'Onix 1.0 MT'
+    assert car("vw-nivus-comfortline")["kml_city"] == 12.4  # '170 TSI' is a 1.0: never the GTS 1.4
+    assert car("tyt-corolla-gli")["kml_city"] == 11.6        # the hybrid row never goes to the combustion Corolla
+    kardians = [c for c in pricing.catalog() if c["model"] == "Kardian"]
+    assert kardians and all(c["consumption_source"] == "inmetro_pbev" for c in kardians)  # one row, every trim with that engine
+    assert importers.model_year("PREM DM (MY27)") == 27 and importers.model_year("GTS (MY 2026)") == 26 and importers.model_year("X") == 0
+    assert importers._displacement("Highline 250 TSI") == "1.4" and importers._displacement("Toro Freedom T270") == "1.3"
+
+
+
+def test_admin_resolve_endpoint(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    monkeypatch.setattr(main, "ADMIN_TOKEN", "t")
+    importers.import_latin_ncap(importers.parse_latin_ncap_text(NCAP_TEXT), today=TODAY)
+    r = TestClient(main.app).post("/api/admin/reviews/resolve", headers={"x-admin-token": "t"}).json()
+    assert r["seguranca_aprovados"] >= 4 and r["seguranca_rejeitados"] == 1
