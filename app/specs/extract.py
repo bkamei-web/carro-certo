@@ -120,7 +120,8 @@ SOURCES_SCHEMA = {"type": "object", "additionalProperties": False, "required": [
 # Classifieds and spec aggregators: their terms forbid automated collection or reuse of their database, so the
 # web-wide pass never takes sheets from them (a person can still look there with the admin's "na web toda" link).
 NOT_SOURCES = ["webmotors.com.br", "olx.com.br", "mercadolivre.com.br", "icarros.com.br", "carrosnaweb.com.br", "kbb.com.br",
-               "mobiauto.com.br", "usadosbr.com", "fichacompleta.com.br", "ultimatespecs.com", "autoo.com.br", "carro.blog.br"]
+               "mobiauto.com.br", "usadosbr.com", "fichacompleta.com.br", "ultimatespecs.com", "autoo.com.br", "carro.blog.br",
+               "fichascar.com.br"]
 
 
 def find_sources(brand: str, model: str, domains: list[str], client=None, anywhere: bool = False) -> list[dict]:
