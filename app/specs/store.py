@@ -180,7 +180,10 @@ def coverage():
         n = len(specs.get(c["id"], {}))
         m["com_ficha"] += n > 0
         m["campos"] = max(m["campos"], n)
+    from .collect import brand_domains
+    doms = brand_domains()
     for k, m in models.items():
+        m["dominios"] = doms.get(k[0], [])
         d = latest.get(k)
         m["ultimo_documento"] = {"status": d["status"], "url": d["url"], "nota": d["note"], "em": d["captured_on"], "valores": d["values_kept"]} if d else None
     rank = {"bloqueado": 0, "robots": 0, "nao_encontrado": 1, "sem_ficha": 1, "erro": 1}
