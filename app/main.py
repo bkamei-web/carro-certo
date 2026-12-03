@@ -434,12 +434,12 @@ async def admin_reviews_import(kind: Literal["consumidor_gov", "latin_ncap", "pb
 
 
 @app.post("/api/admin/reviews/youtube")
-def admin_reviews_youtube(brand: str | None = None, x_admin_token: str = Header("")):
+def admin_reviews_youtube(x_admin_token: str = Header("")):
     """Refreshes review-video links from curated channels (YouTube Data API, YOUTUBE_API_KEY). Links only, never scored."""
     _auth(x_admin_token)
     from .reviews import youtube
-    threading.Thread(target=youtube.main, args=((["--brand", brand] if brand else []),), daemon=True).start()
-    return {"started": True, "brand": brand or "all"}
+    threading.Thread(target=youtube.main, args=([],), daemon=True).start()
+    return {"started": True}
 
 
 @app.post("/api/admin/reviews/collect")

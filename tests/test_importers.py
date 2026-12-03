@@ -183,30 +183,66 @@ def test_youtube_links_are_curated_fresh_and_never_scored(monkeypatch, tmp_path)
     (tmp_path / "youtube_channels.json").write_text(json.dumps({"channels": [
         {"name": "Revista Teste", "id": "UCok", "verified": True}, {"name": "Não conferido", "id": "UCnope", "verified": False}]}))
     monkeypatch.setattr(youtube, "DATA_DIR", tmp_path)
+    recent = (TODAY - timedelta(days=200)).isoformat() + "T10:00:00Z"
+    too_old = (TODAY - timedelta(days=5 * 365)).isoformat() + "T10:00:00Z"
     calls = []
 
+    def item(vid, title, when):
+        return {"snippet": {"title": title, "publishedAt": when, "resourceId": {"videoId": vid}}}
+
     def handler(req):
-        calls.append(req.url.path)
-        if req.url.path.endswith("/search"):
-            items = [{"id": {"videoId": v}, "snippet": {"channelId": ch, "channelTitle": n, "title": t, "publishedAt": "2026-05-01T10:00:00Z"}}
-                     for v, ch, n, t in [("v1", "UCok", "Revista Teste", "Avaliação Chevrolet Tracker Premier: vale a pena?"),
-                                         ("v2", "UCnope", "Outro", "Avaliação Tracker"),          # channel not verified
-                                         ("v3", "UCok", "Revista Teste", "Tracker: preço e lançamento")]]  # not a review
-            return httpx.Response(200, json={"items": items})
-        return httpx.Response(200, json={"items": [{"id": "v1", "statistics": {"viewCount": "1234"}}]})
+        calls.append((req.url.path, dict(req.url.params)))
+        path = req.url.path
+        if path.endswith("/channels"):
+            assert req.url.params["id"] == "UCok"  # unverified channels are never queried
+            return httpx.Response(200, json={"items": [{"id": "UCok", "contentDetails": {"relatedPlaylists": {"uploads": "UUok"}}}]})
+        if path.endswith("/playlistItems"):
+            if "pageToken" not in req.url.params:
+                return httpx.Response(200, json={"nextPageToken": "p2", "items": [
+                    item("v1", "Avaliação Chevrolet Tracker Premier: vale a pena?", recent),
+                    item("v2", "Tracker: preço e lançamento", recent),                                  # not a review
+                    item("v3", "Comparativo: Nissan Kicks x Honda HR-V", recent)]})                     # both models
+            return httpx.Response(200, json={"nextPageToken": "p3", "items": [item("v4", "Avaliação Chevrolet Onix antigo", too_old)]})
+        if path.endswith("/videos"):
+            return httpx.Response(200, json={"items": [{"id": "v1", "statistics": {"viewCount": "1234"}}]})
+        raise AssertionError(f"unexpected call {path}")
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    assert youtube.fetch_model("Chevrolet", "Tracker", client=client, key="k") == {"saved": 1}
+    res = youtube.fetch_all(client=client, key="k", today=TODAY)
+    assert res["saved"] == 3 and res["por_canal"]["Revista Teste"] == {"paginas": 2, "videos": 3}
+    assert not any(p.endswith("/search") for p, _ in calls)  # the uploads playlist is read; search quota is not used
+    assert len([p for p, _ in calls if p.endswith("/playlistItems")]) == 2  # stops at videos older than 4 years
     car = pricing.car_by_id("gm-tracker-lt")
-    v = youtube.videos_for(car)
-    assert v == [{"titulo": "Avaliação Chevrolet Tracker Premier: vale a pena?", "canal": "Revista Teste", "publicado_em": "2026-05-01",
-                  "visualizacoes_no_youtube": 1234, "link": "https://www.youtube.com/watch?v=v1"}]
+    assert youtube.videos_for(car) == [{"titulo": "Avaliação Chevrolet Tracker Premier: vale a pena?", "canal": "Revista Teste",
+                                        "publicado_em": recent[:10], "visualizacoes_no_youtube": 1234,
+                                        "link": "https://www.youtube.com/watch?v=v1"}]
+    assert youtube.videos_for(pricing.car_by_id("honda-hrv-ex"))[0]["link"].endswith("v3")  # a comparison counts for both
     assert ranking.build()["cars"].get("gm-tracker-lt") is None  # videos alone never create a reputation
     later = datetime.now(timezone.utc) + timedelta(days=31)
-    assert youtube.videos_for(car, now=later) == [] and youtube.purge_stale(now=later) == 1  # 30-day rule
+    assert youtube.videos_for(car, now=later) == [] and youtube.purge_stale(now=later) == 3  # 30-day rule
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     with pytest.raises(RuntimeError):
-        monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
-        youtube.fetch_model("Chevrolet", "Tracker", client=client)
+        youtube.fetch_all(client=client)
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("AVALIAÇÃO do novo Chevrolet Onix Plus Premier", ["Onix Plus"]),
+    ("MELHOR QUE RENEGADE? Avaliação Renault Duster Iconic Plus 1.3 2025 - Motor, espaço, preço", ["Duster"]),
+    ("Andamos na Nova Chevrolet Montana 1.2 Turbo Premier: melhor que Fiat Strada e Toro?", ["Montana"]),
+    ("TESTAMOS O BYD YUAN PRO: SUV ELÉTRICO COM PREÇO DE VW T-CROSS E HYUNDAI CRETA VALE A PENA?", ["Yuan Pro"]),
+    ("TOYOTA SW4 DIAMOND: VALE A PENA PAGAR R$ 433 MIL NO SUV DA HILUX?", ["SW4"]),
+    ("DIRIGIMOS O C16, O COMMANDER ELÉTRICO DA LEAPMOTOR, QUE VIRÁ PARA O BRASIL", []),
+    ("COMPARATIVO DA QUATRO RODAS COLOCA EX2 E DOLPHIN MINI LADO A LADO", ["Dolphin Mini"]),  # 'EX2' is short: needs 'Geely'
+    ("Teste: Fiat 208? não; Peugeot 208 Active 2026", ["208"]),
+    ("O que Mudou no Novo Ford Territory 2026 e Vale a Pena?", ["Territory"]),
+    ("TERA, POLO ou NIVUS? Qual Volkswagen levar pelo mesmo dinheiro em 2025? Comparativo", ["Nivus", "Polo", "Tera"]),
+])
+def test_youtube_title_matching(title, expected):
+    from app.offers.store import _norm
+    models = sorted({(c["brand"], c["model"]) for c in pricing.catalog()}, key=lambda bm: -len(bm[1]))
+    other = importers.KNOWN_BRANDS | {_norm(c["brand"]) for c in pricing.catalog()}
+    got = sorted(m for _, m in youtube.models_in_title(title, models, other))
+    assert got == sorted(m for m in expected if any(cm == m for _, cm in models))
 
 
 def test_admin_import_endpoint(monkeypatch):

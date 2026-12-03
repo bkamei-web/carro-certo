@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 57 tests (offline; Banco Central, page captures, Claude and providers are mocked)
+pytest -q                              # 67 tests (offline; Banco Central, page captures, Claude and providers are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
@@ -111,7 +111,7 @@ Each catalog version gets a **reputation from 0 to 100** built from two kinds of
 
 The Senatran recall dataset on dados.transportes.gov.br only has a national yearly total, so it is not used.
 
-**YouTube.** `python -m app.reviews.youtube` (YouTube Data API v3, `YOUTUBE_API_KEY`) lists review videos per model from the channels in `data/youtube_channels.json`. Fill in each channel id and set `verified: true` after checking it is the official channel; unverified channels are ignored. YouTube's API policies forbid mixing API data into outside scores and require refreshing or deleting stored data within 30 days, so videos are **links only** (title, channel, date, YouTube's view count), never part of the reputation, and rows older than 30 days are hidden and purged. A person who watches a review can still record the reviewer's own stated verdict as an expert review with source `youtube`.
+**YouTube.** `python -m app.reviews.youtube` (weekly; YouTube Data API v3, `YOUTUBE_API_KEY`) reads the uploads of the channels in `data/youtube_channels.json` (Autoesporte, Quatro Rodas, AutoPapo, Motor1 Brasil, Jornal do Carro; each id checked against the publication's site) back 4 years. It uses `playlistItems.list` at 1 quota unit per 50 videos (a few hundred of the 10,000 daily units), not `search.list`, which is capped at 100 calls a day. Review-like titles are matched to catalog models: a comparison counts for every model in it, and a model only cited as a reference ("melhor que o Corolla", "preço de T-Cross", "rival da Hilux") does not. The first real run (03/12/2026) found 151 links covering 62 of the 89 catalog models. YouTube's API policies forbid mixing API data into outside scores and require refreshing or deleting stored data within 30 days, so videos are **links only** (title, channel, date, YouTube's view count), never part of the reputation, and rows older than 30 days are hidden and purged. A person who watches a review can still record the reviewer's own stated verdict as an expert review with source `youtube`.
 
 **Getting the data (no scraping).** Reclame Aqui's terms forbid automated collection and the publications' reviews are copyrighted, so:
 - **Curated feed (preferred):** `POST /api/admin/reviews/ingest/{consumer|expert}` with the formats in `data/feed_templates/consumer_reputation.csv` and `expert_reviews.csv`. Clean rows are approved; rows whose numbers do not add up (published RA score ≠ formula, link off the source's domain) wait for review. Store numbers, date, link and a short verdict in your own words, never the article text. For scale, ask Reclame Aqui about its company data products and the publishers about licensing.
