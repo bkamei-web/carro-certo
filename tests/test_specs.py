@@ -150,9 +150,40 @@ def test_collect_uses_official_sites_only_and_never_works_around_a_refusal(monke
     assert cov[("Hyundai", "Creta")]["ultimo_documento"]["status"] == "bloqueado"
 
 
+def to_wire(ext):
+    """The internal extraction as Claude returns it: lists of the fields found, no nulls."""
+    out = {**ext, "versions": []}
+    for v in ext["versions"]:
+        nums, feats = [], []
+        for k, sp in v["specs"].items():
+            if sp is None or sp.get("value") is None:
+                continue
+            base = {"field": k, "evidence": sp.get("evidence") or "", "from_image": bool(sp.get("from_image"))}
+            if FIELDS[k][2] == "bool":
+                feats.append({**base, "has": sp["value"]})
+            else:
+                nums.append({**base, "value": sp["value"], "unit": sp.get("unit") or ""})
+        out["versions"].append({"name": v["name"], "numbers": nums, "features": feats})
+    return out
+
+
+def _unions(x):
+    if isinstance(x, dict):
+        return ("anyOf" in x or "oneOf" in x or isinstance(x.get("type"), list)) + sum(_unions(v) for v in x.values())
+    return sum(_unions(v) for v in x) if isinstance(x, list) else 0
+
+
+def test_schemas_stay_within_the_api_union_limit():
+    # The API refuses schemas with more than 16 nullable/union parameters (it failed in production with 87).
+    assert _unions(extract.SCHEMA) == 0 and _unions(extract.SOURCES_SCHEMA) == 0
+    back = extract.to_internal(to_wire(creta_extraction()))
+    orig = creta_extraction()
+    assert back["versions"][0]["specs"]["cluster_in"]["value"] == orig["versions"][0]["specs"]["cluster_in"]["value"]
+
+
 def test_process_reads_the_sheet_with_claude(monkeypatch):
     monkeypatch.setattr(extract, "pdf_to_inputs", lambda b: (SHEET, []))
-    client = fake_claude([creta_extraction()])
+    client = fake_claude([to_wire(creta_extraction())])
     res = collect.process("Hyundai", "Creta", "upload:creta.pdf", "pdf", b"%PDF-1.4", client=client)
     assert res["status"] == "ok" and res["values_kept"] > 0
     assert pricing.car_by_id("hy-creta-limited")["spec"]["cluster_in"]["value"] == 10.25
