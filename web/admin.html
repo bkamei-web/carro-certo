@@ -182,8 +182,8 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.ad
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {...opts, headers: {...(opts.headers || {}), "x-admin-token": TOKEN}});
-  if (r.status === 403) { logout(); throw new Error("Senha inválida ou área de administração desativada."); }
   const body = await r.json().catch(() => ({}));
+  if (r.status === 403 || r.status === 503) { logout(); throw new Error(body.detail || "Senha incorreta."); }
   if (!r.ok) throw new Error(body.detail || `Erro ${r.status}`);
   return body;
 }

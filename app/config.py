@@ -6,7 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 DB_PATH = Path(os.environ.get("CARROCERTO_DB", ROOT / "carrocerto.db"))
-ADMIN_TOKEN = os.environ.get("CARROCERTO_ADMIN_TOKEN", "")  # empty = admin routes disabled
+# Empty = admin routes disabled. Spaces and surrounding quotes pasted by mistake are ignored.
+ADMIN_TOKEN = os.environ.get("CARROCERTO_ADMIN_TOKEN", "").strip().strip('"').strip("'").strip()
 
 
 def persistent_secret(env_name: str, make) -> str:
