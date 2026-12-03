@@ -15,7 +15,7 @@ On first start with an empty database, the app generates a **synthetic market** 
 The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the health check (`/api/health`) and restarts.
 
 1. railway.com → sign in with GitHub → **New Project → Deploy from GitHub repo** → `carro-certo` (branch `main`).
-2. Service → **Settings → Volumes → Add volume**, mount path `/srv/state`. Without it the database and keys are lost on every deploy.
+2. Add a volume: right-click an empty area of the project canvas (or press ⌘K / Ctrl+K and type "volume"), create a volume, connect it to the `carro-certo` service and set the mount path to `/srv/state`. Services have no Volumes tab. Without it the database and keys are lost on every deploy.
 3. Service → **Variables**:
    - `ANTHROPIC_API_KEY`: the agent (chat/WhatsApp) and the offer/review collectors.
    - `CARROCERTO_ADMIN_TOKEN`: a long random password of your own; enables `/api/admin/*` (imports, review queues).
