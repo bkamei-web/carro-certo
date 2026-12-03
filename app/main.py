@@ -49,6 +49,8 @@ def startup():
     threading.Thread(target=rates.snapshot, daemon=True).start()  # refresh Banco Central rates if stale
     from .offers import run as offers_run
     offers_run.start_scheduler()  # weekly crawl of automaker/bank sites when CARROCERTO_OFFER_CRAWL=weekly
+    from .reviews import youtube
+    youtube.start_scheduler()  # weekly review-video refresh when YOUTUBE_API_KEY is set
 
 
 @asynccontextmanager

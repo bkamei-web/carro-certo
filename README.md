@@ -5,11 +5,26 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 67 tests (offline; Banco Central, page captures, Claude and providers are mocked)
-docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
+pytest -q                              # 68 tests (offline; Banco Central, page captures, Claude and providers are mocked)
+docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto   # or deploy on Railway (below)
 ```
 
 On first start with an empty database, the app generates a **synthetic market** (about 42k listings and 7.5k transactions). Every row is marked `synthetic=1`, and the web app shows a warning banner whenever a valuation relies on synthetic data. Set `CARROCERTO_SYNTHETIC=0` in production.
+
+## Deploy (Railway)
+The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the health check (`/api/health`) and restarts.
+
+1. railway.com → sign in with GitHub → **New Project → Deploy from GitHub repo** → `carro-certo` (branch `main`).
+2. Service → **Settings → Volumes → Add volume**, mount path `/srv/state`. Without it the database and keys are lost on every deploy.
+3. Service → **Variables**:
+   - `ANTHROPIC_API_KEY`: the agent (chat/WhatsApp) and the offer/review collectors.
+   - `CARROCERTO_ADMIN_TOKEN`: a long random password of your own; enables `/api/admin/*` (imports, review queues).
+   - `YOUTUBE_API_KEY`: optional; review videos are then refreshed weekly inside the app.
+   - Leave `CARROCERTO_SYNTHETIC` unset while there are no licensed market feeds: the used-car valuation runs on a synthetic market and the site says so.
+   - `CARROCERTO_VAULT_KEY` and `CARROCERTO_HASH_SALT` are optional: if unset they are generated on first start and kept in `/srv/state/secrets.json`. Back up the volume: losing them makes stored plate hashes unreadable.
+4. Service → **Settings → Networking → Generate Domain** for a public `https://….up.railway.app` address (WhatsApp needs HTTPS), or add your own domain.
+
+The first start builds a synthetic market of ~42k listings (about a minute). Chromium for the offer crawler makes the image large; the crawler runs only with `CARROCERTO_OFFER_CRAWL=weekly`.
 
 ## Conversational agent (no frontend)
 

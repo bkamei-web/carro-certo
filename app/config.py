@@ -7,6 +7,28 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 DB_PATH = Path(os.environ.get("CARROCERTO_DB", ROOT / "carrocerto.db"))
 ADMIN_TOKEN = os.environ.get("CARROCERTO_ADMIN_TOKEN", "")  # empty = admin routes disabled
+
+
+def persistent_secret(env_name: str, make) -> str:
+    """A secret from the environment, or else one generated once and kept in secrets.json next to the database
+    (on the persistent volume), so a fresh deploy works without hand-made keys and restarts keep the same value."""
+    import json
+    if os.environ.get(env_name):
+        return os.environ[env_name]
+    path = DB_PATH.parent / "secrets.json"
+    try:
+        data = json.loads(path.read_text()) if path.exists() else {}
+    except (OSError, ValueError):
+        data = {}
+    if env_name not in data:
+        data[env_name] = make()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data))
+            path.chmod(0o600)
+        except OSError:
+            pass  # read-only disk: the value lives for this process only
+    return data[env_name]
 AS_OF = "2026-11"
 REF_YEAR = 2026
 

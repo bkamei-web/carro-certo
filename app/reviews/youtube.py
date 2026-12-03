@@ -185,6 +185,38 @@ def videos_for(car, limit=5, now=None):
              "visualizacoes_no_youtube": r["views"], "link": f"https://www.youtube.com/watch?v={r['video_id']}"} for r in rows]
 
 
+def last_fetch():
+    init()
+    with db.session() as con:
+        return con.execute("SELECT MAX(fetched_at) FROM youtube_videos").fetchone()[0]
+
+
+def start_scheduler(every_days=7):
+    """Refreshes video links weekly inside the app when YOUTUBE_API_KEY is set (CARROCERTO_YOUTUBE_REFRESH=off disables).
+    Weekly keeps stored API data well inside the 30-day refresh rule and costs a few hundred of the 10,000 daily units."""
+    import logging
+    import threading
+    import time
+    if not os.environ.get("YOUTUBE_API_KEY") or os.environ.get("CARROCERTO_YOUTUBE_REFRESH", "weekly") == "off":
+        return None
+    log = logging.getLogger("carrocerto.youtube")
+
+    def loop():
+        while True:
+            try:
+                last = last_fetch()
+                if not last or datetime.fromisoformat(last) < datetime.now(timezone.utc) - timedelta(days=every_days):
+                    purge_stale()
+                    log.info("youtube refresh: %s", fetch_all())
+            except Exception:
+                log.exception("youtube refresh failed")
+            time.sleep(6 * 3600)
+
+    t = threading.Thread(target=loop, daemon=True, name="youtube-refresh")
+    t.start()
+    return t
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.parse_args(argv)

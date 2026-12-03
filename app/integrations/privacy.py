@@ -23,12 +23,13 @@ CONSENT_TEXT = {
                            "para uma pré-análise de financiamento, incluindo consulta a birôs de crédito pelos bancos. Pré-análise não é aprovação.",
 }
 
-_key = os.environ.get("CARROCERTO_VAULT_KEY")
-if not _key:
-    log.warning("CARROCERTO_VAULT_KEY not set: using an ephemeral key (protected CPFs are lost on restart). Set it in production.")
-    _key = Fernet.generate_key().decode()
+import secrets  # noqa: E402
+from ..config import persistent_secret  # noqa: E402
+
+# From the environment if set; otherwise generated on first start and kept on the data volume (see config.py).
+_key = persistent_secret("CARROCERTO_VAULT_KEY", lambda: Fernet.generate_key().decode())
 _fernet = Fernet(_key.encode() if isinstance(_key, str) else _key)
-_SALT = os.environ.get("CARROCERTO_HASH_SALT", "carrocerto-dev-salt")
+_SALT = persistent_secret("CARROCERTO_HASH_SALT", lambda: secrets.token_hex(32))
 
 CPF_RE = re.compile(r"(?<!\d)(\d{3})\.?\s?(\d{3})\.?\s?(\d{3})\s?-?\s?(\d{2})(?!\d)")
 PLATE_RE = re.compile(r"^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$")  # old LLLNNNN and Mercosul LLLNLNN
