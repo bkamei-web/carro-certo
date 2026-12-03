@@ -15,8 +15,29 @@ FUEL = {"ice": "Combustão", "mhev": "Híbrido leve", "hev": "Híbrido", "phev":
 
 @lru_cache(maxsize=1)
 def catalog() -> tuple:
+    """Catalog versions. Where an approved Inmetro PBEV row exists, its official consumption replaces the estimate
+    (consumption_source = 'inmetro_pbev'); clear this cache after importing or reviewing PBEV rows."""
     with db.session() as con:
-        return tuple(dict(r) for r in con.execute("SELECT * FROM catalog_versions ORDER BY brand, model, price"))
+        rows = [dict(r) for r in con.execute("SELECT * FROM catalog_versions ORDER BY brand, model, price")]
+    try:
+        from .reviews.importers import pbev_overrides
+        ov = pbev_overrides()
+    except Exception:  # never let a review table problem take the catalog down
+        ov = {}
+    for c in rows:
+        o = ov.get(c["id"])
+        c["consumption_source"] = "estimate"
+        if not o:
+            continue
+        if c["fuel"] == "ev" and o["kwh_100km"]:
+            c["kwh_100km"], c["ev_range_km"] = o["kwh_100km"], o["ev_range_km"] or c["ev_range_km"]
+        elif c["fuel"] != "ev" and o["kml_city"] and o["kml_hwy"]:
+            c["kml_city"], c["kml_hwy"] = o["kml_city"], o["kml_hwy"]
+        else:
+            continue
+        c["consumption_source"] = "inmetro_pbev"
+        c["consumption_ref"] = o["table_ref"]
+    return tuple(rows)
 
 
 def car_by_id(cid):
@@ -207,7 +228,8 @@ def tco(c, st, trade_net):
 
 # ---------------- recommendation ----------------
 ATTR_NAMES = {"economia": "Gasto para rodar", "seguranca": "Segurança", "espaco": "Espaço",
-              "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda"}
+              "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda",
+              "avaliacoes": "Avaliações (imprensa e donos)"}
 
 
 def fit_label(score):
@@ -253,10 +275,16 @@ def _brl(v):
 def recommend(st):
     """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
 
-    score = 100 x fit^0.6 x cuts. 'fit' is the priority-weighted average of six 0-1 attributes;
+    score = 100 x fit^0.6 x cuts. 'fit' is the priority-weighted average of seven 0-1 attributes (reviews only when there are any);
     'cuts' are multipliers for conflicts with stated needs (budget, seats, gearbox, body type...).
     Each cut is reported as the points it removed, so base - sum(losses) = final score."""
+    from .reviews import ranking as reviews
     p, cat = st["p"], catalog()
+    pr = {k: p["pr"].get(k, 0) for k in ATTR_NAMES}  # sessions saved before 'avaliacoes' existed weigh it 0
+    reps = reviews.build()["cars"]
+    from .reviews import importers
+    ncap = importers.safety_for_all()
+    recalls = importers.recalls_index()
     use = [(lambda a: (a["fuel"] + a["service"]) / 12)(annual_costs(c, st, use_quote=False)) for c in cat]
     mn, mx = min(use), max(use)
     groups = {}
@@ -269,8 +297,14 @@ def recommend(st):
              "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1),
              "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
              "revenda": max(0, 1 - (c["dep_rate"] - .07) / .15)}
-        w = sum(p["pr"].values())
-        sc0 = sum(p["pr"][k] * n[k] for k in n) / w if w else .5
+        sr = ncap.get(c["id"])
+        if sr:  # measured crash and safety-assist results replace the catalog's 1-5 equipment rating
+            n["seguranca"] = sr["score"] / 100
+        rep = reps.get(c["id"])
+        if rep:  # without reviews the attribute is left out and the other priorities share its weight
+            n["avaliacoes"] = rep["reputacao"] / 100
+        w = sum(pr[k] for k in n)
+        sc0 = sum(pr[k] * n[k] for k in n) / w if w else .5
         P = neg_price(c, st)
         elet = c["fuel"] in ("hev", "phev", "ev")
 
@@ -334,6 +368,16 @@ def recommend(st):
             warn.append("Desvaloriza mais rápido que a média ao revender")
         if c["ins_factor"] >= 1.2:
             warn.append("Modelo visado ou caro de reparar: seguro acima da média")
+        if rep and rep["consumidores"] and rep["consumidores"]["reputacao"] in ("Ruim", "Não recomendada"):
+            cr = rep["consumidores"]
+            warn.append(f"Pós-venda da {c['brand']} mal avaliado pelos consumidores ({cr['fonte']}: "
+                        f"{cr['nota']:.1f}".replace(".", ",") + f", {cr['reputacao']})")
+        if sr and sr["adult_pct"] < 50:
+            warn.append(f"Latin NCAP: proteção a adultos de só {sr['adult_pct']:.0f}% na versão mais básica testada")
+        rc = recalls.get(c["id"])
+        if rc:
+            warn.append(f"{len(rc)} recall{'s' if len(rc) > 1 else ''} nos últimos 3 anos (o mais recente em "
+                        f"{date.fromisoformat(rc[0]['started_on']):%m/%Y}): confira se a unidade foi atendida")
 
         gk = PEER_GROUP.get(c["body"], c["body"])
         g, peers = groups[gk], PEER_NAME[gk]
@@ -341,23 +385,30 @@ def recommend(st):
         share = {"economia": _share_better(round(u, 2), g["economia"], False), "espaco": _share_better(c["trunk_l"], g["espaco"], True),
                  "desempenho": _share_better(c["hp"], g["desempenho"], True), "revenda": _share_better(c["dep_rate"], g["revenda"], False)}
         level = {k: _peer_level(share[k]) if k in RELATIVE_ATTRS else _level(n[k]) for k in n}
+        if rep:
+            level["avaliacoes"] = reviews.level(rep["reputacao"])
+        if sr:
+            level["seguranca"] = "ótimo" if sr["score"] >= 85 else "bom" if sr["score"] >= 70 else "médio" if sr["score"] >= 50 else "fraco"
         cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
         detail = {"economia": f"~{_brl(u)}/mês em combustível/energia e revisões (típico {peers}: {_brl(typ['economia'])})",
-                  "seguranca": "airbags completos e frenagem automática" if c["safety"] >= 5 else
+                  "seguranca": (f"Latin NCAP: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
+                                f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)") if sr else
+                               "airbags completos e frenagem automática" if c["safety"] >= 5 else
                                "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
                                "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança",
                   "espaco": (f"{c['seats']} lugares, " if c["body"] not in ("picape", "picapem") else "")
                             + f"{cargo} de {c['trunk_l']} L (típico {peers}: {typ['espaco']:.0f} L)",
                   "tecnologia": {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples"),
                   "desempenho": f"{c['hp']} cv (típico {peers}: {typ['desempenho']:.0f} cv)",
-                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa)"}
-        attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": p["pr"][k],
+                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa)",
+                  "avaliacoes": reviews.describe(rep) if rep else None}
+        attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
                   "comparado_com": PEER_NAME[gk][4:] if k in RELATIVE_ATTRS else "escala absoluta"}
-                 for k in sorted(n, key=lambda k: -p["pr"][k]) if p["pr"][k] > 0]
+                 for k in sorted(n, key=lambda k: -pr[k]) if pr[k] > 0]
         rank = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
         why = [f"{ATTR_NAMES[k]} ({level[k]}): {detail[k]}"
-               for k in sorted([k for k in n if p["pr"][k] > 0 and rank[level[k]] >= 2],
-                               key=lambda k: (-p["pr"][k] * rank[level[k]], -p["pr"][k]))[:3]]
+               for k in sorted([k for k in n if pr[k] > 0 and rank[level[k]] >= 2],
+                               key=lambda k: (-pr[k] * rank[level[k]], -pr[k]))[:3]]
         fc = fuel_cost(c, p, st["c"])
         if c["flex"] and fc["source"].startswith("etanol"):
             why.append("Flex: hoje o etanol compensa")
@@ -378,7 +429,11 @@ def recommend(st):
                     "body_label": BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
                     "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
                     "brand_origin": c["brand_origin"], "consumption": fc["label"],
+                    "consumption_source": c.get("consumption_source", "estimate"),
+                    "safety_test": {"source": "Latin NCAP", "score": sr["score"], "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
+                                    "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u,
+                    "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
                     "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
                                 "attributes": attrs}})
     return sorted(out, key=lambda x: -x["score"])

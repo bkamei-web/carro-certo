@@ -140,3 +140,14 @@ def test_levels_compare_with_same_type_rivals(client):
     assert tera["Segurança"]["comparado_com"] == "escala absoluta"
     hilux = {a["nome"]: a for a in recs["tyt-hilux-sr"]["explain"]["attributes"]}
     assert "típico das picapes médias" in hilux["Revenda"]["detalhe"] and hilux["Revenda"]["nivel"] == "ótimo"
+
+
+def test_persistent_secret_is_generated_once(tmp_path, monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "carrocerto.db")
+    monkeypatch.delenv("CARROCERTO_TEST_SECRET", raising=False)
+    a = config.persistent_secret("CARROCERTO_TEST_SECRET", lambda: "gerado-1")
+    b = config.persistent_secret("CARROCERTO_TEST_SECRET", lambda: "gerado-2")
+    assert a == b == "gerado-1" and oct((tmp_path / "secrets.json").stat().st_mode)[-3:] == "600"
+    monkeypatch.setenv("CARROCERTO_TEST_SECRET", "do-ambiente")
+    assert config.persistent_secret("CARROCERTO_TEST_SECRET", lambda: "x") == "do-ambiente"

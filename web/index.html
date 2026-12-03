@@ -211,7 +211,7 @@ const BODY={hatch:'Hatch',sedan:'Sedã',suv:'SUV compacto',suvm:'SUV médio',suv
 const ANO=2026;
 const DEF={step:0,
   p:{uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
-     pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:3},
+     pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3,avaliacoes:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:3},
   car:null,
   u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
   f:{desc:4,descVista:2,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
@@ -282,7 +282,7 @@ ${chips('p.comb',[['indif','Tanto faz'],['flex','Flex'],['eletrificado','Híbrid
 ${tog('p.recarga','Tenho onde carregar um carro elétrico em casa (garagem com tomada ou wallbox)')}
 </section>
 <section class="card"><header><h2>O que mais importa</h2><p>0 = não importa, 5 = decisivo.</p></header>
-<div class="prio">${[['economia','Economia no dia a dia','Combustível/energia e revisões'],['seguranca','Segurança','Airbags e assistências de condução'],['espaco','Espaço','Porta-malas, lugares, caçamba'],['tecnologia','Tecnologia e conforto','Multimídia, conectividade, acabamento'],['desempenho','Desempenho','Potência e retomadas'],['revenda','Revenda','Quanto o carro segura de valor']].map(([k,t,s])=>`<div><b>${t}</b><small>${s}</small></div><div class="dots" role="group" aria-label="${t}">${[0,1,2,3,4,5].map(i=>`<button type="button" class="${i===0?'zero ':''}${(i===0?p.pr[k]===0:i<=p.pr[k])?'on':''}" data-dot="p.pr.${k}" data-v="${i}" aria-label="${t}: ${i}" aria-pressed="${p.pr[k]===i}">${i}</button>`).join('')}</div>`).join('')}</div>
+<div class="prio">${[['economia','Economia no dia a dia','Combustível/energia e revisões'],['seguranca','Segurança','Airbags e assistências de condução'],['espaco','Espaço','Porta-malas, lugares, caçamba'],['tecnologia','Tecnologia e conforto','Multimídia, conectividade, acabamento'],['desempenho','Desempenho','Potência e retomadas'],['revenda','Revenda','Quanto o carro segura de valor'],['avaliacoes','Avaliações','Imprensa especializada e Reclame Aqui da marca']].map(([k,t,s])=>`<div><b>${t}</b><small>${s}</small></div><div class="dots" role="group" aria-label="${t}">${[0,1,2,3,4,5].map(i=>`<button type="button" class="${i===0?'zero ':''}${(i===0?p.pr[k]===0:i<=p.pr[k])?'on':''}" data-dot="p.pr.${k}" data-v="${i}" aria-label="${t}: ${i}" aria-pressed="${p.pr[k]===i}">${i}</button>`).join('')}</div>`).join('')}</div>
 </section>
 <section class="card"><header><h2>Orçamento</h2><p>O dinheiro para entrada não inclui o seu usado; ele entra na etapa 3.</p></header>
 <div class="fields">${numIn('p.orc','Preço máximo do carro',{pre:'R$',step:5000})}${numIn('p.parcMax','Parcela máxima confortável',{pre:'R$',step:100})}${numIn('p.cash','Dinheiro para entrada',{pre:'R$',step:1000})}${numIn('p.renda','Renda mensal da família',{pre:'R$',step:500,hint:'Bancos costumam limitar a parcela a ~30% da renda'})}</div></section>
@@ -296,7 +296,9 @@ function oPerfil(){const ok=R.recs.filter(x=>x.score>=65),t=R.recs[0],cn=ok.filt
 function carCard(x,top){const sel=S.car===x.id;
  return`<article class="car${sel?' sel':''}"><div class="head"><div><div class="brand">${esc(x.brand)}</div><h3>${esc(x.model)}</h3><div class="ver">${esc(x.version)}</div></div><div class="match">${x.score}<small>${x.fit_label}</small></div></div>
  ${sil(x.body)}
- <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span><span>${x.consumption}</span></div>
+ <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span><span>${x.consumption}${x.consumption_source==='inmetro_pbev'?' (Inmetro)':''}</span></div>
+ ${x.safety_test?`<p class="hint">Latin NCAP: adultos ${x.safety_test.adult_pct}% · crianças ${x.safety_test.child_pct}% · pedestres ${x.safety_test.vru_pct}% · assistências ${x.safety_test.assist_pct}%</p>`:''}
+ ${x.reputation?`<p class="hint" title="${esc(x.reputation.summary)}">Avaliações: <b>${x.reputation.score}/100</b> · ${esc(x.reputation.summary)}</p>`:''}
  ${top?`<ul class="why">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}${x.warn.map(w=>`<li class="w">${esc(w)}</li>`).join('')}</ul>${explain(x)}`:''}
  <div class="price"><div><span class="hint">Tabela${x.price_source==='estimate'?' (est.)':''}</span><br><b>${brl(x.price)}</b></div><span>Uso: ~${brl(x.monthly_use)}/mês<br>energia + revisão</span></div>
  <button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button></article>`;}

@@ -16,7 +16,8 @@ from .valuation import engine, ingest
 
 DEFAULT_STATE = {
     "p": {"uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
-          "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3},
+          "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
+                                                       "avaliacoes": 3},
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": 3},
     "car": None,
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": True, "rev": True,
@@ -48,6 +49,8 @@ def startup():
     threading.Thread(target=rates.snapshot, daemon=True).start()  # refresh Banco Central rates if stale
     from .offers import run as offers_run
     offers_run.start_scheduler()  # weekly crawl of automaker/bank sites when CARROCERTO_OFFER_CRAWL=weekly
+    from .reviews import youtube
+    youtube.start_scheduler()  # weekly review-video refresh when YOUTUBE_API_KEY is set
 
 
 @asynccontextmanager
@@ -362,6 +365,93 @@ async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFi
     _auth(x_admin_token)
     rows = ingest.read_csv((await file.read()).decode("utf-8-sig"))
     return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows)
+
+
+# ---------------- reviews: experts (Autoesporte, Quatro Rodas) and owners (Reclame Aqui) ----------------
+@app.get("/api/reviews/ranking")
+def reviews_ranking(body: str | None = None, brand: str | None = None, max_price: float | None = None, origin: str | None = None,
+                    limit: int = 20):
+    """Catalog versions ranked by reputation 0-100 (60% expert reviews, 40% the brand's Reclame Aqui reputation)."""
+    from .reviews import ranking
+    return ranking.ranking(body=body, brand=brand, max_price=max_price, origin=origin, limit=max(1, min(limit, 200)))
+
+
+@app.get("/api/reviews/{car_id}")
+def reviews_for_car(car_id: str):
+    from .reviews import ranking
+    if not pricing.car_by_id(car_id):
+        raise HTTPException(404, "Versão não encontrada")
+    from .reviews import importers, youtube
+    car = pricing.car_by_id(car_id)
+    rep = ranking.build()["cars"].get(car_id)
+    return {"car_id": car_id, "reputation": rep, "summary": ranking.describe(rep) if rep else "Sem avaliações aprovadas para esta versão.",
+            "safety_test": importers.safety_for_all().get(car_id), "recalls_36m": importers.recalls_for(car),
+            "consumption_source": car.get("consumption_source"), "videos": youtube.videos_for(car)}
+
+
+@app.post("/api/admin/reviews/ingest/{kind}")
+async def admin_reviews_ingest(kind: Literal["consumer", "expert"], file: UploadFile, x_admin_token: str = Header("")):
+    """Curated feed (see data/feed_templates/consumer_reputation.csv and expert_reviews.csv). Clean rows are approved."""
+    _auth(x_admin_token)
+    from .reviews import store as reviews_store
+    return reviews_store.ingest_csv(kind, (await file.read()).decode("utf-8-sig"))
+
+
+@app.get("/api/admin/reviews")
+def admin_reviews(status: str = "needs_review", x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from .reviews import store as reviews_store, importers
+    return {**reviews_store.queue(status), **importers.queue(status)}
+
+
+@app.post("/api/admin/reviews/{kind}/{item_id}/review")
+def admin_reviews_review(kind: Literal["consumer", "expert", "safety", "recall", "pbev"], item_id: int, x: Review, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from .reviews import store as reviews_store, importers
+    fn = reviews_store.review if kind in ("consumer", "expert") else importers.review
+    if not fn(kind, item_id, x.decision == "approved", x.reviewer):
+        raise HTTPException(404, "Item não encontrado")
+    return {"id": item_id, "status": x.decision}
+
+
+@app.post("/api/admin/reviews/import/{kind}")
+async def admin_reviews_import(kind: Literal["consumidor_gov", "latin_ncap", "pbev", "recalls"], file: UploadFile, x_admin_token: str = Header("")):
+    """Open-data files downloaded by a person: Consumidor.gov.br monthly CSV, Latin NCAP results PDF, Inmetro PBEV PDF,
+    recall campaigns CSV. See app/reviews/importers.py."""
+    _auth(x_admin_token)
+    from .reviews import importers
+    raw = await file.read()
+    try:
+        if kind in ("latin_ncap", "pbev"):
+            text, tables = importers.read_pdf(raw)
+            return (importers.import_latin_ncap(importers.parse_latin_ncap_text(text)) if kind == "latin_ncap"
+                    else importers.import_pbev(importers.parse_pbev_tables(tables), file.filename or "pbev.pdf"))
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:  # the government CSVs are often Latin-1
+            text = raw.decode("latin-1")
+        return importers.import_consumidor_gov(text) if kind == "consumidor_gov" else importers.import_recalls(text)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/admin/reviews/youtube")
+def admin_reviews_youtube(x_admin_token: str = Header("")):
+    """Refreshes review-video links from curated channels (YouTube Data API, YOUTUBE_API_KEY). Links only, never scored."""
+    _auth(x_admin_token)
+    from .reviews import youtube
+    threading.Thread(target=youtube.main, args=([],), daemon=True).start()
+    return {"started": True}
+
+
+@app.post("/api/admin/reviews/collect")
+def admin_reviews_collect(kind: Literal["consumer", "expert"], brand: str | None = None, x_admin_token: str = Header("")):
+    """Web-search collection in the background; every result waits in the review queue."""
+    _auth(x_admin_token)
+    from .reviews import collect
+    args = [kind] + (["--brand", brand] if brand else [])
+    threading.Thread(target=collect.main, args=(args,), daemon=True).start()
+    return {"started": True, "kind": kind, "brand": brand or "all"}
 
 
 class ChatIn(BaseModel):

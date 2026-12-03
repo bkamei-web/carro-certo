@@ -1,0 +1,16 @@
+{
+  "_doc": "Canais aceitos para listar vídeos de avaliação (YouTube Data API). Só entram canais com id (começa com UC) e verified=true. 'evidence' diz como o canal foi conferido como oficial.",
+  "checked_on": "2026-12-03",
+  "channels": [
+    {"name": "Autoesporte", "handle": "@autoesporte", "id": "UCWYuQ9_2boHBxm59n6lSzDA", "verified": true,
+     "evidence": "a página do canal aponta para autoesporte.globo.com"},
+    {"name": "Quatro Rodas", "handle": "@quatrorodas", "id": "UCIvQJmPaDR2lMDDNhb4--bA", "verified": true,
+     "evidence": "descrição do canal: 'Perfil oficial da Quatro Rodas'; 695 mil inscritos"},
+    {"name": "AutoPapo", "handle": "@autopapo", "id": "UChUvS75BR7ziAr7WhrecVsA", "verified": true,
+     "evidence": "a página do canal aponta para autopapo.com.br"},
+    {"name": "Motor1 Brasil", "handle": "@motor1brasil", "id": "UC6Rk7BKVPWkFJ9FiBrts5Vg", "verified": true,
+     "evidence": "a página do canal aponta para motor1.uol.com.br"},
+    {"name": "Jornal do Carro (Estadão)", "handle": "@ojornaldocarro", "id": "UC-6xK_vYPSbK2-0bp6kD9RQ", "verified": true,
+     "evidence": "link de YouTube no site jornaldocarro.estadao.com.br (o @jornaldocarro é outro canal)"}
+  ]
+}

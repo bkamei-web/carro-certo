@@ -5,11 +5,26 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 39 tests (offline; Banco Central, page captures, Claude and providers are mocked)
-docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
+pytest -q                              # 68 tests (offline; Banco Central, page captures, Claude and providers are mocked)
+docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto   # or deploy on Railway (below)
 ```
 
 On first start with an empty database, the app generates a **synthetic market** (about 42k listings and 7.5k transactions). Every row is marked `synthetic=1`, and the web app shows a warning banner whenever a valuation relies on synthetic data. Set `CARROCERTO_SYNTHETIC=0` in production.
+
+## Deploy (Railway)
+The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the health check (`/api/health`) and restarts.
+
+1. railway.com → sign in with GitHub → **New Project → Deploy from GitHub repo** → `carro-certo` (branch `main`).
+2. Service → **Settings → Volumes → Add volume**, mount path `/srv/state`. Without it the database and keys are lost on every deploy.
+3. Service → **Variables**:
+   - `ANTHROPIC_API_KEY`: the agent (chat/WhatsApp) and the offer/review collectors.
+   - `CARROCERTO_ADMIN_TOKEN`: a long random password of your own; enables `/api/admin/*` (imports, review queues).
+   - `YOUTUBE_API_KEY`: optional; review videos are then refreshed weekly inside the app.
+   - Leave `CARROCERTO_SYNTHETIC` unset while there are no licensed market feeds: the used-car valuation runs on a synthetic market and the site says so.
+   - `CARROCERTO_VAULT_KEY` and `CARROCERTO_HASH_SALT` are optional: if unset they are generated on first start and kept in `/srv/state/secrets.json`. Back up the volume: losing them makes stored plate hashes unreadable.
+4. Service → **Settings → Networking → Generate Domain** for a public `https://….up.railway.app` address (WhatsApp needs HTTPS), or add your own domain.
+
+The first start builds a synthetic market of ~42k listings (about a minute). Chromium for the offer crawler makes the image large; the crawler runs only with `CARROCERTO_OFFER_CRAWL=weekly`.
 
 ## Conversational agent (no frontend)
 
@@ -31,6 +46,7 @@ curl -X POST localhost:8000/api/chat -H 'content-type: application/json' \
 | `simular_pagamento_e_custos` | Cash vs. CDC vs. automaker rate, insurance, IPVA, energy, total cost of ownership |
 | `comparar_custo_total` | Total cost of ownership for up to 5 versions |
 | `comparar_propostas` | Ranks dealer offers by real cost |
+| `ranking_avaliacoes` | Ranks versions by expert reviews (Autoesporte, Quatro Rodas) and the brand's Reclame Aqui reputation |
 | `registrar_oferta_recebida` | Saves a real offer to the market base (only with the buyer's permission) |
 
 - **Sessions:** one per `session_id` (e.g. the WhatsApp number), stored in SQLite (`agent_sessions`): conversation history plus the buyer's data. The history is append-only and Claude's turns are stored unchanged, as the API requires for thinking blocks.
@@ -74,6 +90,48 @@ How it behaves:
 - **CPF:** validated, then replaced by a masked placeholder before the message enters the conversation history. Claude never sees the number. It is held encrypted (Fernet, key in `CARROCERTO_VAULT_KEY`) only until the pre-analysis is sent, then erased. A test scans the database file to confirm the CPF is never stored.
 - **Consents:** each bureau or bank query requires explicit consent, stored with purpose, text version and time (`consents` table).
 - **API:** `POST /api/vehicle/lookup`, `POST /api/credit/pre-analysis`. Agent tools: `consultar_placa`, `pre_analise_credito`. The web used-car step has the plate field.
+
+## Reviews ranking: experts and owners (`app/reviews/`)
+Each catalog version gets a **reputation from 0 to 100** built from two kinds of source, kept apart because they measure different things:
+
+| Source | What it measures | Level |
+|---|---|---|
+| **Autoesporte, Quatro Rodas** (experts) | The car: road tests, comparisons, long-term tests | Version, or the whole model |
+| **Reclame Aqui** (owners) | The automaker's after-sales service: warranty, recalls, dealer network | Brand |
+
+**Experts (0-10).** Each review is put on 0-10 (a comparison place becomes a score: 1st of *n* = 10, last = 6) and weighted:
+- **Recency:** half-life of 18 months; reviews older than 48 months are ignored (likely an earlier generation).
+- **Match:** 1.0 when it tested this version, 0.75 when it tested the model in general. Versions match on whole words.
+- **Type:** long-term test 1.2, comparison 1.1, road test 1.0, first impressions 0.6.
+- **Balance between outlets:** reviews are averaged inside each publication first, and each publication's weight is capped at 1.5, so one that publishes a lot does not outvote the others.
+- **Few reviews:** the result is pulled toward the average of rivals of the same type (one review's worth of weight), so a single review moves the score but does not set it.
+
+**Owners (0-10).** The brand's most recent 6-month Reclame Aqui reputation, published or recomputed with RA's own formula: `(answered% × 2 + consumer score × 10 × 3 + solved% × 3 + would-return% × 2) / 100`. It is pulled toward the average of all brands with 50 evaluated complaints of weight. Under 10 evaluations there is no reputation (as on RA); periods ending more than 12 months ago are ignored. With `units_sold_12m` (Fenabrave) the output also shows complaints per thousand cars sold.
+
+**Combined.** `60% experts + 40% owners`, each scaled by its confidence (expert weight ÷ 2; evaluations ÷ 200), labelled alta/média/baixa. With only one side, the reputation is that side. Owners weigh less because RA rates the company's service, not the car.
+
+**Where it shows up:**
+- **Buyer score:** a seventh priority, "Avaliações (imprensa e donos)", weighted by the buyer (default 3/5; 0 turns it off). Cars without reviews leave it out and the other priorities share its weight, so missing data never lowers a score. Level ótimo/bom/médio/fraco at 80/70/60, the same cut-offs as RA's bands.
+- **Alert:** "Pós-venda da marca mal avaliado no Reclame Aqui" when the brand is Ruim or Não recomendada.
+- **API:** `GET /api/reviews/ranking?body=&brand=&max_price=&origin=`, `GET /api/reviews/{car_id}`. **Agent:** `ranking_avaliacoes` (cites source and date, paraphrases verdicts, says when confidence is low). **Web:** a line on each car card and the new priority.
+
+**Open data sources (`app/reviews/importers.py`, `youtube.py`).** All four are free and official. Some government sites refuse automated downloads from cloud networks, so a person downloads the file and uploads it (`POST /api/admin/reviews/import/{kind}` or `python -m app.reviews.importers KIND FILE`).
+
+| Source | File | What it feeds | Review |
+|---|---|---|---|
+| **Consumidor.gov.br** (Senacon) | Monthly open-data CSV (Indicadores → Dados Abertos), `;`, Latin-1 | Owners' side of the reputation, per brand, next to Reclame Aqui. Our 0-10 index uses RA's formula without "would return" (not asked there): `(answered% × 2 + score 0-10 × 10 × 3 + solved% × 3) / 80`. Only rows in the automakers' segment or vehicle area count, so a bank with the brand's name stays out. | Approved on import |
+| **Latin NCAP** | "Todos os resultados desde 2020" PDF | Replaces the catalog's 1-5 equipment rating in the **Safety** priority: `0.4 adults + 0.2 children + 0.2 pedestrians/cyclists + 0.2 safety assist`; alert below 50% adult protection. Latin NCAP tests the least-equipped version. | **Every row** (the PDF wraps names; some models have an older and a newer result: approve only the one for cars sold today; if two stay approved, the lower one is used) |
+| **Inmetro PBEV** | Table PDF | Official city/highway km/l (gasoline or diesel column), kWh/100 km (from MJ/km) and EV range replace the catalog estimates; cards show "(Inmetro)". | Strong version matches applied; the rest wait (e.g. "LT 1.0T" vs "LT 1.0 Turbo") |
+| **Recalls** | Senacon "Recall - Campanhas de Chamamento" or a curated CSV (`marca;modelo;data_inicio;quantidade;defeito;risco`) | Alert "N recalls nos últimos 3 anos" per model. Not scored: a recall also shows an automaker acting on a defect. | Approved on import |
+
+The Senatran recall dataset on dados.transportes.gov.br only has a national yearly total, so it is not used.
+
+**YouTube.** `python -m app.reviews.youtube` (weekly; YouTube Data API v3, `YOUTUBE_API_KEY`) reads the uploads of the channels in `data/youtube_channels.json` (Autoesporte, Quatro Rodas, AutoPapo, Motor1 Brasil, Jornal do Carro; each id checked against the publication's site) back 4 years. It uses `playlistItems.list` at 1 quota unit per 50 videos (a few hundred of the 10,000 daily units), not `search.list`, which is capped at 100 calls a day. Review-like titles are matched to catalog models: a comparison counts for every model in it, and a model only cited as a reference ("melhor que o Corolla", "preço de T-Cross", "rival da Hilux") does not. The first real run (03/12/2026) found 151 links covering 62 of the 89 catalog models. YouTube's API policies forbid mixing API data into outside scores and require refreshing or deleting stored data within 30 days, so videos are **links only** (title, channel, date, YouTube's view count), never part of the reputation, and rows older than 30 days are hidden and purged. A person who watches a review can still record the reviewer's own stated verdict as an expert review with source `youtube`.
+
+**Getting the data (no scraping).** Reclame Aqui's terms forbid automated collection and the publications' reviews are copyrighted, so:
+- **Curated feed (preferred):** `POST /api/admin/reviews/ingest/{consumer|expert}` with the formats in `data/feed_templates/consumer_reputation.csv` and `expert_reviews.csv`. Clean rows are approved; rows whose numbers do not add up (published RA score ≠ formula, link off the source's domain) wait for review. Store numbers, date, link and a short verdict in your own words, never the article text. For scale, ask Reclame Aqui about its company data products and the publishers about licensing.
+- **Assisted collection:** `python -m app.reviews.collect consumer|expert [--brand BYD]` or `POST /api/admin/reviews/collect`. Claude searches only the sources' domains, keeps the numbers, date and link and paraphrases the verdict. **Every result waits for a person:** `GET /api/admin/reviews`, `POST /api/admin/reviews/{consumer|expert}/{id}/review`.
+- **Status:** no review data ships with the app. Until rows are loaded, the ranking is empty and recommendation scores are unchanged. The template rows are examples (`synthetic=1`).
 
 ## Trade-in valuation: based on the market, not on FIPE
 
@@ -119,6 +177,8 @@ The annual depreciation assumed for each brand (`dep_rate`) drives the cost-of-o
 | GET | `/api/used/market/{family_id}` | Prices by year, trend, days to sell |
 | POST | `/api/deals/report` | Buyer-reported offer or sale |
 | POST | `/api/simulate` | Full scenario: recommendation, used car, credit, costs, total cost of ownership, offers |
+| GET | `/api/reviews/ranking` | Versions ranked by expert and owner reviews |
+| GET | `/api/reviews/{car_id}` | Every review behind one version's reputation |
 | POST | `/api/admin/ingest/{kind}` | Feed upload (token required) |
 
 ## Live financing conditions (`app/rates.py`)
