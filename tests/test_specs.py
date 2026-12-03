@@ -223,3 +223,53 @@ def test_api_and_agent(monkeypatch):
     a, b = out["versoes"]
     assert a["ficha_oficial"]["Tela da multimídia"] == "10.25 pol." and a["fonte"].endswith("ficha-creta.pdf")
     assert b["ficha_oficial"] is None and b["estimativas_do_catalogo"]["potencia_cv"] > 0
+
+
+def test_collect_links_reads_pdfs_and_follows_index_pages(monkeypatch):
+    monkeypatch.setattr(collect, "robots_allows", lambda url: True)
+    monkeypatch.setattr(extract, "pdf_to_inputs", lambda b: (SHEET, []))
+    page = '<a href="/uploads/br/attachment/1/ficha-creta-my27.pdf">Ficha</a> <a href="https://outro.site/x.pdf">x</a>'
+
+    def handler(req):
+        if req.url.path.endswith(".pdf"):
+            return httpx.Response(200, content=b"%PDF-1.4 ficha")
+        return httpx.Response(200, text=page)
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    entries = [{"brand": "Hyundai", "model": "Creta", "url": "https://media.exemplo.com/br-pt/hyundai/creta"}]
+    out = collect.collect_links(entries, client=fake_claude([to_wire(creta_extraction())]), http=http)
+    assert list(out) == ["https://media.exemplo.com/uploads/br/attachment/1/ficha-creta-my27.pdf"]  # other site ignored
+    assert next(iter(out.values())).startswith("ok")
+    # second run skips what was already read, without calling Claude
+    assert collect.collect_links(entries, client=fake_claude([]), http=http) == {
+        "https://media.exemplo.com/uploads/br/attachment/1/ficha-creta-my27.pdf": "já lida"}
+
+
+def test_collect_links_respects_robots_and_refusals(monkeypatch):
+    monkeypatch.setattr(collect, "robots_allows", lambda url: "proibido" not in url)
+    http = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(403)))
+    entries = [{"brand": "Hyundai", "model": "Creta", "url": "https://a.com/proibido/f.pdf"},
+               {"brand": "Hyundai", "model": "Creta", "url": "https://b.com/f1.pdf"},
+               {"brand": "Hyundai", "model": "Creta", "url": "https://b.com/f2.pdf"}]
+    out = collect.collect_links(entries, client=fake_claude([]), http=http)
+    assert out == {"https://a.com/proibido/f.pdf": "robots", "https://b.com/f1.pdf": "bloqueado",
+                   "https://b.com/f2.pdf": "bloqueado (site recusou antes)"}
+
+
+def test_spec_links_file_uses_catalog_models():
+    import csv
+    from app.config import DATA_DIR
+    models = {(r["brand"], r["model"]) for r in csv.DictReader(open(DATA_DIR / "catalog_new.csv", encoding="utf-8"))}
+    assert all((e["brand"], e["model"]) in models for e in collect.links())
+
+
+def test_coverage_lists_every_refused_link_until_read(monkeypatch):
+    store.init()
+    a, b = "https://media.exemplo.com/a.pdf", "https://media.exemplo.com/b.pdf"
+    for u in (a, b):
+        store.record_failure({"url": u, "brand": "Hyundai", "model": "Creta", "kind": "pdf"}, "bloqueado", "x")
+    row = next(m for m in store.coverage() if m["modelo"] == "Creta")
+    assert set(row["baixar"]) >= {a, b}
+    monkeypatch.setattr(extract, "pdf_to_inputs", lambda raw: (SHEET, []))
+    collect.process("Hyundai", "Creta", a, "pdf", b"%PDF", client=fake_claude([to_wire(creta_extraction())]))
+    row = next(m for m in store.coverage() if m["modelo"] == "Creta")
+    assert a not in row["baixar"] and b in row["baixar"]

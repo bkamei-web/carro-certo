@@ -158,7 +158,8 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
     <section class="card">
       <header><div class="grow"><h2>Fichas técnicas oficiais</h2><p class="muted small">Dimensões, porta-malas, potência, tela, equipamentos e assistências de cada versão, lidos da ficha da montadora. Só entra o número que aparece no texto da ficha; o resto fica em branco.</p>
         <p class="small"><b>A ficha é uma página, não um PDF?</b> Abra a página, aperte <b>Ctrl+P</b> e escolha <b>Salvar como PDF</b>. Depois use <b>Enviar PDF</b> na linha do modelo.</p></div>
-        <button class="btn primary" id="specCollect">Buscar fichas nos sites oficiais</button></header>
+        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn primary" id="specCollect">Buscar fichas nos sites oficiais</button>
+        <button class="btn" id="specLinks" title="Baixa e lê as fichas da lista de links oficiais já conhecidos (imprensa das montadoras)">Baixar fichas da lista de links</button></div></header>
       <div class="imp" style="margin-bottom:12px">
         <h3>Enviar ficha de qualquer modelo</h3>
         <p>Os modelos pendentes já têm, na tabela abaixo, o botão <b>Baixar PDF</b> (link oficial que o coletor achou) ou <b>Procurar no Google</b>, e o envio na própria linha.</p>
@@ -387,25 +388,26 @@ function googleLink(m, anywhere) {
 async function loadSpecs() {
   SPECS = (await api("/api/admin/specs/coverage")).modelos;
   const full = SPECS.filter(m => m.com_ficha === m.versoes).length;
-  const todo = SPECS.filter(m => m.ultimo_documento && NEEDS[m.ultimo_documento.status]).length;
+  const todo = SPECS.filter(m => (m.baixar || []).length || (m.ultimo_documento && NEEDS[m.ultimo_documento.status])).length;
   $("#specSummary").textContent = `${full} de ${SPECS.length} modelos com ficha em todas as versões · ${todo} precisam de você (baixar e enviar o PDF).`;
   $("#specModel").innerHTML = SPECS.map(m => `<option value="${esc(m.marca)}|${esc(m.modelo)}">${esc(m.marca)} ${esc(m.modelo)}</option>`).join("");
   renderSpecs();
 }
 function renderSpecs() {
   const only = $("#specTodo").checked;
-  const list = SPECS.filter(m => !only || (m.ultimo_documento && NEEDS[m.ultimo_documento.status]));
+  const list = SPECS.filter(m => !only || (m.baixar || []).length || (m.ultimo_documento && NEEDS[m.ultimo_documento.status]));
   const never = SPECS.filter(m => !m.ultimo_documento && m.com_ficha === 0).length;
   $("#specTable").innerHTML = `<thead><tr><th>Modelo</th><th>Versões com ficha</th><th>Situação</th><th>Ação</th></tr></thead><tbody>` + (list.length ? list.map((m, i) => {
     const d = m.ultimo_documento, status = d ? d.status : null;
     const st = d ? (ST[status] || status) : "ainda não buscada";
     const blocked = status === "bloqueado" || status === "robots";
     const pdf = d && d.url && !d.url.startsWith("upload:") ? d.url : null;
+    const dl = (m.baixar || []).length ? m.baixar : (blocked && pdf ? [pdf] : []);
     const act = [
-      blocked && pdf ? `<a class="btn sm primary" href="${esc(pdf)}" target="_blank" rel="noopener">Baixar PDF</a>` : "",
-      !blocked || !pdf ? `<a class="btn sm" href="${googleLink(m)}" target="_blank" rel="noopener" title="Busca a ficha no site da montadora">Procurar no site da marca</a>` : "",
+      ...dl.map((u, j) => `<span style="white-space:nowrap"><a class="btn sm primary" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">Baixar PDF${dl.length > 1 ? " " + (j + 1) : ""}</a><label class="btn sm" style="position:relative" title="Envie o PDF baixado por este link">Enviar este<input type="file" accept=".pdf,application/pdf" data-i="${SPECS.indexOf(m)}" data-url="${esc(u)}" class="rowUpload" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label></span>`),
+      !dl.length ? `<a class="btn sm" href="${googleLink(m)}" target="_blank" rel="noopener" title="Busca a ficha no site da montadora">Procurar no site da marca</a>` : "",
       (m.dominios || []).length ? `<a class="small" href="${googleLink(m, true)}" target="_blank" rel="noopener" title="Se o site da marca não tiver a ficha">ou na web toda</a>` : "",
-      `<label class="btn sm" style="position:relative">Enviar PDF<input type="file" accept=".pdf,application/pdf" data-i="${SPECS.indexOf(m)}" class="rowUpload" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>`
+      dl.length ? "" : `<label class="btn sm" style="position:relative">Enviar PDF<input type="file" accept=".pdf,application/pdf" data-i="${SPECS.indexOf(m)}" class="rowUpload" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>`
     ].filter(Boolean).join(" ");
     return `<tr><td><b>${esc(m.marca)} ${esc(m.modelo)}</b></td><td>${m.com_ficha} de ${m.versoes}${m.campos ? ` · até ${m.campos} itens` : ""}</td>
       <td>${d && NEEDS[status] ? `<span class="pill warn">${esc(st)}</span>` : esc(st)}${pdf && !blocked ? ` · <a href="${esc(pdf)}" target="_blank" rel="noopener">fonte</a>` : ""}${d ? ` <span class="muted">${dt(d.em)}</span>` : ""}</td>
@@ -413,11 +415,12 @@ function renderSpecs() {
   }).join("") : `<tr><td colspan="4" class="muted">Nada pendente com você.${never ? ` ${never} modelo(s) ainda não foram buscados: clique em <b>Buscar fichas nos sites oficiais</b>.` : ""} Desmarque o filtro para ver todos.</td></tr>`) + "</tbody>";
   $$("#specTable .rowUpload").forEach(inp => inp.onchange = () => {
     const m = SPECS[+inp.dataset.i];
-    if (inp.files[0]) sendSpec(m.marca, m.modelo, inp.files[0], document.querySelector(`[data-out="${inp.dataset.i}"]`));
+    if (inp.files[0]) sendSpec(m.marca, m.modelo, inp.files[0], document.querySelector(`[data-out="${inp.dataset.i}"]`), inp.dataset.url);
   });
 }
-async function sendSpec(brand, model, file, out) {
+async function sendSpec(brand, model, file, out, sourceUrl) {
   const fd = new FormData(); fd.append("file", file); fd.append("brand", brand); fd.append("model", model);
+  if (sourceUrl) fd.append("source_url", sourceUrl);
   out.textContent = "Lendo a ficha…"; out.className = "small muted";
   try {
     const r = await api("/api/admin/specs/upload", {method: "POST", body: fd});
@@ -429,6 +432,12 @@ async function sendSpec(brand, model, file, out) {
 }
 $("#specTodo").onchange = renderSpecs;
 $("#specRefresh").onclick = () => loadSpecs().then(() => toast("Lista atualizada."));
+$("#specLinks").onclick = async () => {
+  try {
+    const r = await api("/api/admin/specs/links", {method: "POST"});
+    toast(`Baixando ${r.links} links em segundo plano (os já lidos são pulados). Leva alguns minutos; depois clique em Atualizar lista.`);
+  } catch (e) { toast(e.message); }
+};
 $("#specCollect").onclick = async () => {
   try { await api("/api/admin/specs/collect", {method: "POST"}); toast("Busca das fichas começou. Leva alguns minutos por marca; atualize a lista depois."); }
   catch (e) { toast(e.message); }
