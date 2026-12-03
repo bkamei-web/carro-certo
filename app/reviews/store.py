@@ -95,7 +95,8 @@ def match_catalog(brand, model, version=None):
     An exact model name wins over a prefix ('HB20' does not pull in 'HB20S')."""
     from .. import pricing
     cat = {c["id"]: c for c in pricing.catalog()}
-    exact = [i for i, c in cat.items() if _norm(c["brand"]) == _norm(brand) and _norm(c["model"]) == _norm(model)]
+    nm = lambda t: _norm(str(t or "").replace("-", " "))  # noqa: E731  'T-Cross' == 'T CROSS'
+    exact = [i for i, c in cat.items() if _norm(c["brand"]) == _norm(brand) and nm(c["model"]) == nm(model)]
     ids = exact or match_models(brand, model)
     if version:
         v = set(_norm(version).split())  # whole words: 'AT' must not match inside 'Platinum'
