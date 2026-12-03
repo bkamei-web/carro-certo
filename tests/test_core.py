@@ -151,3 +151,27 @@ def test_persistent_secret_is_generated_once(tmp_path, monkeypatch):
     assert a == b == "gerado-1" and oct((tmp_path / "secrets.json").stat().st_mode)[-3:] == "600"
     monkeypatch.setenv("CARROCERTO_TEST_SECRET", "do-ambiente")
     assert config.persistent_secret("CARROCERTO_TEST_SECRET", lambda: "x") == "do-ambiente"
+
+
+def test_every_third_party_import_is_in_requirements():
+    """The server installs only requirements.txt: a library used by app/ but missing there breaks only in production."""
+    import ast
+    import pathlib
+    import sys
+    root = pathlib.Path(__file__).resolve().parent.parent
+    reqs = {l.split("==")[0].split("[")[0].strip().lower().replace("-", "_") for l in (root / "requirements.txt").read_text().splitlines() if l.strip()}
+    module_to_pkg = {"anthropic": "anthropic", "fastapi": "fastapi", "pydantic": "pydantic", "numpy": "numpy", "httpx": "httpx",
+                     "playwright": "playwright", "cryptography": "cryptography", "pdfplumber": "pdfplumber", "uvicorn": "uvicorn",
+                     "multipart": "python_multipart", "starlette": "fastapi"}
+    missing = set()
+    for f in (root / "app").rglob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text())):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module else []
+            for n in names:
+                top = n.split(".")[0]
+                if top in sys.stdlib_module_names or top == "app":
+                    continue
+                pkg = module_to_pkg.get(top, top)
+                if pkg.lower() not in reqs:
+                    missing.add(f"{top} ({f.relative_to(root)})")
+    assert not missing, f"bibliotecas usadas em app/ e ausentes do requirements.txt: {sorted(missing)}"
