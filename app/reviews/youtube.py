@@ -55,8 +55,8 @@ def _is_review(title, model):
 
 
 def fetch_model(brand, model, client: httpx.Client | None = None, key=None, today=None):
-    """Searches each curated channel for '<brand> <model>' reviews (search.list costs 100 quota units per call, so the
-    search is per channel only when the list is short; otherwise one regional search filtered by channel)."""
+    """One regional search for '<brand> <model> avaliação', kept only for curated channels and review-like titles.
+    The default quota allows 100 search.list calls a day, so one call per catalog model fits in a daily run."""
     init()
     key = key or os.environ.get("YOUTUBE_API_KEY")
     if not key:
