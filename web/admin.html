@@ -81,6 +81,8 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:.9rem;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.show{opacity:1}
 .hidden{display:none!important}
+#specTable th,#specTable td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+#specTable th{color:var(--muted);font-weight:500}
 @media (max-width:640px){.item{grid-template-columns:auto 1fr}.item .acts{grid-column:1/-1;justify-content:flex-start}}
 </style>
 </head>
@@ -112,12 +114,6 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
     <section class="card">
       <header><div class="grow"><h2>Importar arquivos</h2><p class="muted small">Baixe o arquivo no site oficial e envie aqui. Nada vai para os compradores sem passar pelas regras de revisão.</p></div></header>
       <div class="imports">
-        <div class="imp" data-kind="consumidor_gov">
-          <h3>Consumidor.gov.br</h3>
-          <p>CSV mensal de reclamações. No site: Indicadores → Dados Abertos. Vira a nota dos consumidores por marca.</p>
-          <p><a href="https://www.consumidor.gov.br/pages/dadosabertos/externo/" target="_blank" rel="noopener">Abrir página de download</a></p>
-          <input type="file" accept=".csv,text/csv"><button class="btn primary">Enviar CSV</button><div class="result hidden"></div>
-        </div>
         <div class="imp" data-kind="latin_ncap">
           <h3>Latin NCAP</h3>
           <p>PDF "todos os resultados desde 2020". Substitui a nota de segurança. Todo resultado passa pela fila de revisão.</p>
@@ -156,6 +152,19 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
       </div>
       <div class="items" id="items"></div>
       <div class="row" style="margin-top:10px"><button class="btn sm hidden" id="more">Mostrar mais</button></div>
+    </section>
+
+    <section class="card">
+      <header><div class="grow"><h2>Fichas técnicas oficiais</h2><p class="muted small">Dimensões, porta-malas, potência, tela, equipamentos e assistências de cada versão, lidos da ficha da montadora. Só entra o número que aparece no texto da ficha; o resto fica em branco.</p></div>
+        <button class="btn primary" id="specCollect">Buscar fichas nos sites oficiais</button></header>
+      <div class="imp" style="margin-bottom:12px">
+        <h3>Enviar ficha baixada no navegador</h3>
+        <p>Para montadoras que bloqueiam download automático: baixe o PDF da ficha técnica no site oficial e envie aqui.</p>
+        <div class="row"><select id="specModel" aria-label="Modelo"></select><input type="file" id="specFile" accept=".pdf,application/pdf"><button class="btn primary" id="specSend">Enviar ficha</button></div>
+        <div class="result hidden" id="specOut"></div>
+      </div>
+      <div class="bar"><span class="small muted" id="specSummary"></span><span class="grow"></span><button class="btn sm" id="specRefresh">Atualizar lista</button></div>
+      <div style="overflow-x:auto"><table class="small" style="width:100%;border-collapse:collapse" id="specTable"></table></div>
     </section>
 
     <section class="card">
@@ -209,6 +218,7 @@ async function start() {
   const cat = await fetch("/api/catalog").then(r => r.json());
   CAT = Object.fromEntries(cat.items.map(c => [c.id, c]));
   await refresh();
+  loadSpecs().catch(e => toast(e.message));
 }
 
 async function refresh() {
@@ -360,6 +370,41 @@ $("#yt").onclick = async () => {
   catch (e) { toast(e.message); }
 };
 
+
+const ST = {ok: "lida", bloqueado: "site bloqueia: envie o PDF", nao_encontrado: "ficha não achada no site", sem_ficha: "documento sem ficha", erro: "erro", robots: "site não permite robôs: envie o PDF"};
+async function loadSpecs() {
+  const {modelos} = await api("/api/admin/specs/coverage");
+  const full = modelos.filter(m => m.com_ficha === m.versoes).length;
+  $("#specSummary").textContent = `${full} de ${modelos.length} modelos com ficha em todas as versões.`;
+  $("#specModel").innerHTML = modelos.map(m => `<option value="${esc(m.marca)}|${esc(m.modelo)}">${esc(m.marca)} ${esc(m.modelo)}</option>`).join("");
+  $("#specTable").innerHTML = `<thead><tr><th>Modelo</th><th>Versões com ficha</th><th>Último documento</th></tr></thead><tbody>` + modelos.map(m => {
+    const d = m.ultimo_documento;
+    const st = d ? (ST[d.status] || (d.status && d.status.startsWith("erro") ? "erro" : d.status)) : "ainda não buscada";
+    const warn = d && d.status !== "ok";
+    return `<tr><td><b>${esc(m.marca)} ${esc(m.modelo)}</b></td><td>${m.com_ficha} de ${m.versoes}${m.campos ? ` · até ${m.campos} itens` : ""}</td>
+      <td>${warn ? `<span class="pill warn">${esc(st)}</span>` : esc(st)}${d && d.url && !d.url.startsWith("upload:") ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">fonte</a>` : ""}${d ? ` <span class="muted">${dt(d.em)}</span>` : ""}</td></tr>`;
+  }).join("") + "</tbody>";
+}
+$("#specRefresh").onclick = () => loadSpecs().then(() => toast("Lista atualizada."));
+$("#specCollect").onclick = async () => {
+  try { await api("/api/admin/specs/collect", {method: "POST"}); toast("Busca das fichas começou. Leva alguns minutos por marca; atualize a lista depois."); }
+  catch (e) { toast(e.message); }
+};
+$("#specSend").onclick = async () => {
+  const f = $("#specFile").files[0], out = $("#specOut"), btn = $("#specSend");
+  if (!f) { toast("Escolha o PDF da ficha."); return; }
+  const [brand, model] = $("#specModel").value.split("|");
+  const fd = new FormData(); fd.append("file", f); fd.append("brand", brand); fd.append("model", model);
+  btn.disabled = true; btn.textContent = "Lendo a ficha…"; out.className = "result hidden";
+  try {
+    const r = await api("/api/admin/specs/upload", {method: "POST", body: fd});
+    out.textContent = r.status === "ok" ? `${r.versions} versão(ões) na ficha; ${r.values_kept} valores conferidos e gravados; ${r.values_dropped} descartados por não aparecerem no texto.`
+      : "O arquivo não parece uma ficha técnica deste modelo.";
+    out.className = "result " + (r.status === "ok" ? "ok" : "err");
+    loadSpecs();
+  } catch (e) { out.textContent = e.message; out.className = "result err"; }
+  btn.disabled = false; btn.textContent = "Enviar ficha";
+};
 if (TOKEN) start().catch(() => logout());
 </script>
 </body>

@@ -32,6 +32,9 @@ OUTLET_CAP = 1.5
 EXPERT_K = 1.0
 RA_K, RA_MIN_EVAL, RA_MAX_AGE_M = 50, 10, 12
 W_EXPERT, W_CONSUMER = 0.6, 0.4
+# Consumidor.gov.br was dropped (03/12/2026): complaints are loosely structured and not current enough to rank brands.
+# Its importer still exists; add "consumidor_gov" here to bring it back.
+CONSUMER_SOURCES_IN_SCORE = {"reclame_aqui"}
 PEER_GROUP = {"minivan": "suvg"}
 
 
@@ -70,6 +73,8 @@ def build(today: date | None = None):
     # ---- owners, per brand: latest fresh period of each source (Reclame Aqui, Consumidor.gov.br), then combined
     latest = {}
     for r in sorted(cons_rows, key=lambda r: r["period_end"]):
+        if r["source"] not in CONSUMER_SOURCES_IN_SCORE:
+            continue
         if _months(r["period_end"], today) <= RA_MAX_AGE_M and (r["evaluated"] is None or r["evaluated"] >= RA_MIN_EVAL):
             latest[(r["source"], r["brand"])] = r
     src_mean = {}

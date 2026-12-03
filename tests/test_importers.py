@@ -137,7 +137,14 @@ def cgov_csv(rows):
     return "\n".join(lines).encode("latin-1").decode("latin-1")
 
 
-def test_consumidor_gov_aggregates_automakers_only():
+def test_consumidor_gov_is_out_of_the_score_by_default():
+    rows = [("Hyundai", "Fabricantes", "Veículos", "S", "Resolvida", "5")] * 20
+    importers.import_consumidor_gov(cgov_csv(rows), today=TODAY)
+    assert "Hyundai" not in ranking.build()["brands"]
+
+
+def test_consumidor_gov_aggregates_automakers_only(monkeypatch):
+    monkeypatch.setattr(ranking, "CONSUMER_SOURCES_IN_SCORE", {"reclame_aqui", "consumidor_gov"})
     auto = "Fabricantes - Eletroeletrônicos, Produtos de Telefonia e Informática, Automóveis"
     rows = [("Hyundai", auto, "Veículos", "S", "Resolvida", "5")] * 30 + [("Hyundai", auto, "Veículos", "S", "Não Resolvida", "1")] * 10 \
         + [("Hyundai", auto, "Veículos", "N", "Não Avaliada", "")] * 5 \
@@ -155,7 +162,8 @@ def test_consumidor_gov_aggregates_automakers_only():
         list(importers.parse_consumidor_gov("a;b;c\n1;2;3"))
 
 
-def test_two_consumer_sources_are_combined():
+def test_two_consumer_sources_are_combined(monkeypatch):
+    monkeypatch.setattr(ranking, "CONSUMER_SOURCES_IN_SCORE", {"reclame_aqui", "consumidor_gov"})
     rows = [("Hyundai", "Fabricantes", "Veículos", "S", "Resolvida", "5")] * 20
     importers.import_consumidor_gov(cgov_csv(rows), today=TODAY)
     store.upsert("consumer", {"source": "reclame_aqui", "brand": "Hyundai", "period_start": (TODAY - timedelta(days=200)).isoformat(),
