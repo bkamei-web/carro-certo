@@ -234,6 +234,31 @@ def test_youtube_links_are_curated_fresh_and_never_scored(monkeypatch, tmp_path)
         youtube.fetch_all(client=client)
 
 
+def test_youtube_handles_are_accepted_only_when_the_name_matches(monkeypatch, tmp_path):
+    (tmp_path / "youtube_channels.json").write_text(json.dumps({"channels": [
+        {"name": "Auto Super", "handle": "@autosuperbr", "resolve": True, "match": "auto super"},
+        {"name": "Carro Chefe", "handle": "@carrochefe", "resolve": True, "match": "carro chefe"},
+        {"name": "Sumiu", "handle": "@naoexiste", "resolve": True}]}))
+    monkeypatch.setattr(youtube, "DATA_DIR", tmp_path)
+    titles = {"@autosuperbr": ("UCauto", "Autosuper"), "@carrochefe": ("UCoutro", "Receitas do Chef")}
+
+    def handler(req):
+        h = req.url.params.get("forHandle")
+        if h in titles:
+            cid, title = titles[h]
+            return httpx.Response(200, json={"items": [{"id": cid, "snippet": {"title": title}}]})
+        return httpx.Response(200, json={})
+    found, notes = youtube.resolve_handles(httpx.Client(transport=httpx.MockTransport(handler)), "k")
+    assert found == {"UCauto": "Auto Super"}  # 'Auto Super' matches 'Autosuper'; a chef's channel on that @ does not
+    assert any("não confere" in n and "Carro Chefe" in n for n in notes) and any("Sumiu" in n for n in notes)
+
+
+def test_youtube_channel_file_has_the_top_ten():
+    names = {c["name"] for c in json.loads((youtube.DATA_DIR / "youtube_channels.json").read_text(encoding="utf-8"))["channels"]}
+    assert {"Opinião Sincera", "Acelerados", "Carro Chefe", "Auto Super", "AutoPapo", "Project Car Brasil",
+            "Mundo Sobre Rodas", "Webmotors", "DR Auto Mecânica", "Quatro Rodas"} <= names
+
+
 @pytest.mark.parametrize("title, expected", [
     ("AVALIAÇÃO do novo Chevrolet Onix Plus Premier", ["Onix Plus"]),
     ("MELHOR QUE RENEGADE? Avaliação Renault Duster Iconic Plus 1.3 2025 - Motor, espaço, preço", ["Duster"]),

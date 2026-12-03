@@ -1,16 +1,102 @@
 {
-  "_doc": "Canais aceitos para listar vídeos de avaliação (YouTube Data API). Só entram canais com id (começa com UC) e verified=true. 'evidence' diz como o canal foi conferido como oficial.",
-  "checked_on": "2026-12-03",
-  "channels": [
-    {"name": "Autoesporte", "handle": "@autoesporte", "id": "UCWYuQ9_2boHBxm59n6lSzDA", "verified": true,
-     "evidence": "a página do canal aponta para autoesporte.globo.com"},
-    {"name": "Quatro Rodas", "handle": "@quatrorodas", "id": "UCIvQJmPaDR2lMDDNhb4--bA", "verified": true,
-     "evidence": "descrição do canal: 'Perfil oficial da Quatro Rodas'; 695 mil inscritos"},
-    {"name": "AutoPapo", "handle": "@autopapo", "id": "UChUvS75BR7ziAr7WhrecVsA", "verified": true,
-     "evidence": "a página do canal aponta para autopapo.com.br"},
-    {"name": "Motor1 Brasil", "handle": "@motor1brasil", "id": "UC6Rk7BKVPWkFJ9FiBrts5Vg", "verified": true,
-     "evidence": "a página do canal aponta para motor1.uol.com.br"},
-    {"name": "Jornal do Carro (Estadão)", "handle": "@ojornaldocarro", "id": "UC-6xK_vYPSbK2-0bp6kD9RQ", "verified": true,
-     "evidence": "link de YouTube no site jornaldocarro.estadao.com.br (o @jornaldocarro é outro canal)"}
-  ]
+ "_doc": "Canais aceitos para listar vídeos de avaliação (YouTube Data API). Entram canais com id (começa com UC) e verified=true, ou com handle e resolve=true: o app pergunta ao YouTube qual canal é o @ e só aceita se o título contiver 'match'. 'evidence' diz como o canal foi conferido.",
+ "checked_on": "2026-12-03",
+ "channels": [
+  {
+   "name": "Autoesporte",
+   "handle": "@autoesporte",
+   "id": "UCWYuQ9_2boHBxm59n6lSzDA",
+   "verified": true,
+   "evidence": "a página do canal aponta para autoesporte.globo.com"
+  },
+  {
+   "name": "Quatro Rodas",
+   "handle": "@quatrorodas",
+   "id": "UCIvQJmPaDR2lMDDNhb4--bA",
+   "verified": true,
+   "evidence": "descrição do canal: 'Perfil oficial da Quatro Rodas'; 695 mil inscritos"
+  },
+  {
+   "name": "AutoPapo",
+   "handle": "@autopapo",
+   "id": "UChUvS75BR7ziAr7WhrecVsA",
+   "verified": true,
+   "evidence": "a página do canal aponta para autopapo.com.br"
+  },
+  {
+   "name": "Motor1 Brasil",
+   "handle": "@motor1brasil",
+   "id": "UC6Rk7BKVPWkFJ9FiBrts5Vg",
+   "verified": true,
+   "evidence": "a página do canal aponta para motor1.uol.com.br"
+  },
+  {
+   "name": "Jornal do Carro (Estadão)",
+   "handle": "@ojornaldocarro",
+   "id": "UC-6xK_vYPSbK2-0bp6kD9RQ",
+   "verified": true,
+   "evidence": "link de YouTube no site jornaldocarro.estadao.com.br (o @jornaldocarro é outro canal)"
+  },
+  {
+   "name": "Opinião Sincera",
+   "handle": "@OpiniãoSincera",
+   "id": "UCc0cU92Tf7rvd2gr-CpVO4Q",
+   "verified": true,
+   "evidence": "vidIQ: @OpiniãoSincera com este id, 2,06 mi de inscritos e vídeos de compra de carro (set/2025)"
+  },
+  {
+   "name": "Acelerados",
+   "handle": "@acelerados",
+   "id": "UCGBIIPnw0AYM3BFsmTsjeAw",
+   "verified": true,
+   "evidence": "vidIQ: descrição cita Rubens Barrichello e Gerson Campos; 1,98 mi de inscritos"
+  },
+  {
+   "name": "DR Auto Mecânica",
+   "handle": "@drautomecânica",
+   "id": "UC1zrLz8G9gWaQ96Me9JhbjA",
+   "verified": true,
+   "evidence": "vidIQ: descrição da oficina na Vila Alpina, São Paulo; 578 mil inscritos"
+  },
+  {
+   "name": "Carro Chefe",
+   "handle": "@carrochefe",
+   "resolve": true,
+   "match": "carro chefe",
+   "verified": false,
+   "evidence": "id não encontrado em fonte pública; resolvido pelo @ com conferência do nome"
+  },
+  {
+   "name": "Auto Super",
+   "handle": "@autosuperbr",
+   "resolve": true,
+   "match": "auto super",
+   "verified": false,
+   "evidence": "endereço antigo youtube.com/c/AutosuperBr; resolvido pelo @ com conferência do nome"
+  },
+  {
+   "name": "Project Car Brasil",
+   "handle": "@projectcarbrasil",
+   "resolve": true,
+   "match": "project car",
+   "verified": false,
+   "evidence": "@projectcarbrasil no Social Blade; resolvido pelo @ com conferência do nome"
+  },
+  {
+   "name": "Mundo Sobre Rodas",
+   "handle": "@mundosobrerodas",
+   "resolve": true,
+   "match": "mundo sobre rodas",
+   "verified": false,
+   "evidence": "id não encontrado em fonte pública; resolvido pelo @ com conferência do nome"
+  },
+  {
+   "name": "Webmotors",
+   "handle": "@webmotors",
+   "resolve": true,
+   "match": "webmotors",
+   "verified": false,
+   "evidence": "canal citado em webmotors.com.br (670 mil inscritos); resolvido pelo @ com conferência do nome"
+  }
+ ]
 }
