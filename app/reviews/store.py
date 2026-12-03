@@ -25,6 +25,9 @@ SOURCES = {
     "consumidor_gov": {"kind": "consumer", "name": "Consumidor.gov.br", "domains": ["consumidor.gov.br"]},
     "autoesporte": {"kind": "expert", "name": "Autoesporte", "domains": ["autoesporte.globo.com"]},
     "quatrorodas": {"kind": "expert", "name": "Quatro Rodas", "domains": ["quatrorodas.abril.com.br"]},
+    # Its terms allow quoting excerpts with clear credit and a link to the original; we keep only a short paraphrased
+    # verdict plus the article URL (shown as the source), never the article text.
+    "autoentusiastas": {"kind": "expert", "name": "Autoentusiastas", "domains": ["autoentusiastas.com.br"]},
     # A reviewer's own stated score, typed in by a person who watched the video. Never data from the YouTube API
     # (its policies forbid mixing API data into external scores); API results are only listed as links (youtube.py).
     "youtube": {"kind": "expert", "name": "YouTube (canal especializado)", "domains": ["youtube.com", "youtu.be"]},
