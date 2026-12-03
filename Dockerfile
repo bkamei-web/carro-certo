@@ -5,7 +5,7 @@ RUN pip install --no-cache-dir -r requirements.txt && playwright install --with-
 COPY app app
 COPY data data
 COPY web web
-# Mount a persistent volume at /srv/state (database, generated keys). On Railway: service > Settings > Volumes.
+# Mount a persistent volume at /srv/state (database, generated keys). On Railway: right-click the project canvas (or Ctrl+K) > volume.
 # With plain Docker: docker run -v cc:/srv/state ...
 ENV CARROCERTO_DB=/srv/state/carrocerto.db
 EXPOSE 8000
