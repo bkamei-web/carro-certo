@@ -1,0 +1,10 @@
+{
+  "_doc": "Canais aceitos para listar vídeos de avaliação (YouTube Data API). Preencha o id (começa com UC, veja em youtube.com/@canal > Sobre > Compartilhar canal > Copiar ID) e marque verified=true só depois de conferir que é o canal oficial. Canais sem id verificado são ignorados.",
+  "channels": [
+    {"name": "Autoesporte", "id": "", "verified": false},
+    {"name": "Quatro Rodas", "id": "", "verified": false},
+    {"name": "AutoPapo", "id": "", "verified": false},
+    {"name": "Motor1.com Brasil", "id": "", "verified": false},
+    {"name": "Jornal do Carro (Estadão)", "id": "", "verified": false}
+  ]
+}

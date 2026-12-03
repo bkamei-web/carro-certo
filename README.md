@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 49 tests (offline; Banco Central, page captures, Claude and providers are mocked)
+pytest -q                              # 57 tests (offline; Banco Central, page captures, Claude and providers are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto
 ```
 
@@ -99,6 +99,19 @@ Each catalog version gets a **reputation from 0 to 100** built from two kinds of
 - **Buyer score:** a seventh priority, "Avaliações (imprensa e donos)", weighted by the buyer (default 3/5; 0 turns it off). Cars without reviews leave it out and the other priorities share its weight, so missing data never lowers a score. Level ótimo/bom/médio/fraco at 80/70/60, the same cut-offs as RA's bands.
 - **Alert:** "Pós-venda da marca mal avaliado no Reclame Aqui" when the brand is Ruim or Não recomendada.
 - **API:** `GET /api/reviews/ranking?body=&brand=&max_price=&origin=`, `GET /api/reviews/{car_id}`. **Agent:** `ranking_avaliacoes` (cites source and date, paraphrases verdicts, says when confidence is low). **Web:** a line on each car card and the new priority.
+
+**Open data sources (`app/reviews/importers.py`, `youtube.py`).** All four are free and official. Some government sites refuse automated downloads from cloud networks, so a person downloads the file and uploads it (`POST /api/admin/reviews/import/{kind}` or `python -m app.reviews.importers KIND FILE`).
+
+| Source | File | What it feeds | Review |
+|---|---|---|---|
+| **Consumidor.gov.br** (Senacon) | Monthly open-data CSV (Indicadores → Dados Abertos), `;`, Latin-1 | Owners' side of the reputation, per brand, next to Reclame Aqui. Our 0-10 index uses RA's formula without "would return" (not asked there): `(answered% × 2 + score 0-10 × 10 × 3 + solved% × 3) / 80`. Only rows in the automakers' segment or vehicle area count, so a bank with the brand's name stays out. | Approved on import |
+| **Latin NCAP** | "Todos os resultados desde 2020" PDF | Replaces the catalog's 1-5 equipment rating in the **Safety** priority: `0.4 adults + 0.2 children + 0.2 pedestrians/cyclists + 0.2 safety assist`; alert below 50% adult protection. Latin NCAP tests the least-equipped version. | **Every row** (the PDF wraps names; some models have an older and a newer result: approve only the one for cars sold today; if two stay approved, the lower one is used) |
+| **Inmetro PBEV** | Table PDF | Official city/highway km/l (gasoline or diesel column), kWh/100 km (from MJ/km) and EV range replace the catalog estimates; cards show "(Inmetro)". | Strong version matches applied; the rest wait (e.g. "LT 1.0T" vs "LT 1.0 Turbo") |
+| **Recalls** | Senacon "Recall - Campanhas de Chamamento" or a curated CSV (`marca;modelo;data_inicio;quantidade;defeito;risco`) | Alert "N recalls nos últimos 3 anos" per model. Not scored: a recall also shows an automaker acting on a defect. | Approved on import |
+
+The Senatran recall dataset on dados.transportes.gov.br only has a national yearly total, so it is not used.
+
+**YouTube.** `python -m app.reviews.youtube` (YouTube Data API v3, `YOUTUBE_API_KEY`) lists review videos per model from the channels in `data/youtube_channels.json`. Fill in each channel id and set `verified: true` after checking it is the official channel; unverified channels are ignored. YouTube's API policies forbid mixing API data into outside scores and require refreshing or deleting stored data within 30 days, so videos are **links only** (title, channel, date, YouTube's view count), never part of the reputation, and rows older than 30 days are hidden and purged. A person who watches a review can still record the reviewer's own stated verdict as an expert review with source `youtube`.
 
 **Getting the data (no scraping).** Reclame Aqui's terms forbid automated collection and the publications' reviews are copyrighted, so:
 - **Curated feed (preferred):** `POST /api/admin/reviews/ingest/{consumer|expert}` with the formats in `data/feed_templates/consumer_reputation.csv` and `expert_reviews.csv`. Clean rows are approved; rows whose numbers do not add up (published RA score ≠ formula, link off the source's domain) wait for review. Store numbers, date, link and a short verdict in your own words, never the article text. For scale, ask Reclame Aqui about its company data products and the publishers about licensing.

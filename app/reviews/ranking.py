@@ -11,9 +11,9 @@ Per version, three numbers on 0-10, then a 0-100 reputation:
    publishes a lot does not outvote the others. The result is shrunk toward the average of rivals of the same
    type (k = 1 review's weight): a single review moves the score, it does not set it.
 
-2. Owners (Reclame Aqui): the brand's 0-10 reputation for the most recent period (published, or recomputed with
-   RA's formula from the four indicators). It is shrunk toward the average of all brands with k = 50 evaluated
-   complaints, so a brand with few evaluations stays near the middle. Periods ending more than 12 months ago
+2. Owners (Reclame Aqui and Consumidor.gov.br): each source's 0-10 brand score for its most recent period (RA's own
+   formula; for Consumidor.gov.br an index built the same way, see importers.cgov_score). Each is shrunk toward that
+   source's average over brands with k = 50 evaluated complaints, then the sources are averaged weighted by evaluations. Periods ending more than 12 months ago
    are ignored. Below 10 evaluated complaints there is no reputation (as on Reclame Aqui itself).
    It measures the AUTOMAKER's after-sales service (warranty, recalls, dealer network), not the car itself.
 
@@ -67,24 +67,37 @@ def build(today: date | None = None):
     cons_rows, exp_rows = store.approved()
     cat = pricing.catalog()
 
-    # ---- owners, per brand: latest fresh period
-    brands = {}
+    # ---- owners, per brand: latest fresh period of each source (Reclame Aqui, Consumidor.gov.br), then combined
+    latest = {}
     for r in sorted(cons_rows, key=lambda r: r["period_end"]):
         if _months(r["period_end"], today) <= RA_MAX_AGE_M and (r["evaluated"] is None or r["evaluated"] >= RA_MIN_EVAL):
-            brands[r["brand"]] = r
-    ra_mean = mean(r["ra_score"] for r in brands.values()) if brands else None
+            latest[(r["source"], r["brand"])] = r
+    src_mean = {}
+    for (src, _), r in latest.items():
+        src_mean.setdefault(src, []).append(r["ra_score"])
+    src_mean = {k: mean(v) for k, v in src_mean.items()}  # each source is shrunk toward its own average: scales differ
     consumer = {}
-    for b, r in brands.items():
+    for (src, b), r in latest.items():
         n = r["evaluated"] or 0
-        adj = (n * r["ra_score"] + RA_K * ra_mean) / (n + RA_K)
+        adj = (n * r["ra_score"] + RA_K * src_mean[src]) / (n + RA_K)
         per_k = (r["complaints"] * 2 / r["units_sold_12m"] * 1000) if r["complaints"] and r["units_sold_12m"] else None
-        consumer[b] = {"fonte": store.SOURCES[r["source"]]["name"], "empresa": r["company"], "nota": round(r["ra_score"], 1),
-                       "nota_ajustada": round(adj, 2), "reputacao": ra_label(r["ra_score"]), "respondidas_pct": r["answered_pct"],
-                       "resolvidas_pct": r["solved_pct"], "voltariam_pct": r["would_return_pct"], "nota_consumidor": r["consumer_score"],
-                       "reclamacoes": r["complaints"], "avaliadas": r["evaluated"], "tempo_resposta": r["avg_response"],
-                       "reclamacoes_por_mil_vendidos_ano": round(per_k, 1) if per_k else None,
-                       "periodo": [r["period_start"], r["period_end"]], "link": r["source_url"], "confianca": min(1.0, n / 200),
-                       "sintetico": bool(r["synthetic"])}
+        c = consumer.setdefault(b, {"fontes": []})
+        c["fontes"].append({"fonte": store.SOURCES[src]["name"], "empresa": r["company"], "nota": round(r["ra_score"], 1),
+                            "nota_ajustada": round(adj, 2), "reputacao": ra_label(r["ra_score"]), "respondidas_pct": r["answered_pct"],
+                            "resolvidas_pct": r["solved_pct"], "voltariam_pct": r["would_return_pct"], "nota_consumidor_0_10": r["consumer_score"],
+                            "reclamacoes": r["complaints"], "avaliadas": r["evaluated"], "tempo_resposta": r["avg_response"],
+                            "reclamacoes_por_mil_vendidos_ano": round(per_k, 1) if per_k else None,
+                            "periodo": [r["period_start"], r["period_end"]], "link": r["source_url"], "sintetico": bool(r["synthetic"]), "_n": n})
+    for b, c in consumer.items():
+        n = sum(f["_n"] for f in c["fontes"]) or 1
+        w = [max(f["_n"], 1) for f in c["fontes"]]
+        c["nota"] = round(sum(wi * f["nota"] for wi, f in zip(w, c["fontes"])) / sum(w), 1)
+        c["nota_ajustada"] = round(sum(wi * f["nota_ajustada"] for wi, f in zip(w, c["fontes"])) / sum(w), 2)
+        c["reputacao"] = ra_label(c["nota"])
+        c["confianca"] = min(1.0, n / 200)
+        c["fonte"] = " + ".join(f["fonte"] for f in c["fontes"])
+        for f in c["fontes"]:
+            f.pop("_n")
 
     # ---- experts, per catalog id
     per_car = {}
@@ -157,7 +170,9 @@ def describe(rep):
 def ranking(body=None, brand=None, max_price=None, origin=None, ids=None, limit=20, today=None):
     """Catalog versions ranked by reputation. Versions without any review are counted, not ranked."""
     from .. import pricing
+    from . import importers, youtube
     idx = build(today)
+    ncap, recalls = importers.safety_for_all(), importers.recalls_index(today=today)
     rows, missing = [], 0
     for c in pricing.catalog():
         if body and c["body"] != body or brand and c["brand"].lower() != brand.lower() or max_price and c["price"] > max_price \
@@ -167,8 +182,15 @@ def ranking(body=None, brand=None, max_price=None, origin=None, ids=None, limit=
         if not rep:
             missing += 1
             continue
+        sr, rc = ncap.get(c["id"]), recalls.get(c["id"], [])
         rows.append({"car_id": c["id"], "carro": f"{c['brand']} {c['model']} {c['version']}", "tipo": pricing.BODY[c["body"]],
-                     "preco_tabela": c["price"], **rep, "resumo": describe(rep)})
+                     "preco_tabela": c["price"], **rep, "resumo": describe(rep),
+                     "seguranca_latin_ncap": {"nota_0_100": sr["score"], "adultos_pct": sr["adult_pct"], "criancas_pct": sr["child_pct"],
+                                              "pedestres_ciclistas_pct": sr["vru_pct"], "assistencias_pct": sr["assist_pct"],
+                                              "observacao": sr["note"] or None, "link": sr["source_url"]} if sr else None,
+                     "recalls_3_anos": [{"inicio": r["started_on"], "defeito": r["defect"], "risco": r["risk"], "unidades": r["units"],
+                                         "link": r["source_url"]} for r in rc],
+                     "videos_youtube": youtube.videos_for(c, 3)})
     conf_rank = {"alta": 2, "média": 1, "baixa": 0}
     rows.sort(key=lambda r: (-r["reputacao"], -conf_rank[r["confianca"]], r["preco_tabela"]))
     for i, r in enumerate(rows, 1):

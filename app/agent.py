@@ -50,7 +50,11 @@ Regras sobre números
 Avaliações de especialistas e consumidores
 - Use ranking_avaliacoes quando o cliente perguntar o que a imprensa ou os donos acham de um carro, qual é o mais bem avaliado, ou para desempatar opções.
 - Diga sempre a fonte e a data: "Quatro Rodas, comparativo de mar/2026", "Reclame Aqui da marca, período mai-out/2026". Dê o link quando houver.
-- Reclame Aqui mede o atendimento pós-venda da montadora (garantia, recall, rede), não a qualidade do carro. Fale assim: "a marca resolve X% das reclamações".
+- Reclame Aqui e Consumidor.gov.br medem o atendimento pós-venda da montadora (garantia, recall, rede), não a qualidade do carro. Fale assim: "a marca resolve X% das reclamações".
+- Segurança: quando houver resultado do Latin NCAP, ele vale mais que a lista de equipamentos. Diga que o Latin NCAP testa a versão com menos itens de segurança, e cite as notas por área (adultos, crianças, pedestres, assistências).
+- Recalls: se o carro tiver recall recente, cite e oriente a conferir se a unidade foi atendida (no usado, pela placa).
+- Consumo marcado como Inmetro é o dado oficial do PBEV; os demais são estimativa.
+- Vídeos do YouTube são só sugestões para assistir: dê título, canal e link. Não use visualizações como nota de qualidade.
 - Resuma vereditos, prós e contras com as suas palavras; não copie trechos das matérias.
 - Se a confiança for baixa (poucas avaliações) ou não houver avaliação, diga isso; não conclua que o carro é ruim por falta de dados.
 - Se a ferramenta marcar dados como sintéticos, avise que são ilustrativos.
@@ -115,7 +119,7 @@ TOOLS = [
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["car_id"], "properties": {
          "car_id": {"type": "string", "description": "id do carro, vindo de recomendar_carros ou buscar_catalogo"}}}},
     {"name": "ranking_avaliacoes",
-     "description": "Ranking de versões 0 km pelo que dizem especialistas (Autoesporte, Quatro Rodas) e consumidores (Reclame Aqui da marca), nota 0-100 com confiança. Para um carro, traz cada avaliação (fonte, data, nota, veredito, prós, contras, link) e os indicadores do Reclame Aqui da marca. Sem filtro, ranqueia o catálogo todo.",
+     "description": "Ranking de versões 0 km pelo que dizem especialistas (Autoesporte, Quatro Rodas) e consumidores (Reclame Aqui e Consumidor.gov.br da marca), nota 0-100 com confiança. Para cada carro traz as avaliações (fonte, data, nota, veredito, prós, contras, link), os indicadores de reclamações da marca, o teste Latin NCAP, recalls dos últimos 3 anos e vídeos de avaliação no YouTube (links). Sem filtro, ranqueia o catálogo todo.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
          "car_ids": {"type": "array", "items": {"type": "string"}, "description": "Compara só estas versões (ex.: as recomendadas)"},
          "carroceria": {"type": "string", "enum": list(pricing.BODY)}, "marca": {"type": "string"},
@@ -294,8 +298,14 @@ def t_ranking_avaliacoes(st, args):
     out = ranking.ranking(body=args.get("carroceria"), brand=args.get("marca"), max_price=args.get("preco_max"), ids=set(ids) if ids else None,
                           limit=args.get("quantidade", 10 if not ids else len(ids)))
     if ids:
+        from .reviews import importers, youtube
         missing = [i for i in ids if i not in {r["car_id"] for r in out["ranking"]}]
         out["sem_avaliacao_ids"] = [f"{c['brand']} {c['model']} {c['version']}" if (c := pricing.car_by_id(i)) else f"{i} (id inexistente)" for i in missing]
+        ncap = importers.safety_for_all()
+        out["outros_dados_dos_sem_avaliacao"] = [
+            {"car_id": i, "latin_ncap": ncap.get(i) and {k: ncap[i][k] for k in ("score", "adult_pct", "child_pct", "vru_pct", "assist_pct", "source_url")},
+             "recalls_3_anos": len(importers.recalls_for(c)), "videos_youtube": youtube.videos_for(c, 3)}
+            for i in missing if (c := pricing.car_by_id(i))]
     for r in out["ranking"]:
         if r["especialistas"]:
             r["especialistas"]["itens"] = r["especialistas"]["itens"][:4]

@@ -1,0 +1,225 @@
+"""Open-data importers (Consumidor.gov.br, Latin NCAP, Inmetro PBEV, recalls) and YouTube links. Inputs are small
+synthetic files laid out like the real ones; nothing here is real data."""
+import copy
+import json
+import os
+import tempfile
+from datetime import date, datetime, timedelta, timezone
+
+os.environ.setdefault("CARROCERTO_DB", os.path.join(tempfile.mkdtemp(), "importers.db"))
+
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+from app import db, pricing  # noqa: E402
+from app.reviews import importers, ranking, store, youtube  # noqa: E402
+
+TODAY = date.today()
+TABLES = ("safety_ratings", "recalls", "pbev_consumption", "consumer_reputation", "expert_reviews", "youtube_videos")
+
+
+@pytest.fixture(autouse=True)
+def clean():
+    db.init_db()
+    importers.init()
+    youtube.init()
+
+    def wipe():
+        with db.session() as con:
+            for t in TABLES:
+                con.execute(f"DELETE FROM {t}")
+        pricing.catalog.cache_clear()
+    wipe()
+    yield
+    wipe()
+
+
+def state(**pr):
+    from app.main import DEFAULT_STATE
+    st = copy.deepcopy(DEFAULT_STATE)
+    st["p"]["pr"].update(pr)
+    return st
+
+
+# ---------------- Latin NCAP ----------------
+NCAP_TEXT = """TODOS OS RESULTADOS
+DESDE 2020
+MARCA MODELO AIRBAGS ESTRELAS
+CHEVROLET TRACKER * 6 91% 92% 54% 83%
+MITSUBISHI L200 / TRITON
+7 90% 91% 77% 92%
+CABINE SIMPLES
+HYUNDAI NOVO HB20 * 6 68% 75% 34% 65%
+desde VIN XXXX
+TOYOTA YARIS
+6 66% 64% 54% 58%
+SEDAN / HATCHBACK
+KIA K4 * 6 92% 90% 77% 84%
+FIAT ARGO / CRONOS 2 24% 10% 37% 7%
+HYUNDAI HB20 2 19% 10% 43% 14%
+até 02/06/2022 VIN YYYY
+"""
+
+
+def test_latin_ncap_parse_match_and_conflicts():
+    rows = importers.parse_latin_ncap_text(NCAP_TEXT)
+    names = [r["name"] for r in rows]
+    assert names == ["CHEVROLET TRACKER", "MITSUBISHI L200 / TRITON CABINE SIMPLES", "HYUNDAI NOVO HB20", "TOYOTA YARIS SEDAN / HATCHBACK",
+                     "KIA K4", "FIAT ARGO / CRONOS", "HYUNDAI HB20"]
+    assert rows[0]["note"] == "patrocinado pela montadora" and "VIN XXXX" in rows[2]["note"] and "VIN YYYY" in rows[6]["note"]
+    res = importers.import_latin_ncap(rows, today=TODAY)
+    # Kia is not in the catalog; 'Yaris' must not match 'Yaris Cross'
+    assert set(res["unmatched"]) == {"KIA K4", "TOYOTA YARIS SEDAN / HATCHBACK"}
+    assert set(res["conflicts"]) == {"HYUNDAI NOVO HB20", "HYUNDAI HB20"}  # two results for the same model
+    q = importers.queue()["safety"]
+    argo = next(r for r in q if r["model"].startswith("Argo"))
+    assert set(json.loads(argo["model_ids"])) >= {"fiat-argo-drive", "fiat-cronos-drive"}
+    assert importers.safety_for_all() == {}  # nothing reaches buyers before review
+
+
+def test_latin_ncap_changes_safety_attribute_and_warns():
+    importers.import_latin_ncap(importers.parse_latin_ncap_text(NCAP_TEXT), today=TODAY)
+    before = {r["id"]: r for r in pricing.recommend(state())}
+    for r in importers.queue()["safety"]:
+        if r["model"].startswith(("Argo", "Tracker")):
+            assert importers.review("safety", r["id"], True)
+    after = {r["id"]: r for r in pricing.recommend(state())}
+    argo, tracker = after["fiat-argo-drive"], after["gm-tracker-lt"]
+    seg = next(a for a in argo["explain"]["attributes"] if a["nome"] == "Segurança")
+    assert seg["nivel"] == "fraco" and "Latin NCAP" in seg["detalhe"]
+    assert any("proteção a adultos de só 24%" in w for w in argo["warn"])
+    assert argo["score"] < before["fiat-argo-drive"]["score"]
+    assert tracker["safety_test"]["adult_pct"] == 91 and not any("Latin NCAP" in w for w in tracker["warn"])
+    assert importers.ncap_score({"adult_pct": 91, "child_pct": 92, "vru_pct": 54, "assist_pct": 83}) == pytest.approx(82.2)
+
+
+# ---------------- Inmetro PBEV ----------------
+def pbev_row(*rows):
+    """One pdfplumber table row: each cell holds several vehicles separated by newlines, 33 columns."""
+    cols = [[] for _ in range(33)]
+    for r in rows:
+        vals = {1: r["brand"], 2: r["model"], 3: r["version"], 4: r["engine"], 5: r["prop"], 21: r.get("gc", "\\"), 22: r.get("gh", "\\"),
+                28: r.get("mj", "1,50"), 29: r.get("rng", "\\")}
+        for i in range(33):
+            cols[i].append(vals.get(i, "x"))
+    return [["\n".join(c) for c in cols]]
+
+
+def test_pbev_import_applies_strong_matches_only():
+    table = pbev_row({"brand": "FIAT", "model": "MOBI", "version": "LIKE 1.0", "engine": "1.0-6V", "prop": "Combustão", "gc": "14,5", "gh": "15,8"},
+                     {"brand": "CHEVROLET", "model": "ONIX", "version": "LT", "engine": "1.0T - 12V", "prop": "Combustão", "gc": "12,1", "gh": "15,3"},
+                     {"brand": "BYD", "model": "DOLPHIN MINI", "version": "GS", "engine": "Elétrico", "prop": "Elétrico", "mj": "0,41", "rng": "280"},
+                     {"brand": "VVWW", "model": "UNKNOWN", "version": "X", "engine": "1.0", "prop": "Combustão", "gc": "10,0", "gh": "11,0"})
+    rows = list(importers.parse_pbev_tables([table]))
+    assert len(rows) == 4 and rows[2]["mj_km"] == 0.41
+    res = importers.import_pbev(rows, "pbev-teste.pdf", today=TODAY)
+    assert res["approved"] >= 2 and res["unmatched"] == 1
+    mobi = pricing.car_by_id("fiat-mobi-like")
+    assert (mobi["kml_city"], mobi["kml_hwy"], mobi["consumption_source"]) == (14.5, 15.8, "inmetro_pbev")
+    mini = pricing.car_by_id("byd-dolphinmini-gs")
+    assert mini["kwh_100km"] == pytest.approx(11.4) and mini["ev_range_km"] == 280 and mini["consumption_source"] == "inmetro_pbev"
+    # a weak match waits for a person and does not touch the catalog until approved
+    pending = [r for r in importers.queue()["pbev"] if r["catalog_id"].startswith("gm-onix")]
+    if pending:
+        assert pricing.car_by_id(pending[0]["catalog_id"])["consumption_source"] == "estimate"
+        importers.review("pbev", pending[0]["id"], True)
+        assert pricing.car_by_id(pending[0]["catalog_id"])["consumption_source"] == "inmetro_pbev"
+    assert importers._undouble("VVWW") == "VW" and importers._undouble("AAUUDDII") == "AUDI" and importers._undouble("FIAT") == "FIAT"
+
+
+# ---------------- Consumidor.gov.br ----------------
+def cgov_csv(rows):
+    head = "Região;UF;Cidade;Sexo;Faixa Etária;Data Abertura;Data Resposta;Data Finalização;Tempo Resposta;Nome Fantasia;Segmento de Mercado;" \
+           "Área;Assunto;Grupo Problema;Problema;Como Comprou Contratou;Procurou Empresa;Respondida;Situação;Avaliação Reclamação;Nota do Consumidor"
+    d = (TODAY - timedelta(days=40)).strftime("%d/%m/%Y")
+    lines = [head] + [f"SE;SP;São Paulo;M;entre 31 a 40 anos;{d};{d};{d};3;{name};{seg};{area};x;x;x;Loja física;S;{resp};Finalizada avaliada;{ev};{nota}"
+                      for name, seg, area, resp, ev, nota in rows]
+    return "\n".join(lines).encode("latin-1").decode("latin-1")
+
+
+def test_consumidor_gov_aggregates_automakers_only():
+    auto = "Fabricantes - Eletroeletrônicos, Produtos de Telefonia e Informática, Automóveis"
+    rows = [("Hyundai", auto, "Veículos", "S", "Resolvida", "5")] * 30 + [("Hyundai", auto, "Veículos", "S", "Não Resolvida", "1")] * 10 \
+        + [("Hyundai", auto, "Veículos", "N", "Não Avaliada", "")] * 5 \
+        + [("Banco Hyundai Capital", "Bancos, Financeiras e Administradoras de Cartão", "Serviços Financeiros", "S", "Resolvida", "5")] * 50
+    res = importers.import_consumidor_gov(cgov_csv(rows), today=TODAY)
+    assert res["Hyundai"]["status"] == "approved"
+    row = store.queue("approved")["consumer"][0]
+    assert row["source"] == "consumidor_gov" and row["complaints"] == 45 and row["evaluated"] == 40  # the bank stays out
+    assert row["solved_pct"] == 75 and row["answered_pct"] == pytest.approx(88.9, abs=.1)
+    # index: (88.9*2 + consumer 0-10 (mean 4 of 1-5 -> 7.5) *10*3 + 75*3) / 80
+    assert row["ra_score"] == pytest.approx(importers.cgov_score(40 / 45 * 100, 4.0, 75), abs=.01)
+    b = ranking.build()["brands"]["Hyundai"]
+    assert b["fontes"][0]["fonte"] == "Consumidor.gov.br" and b["fonte"] == "Consumidor.gov.br"
+    with pytest.raises(ValueError):
+        list(importers.parse_consumidor_gov("a;b;c\n1;2;3"))
+
+
+def test_two_consumer_sources_are_combined():
+    rows = [("Hyundai", "Fabricantes", "Veículos", "S", "Resolvida", "5")] * 20
+    importers.import_consumidor_gov(cgov_csv(rows), today=TODAY)
+    store.upsert("consumer", {"source": "reclame_aqui", "brand": "Hyundai", "period_start": (TODAY - timedelta(days=200)).isoformat(),
+                              "period_end": (TODAY - timedelta(days=30)).isoformat(), "consumer_score": 5, "answered_pct": 100, "solved_pct": 60,
+                              "would_return_pct": 50, "evaluated": 20, "source_url": "https://www.reclameaqui.com.br/empresa/x/"}, "feed")
+    b = ranking.build()["brands"]["Hyundai"]
+    assert {f["fonte"] for f in b["fontes"]} == {"Reclame Aqui", "Consumidor.gov.br"}
+    assert min(f["nota"] for f in b["fontes"]) < b["nota"] < max(f["nota"] for f in b["fontes"])
+
+
+# ---------------- recalls ----------------
+def test_recalls_become_alerts():
+    d = (TODAY - timedelta(days=100)).strftime("%d/%m/%Y")
+    old = (TODAY - timedelta(days=5 * 365)).strftime("%d/%m/%Y")
+    text = f"Fornecedor;Produto;Data de Início;Quantidade;Defeito;Risco\nGM;Tracker;{d};12.345;Fixação do cinto;Lesões\nGM;Tracker;{old};100;x;y\n"
+    assert importers.import_recalls(text, today=TODAY) == {"approved": 2, "skipped": 0}
+    tracker = {r["id"]: r for r in pricing.recommend(state())}["gm-tracker-lt"]
+    assert any(w.startswith("1 recall nos últimos 3 anos") for w in tracker["warn"])
+    assert importers.recalls_for(pricing.car_by_id("gm-tracker-lt"))[0]["units"] == 12345
+    with pytest.raises(ValueError):
+        importers.import_recalls("x;y\n1;2\n")
+
+
+# ---------------- YouTube ----------------
+def test_youtube_links_are_curated_fresh_and_never_scored(monkeypatch, tmp_path):
+    (tmp_path / "youtube_channels.json").write_text(json.dumps({"channels": [
+        {"name": "Revista Teste", "id": "UCok", "verified": True}, {"name": "Não conferido", "id": "UCnope", "verified": False}]}))
+    monkeypatch.setattr(youtube, "DATA_DIR", tmp_path)
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.path)
+        if req.url.path.endswith("/search"):
+            items = [{"id": {"videoId": v}, "snippet": {"channelId": ch, "channelTitle": n, "title": t, "publishedAt": "2026-05-01T10:00:00Z"}}
+                     for v, ch, n, t in [("v1", "UCok", "Revista Teste", "Avaliação Chevrolet Tracker Premier: vale a pena?"),
+                                         ("v2", "UCnope", "Outro", "Avaliação Tracker"),          # channel not verified
+                                         ("v3", "UCok", "Revista Teste", "Tracker: preço e lançamento")]]  # not a review
+            return httpx.Response(200, json={"items": items})
+        return httpx.Response(200, json={"items": [{"id": "v1", "statistics": {"viewCount": "1234"}}]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert youtube.fetch_model("Chevrolet", "Tracker", client=client, key="k") == {"saved": 1}
+    car = pricing.car_by_id("gm-tracker-lt")
+    v = youtube.videos_for(car)
+    assert v == [{"titulo": "Avaliação Chevrolet Tracker Premier: vale a pena?", "canal": "Revista Teste", "publicado_em": "2026-05-01",
+                  "visualizacoes_no_youtube": 1234, "link": "https://www.youtube.com/watch?v=v1"}]
+    assert ranking.build()["cars"].get("gm-tracker-lt") is None  # videos alone never create a reputation
+    later = datetime.now(timezone.utc) + timedelta(days=31)
+    assert youtube.videos_for(car, now=later) == [] and youtube.purge_stale(now=later) == 1  # 30-day rule
+    with pytest.raises(RuntimeError):
+        monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+        youtube.fetch_model("Chevrolet", "Tracker", client=client)
+
+
+def test_admin_import_endpoint(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    monkeypatch.setattr(main, "ADMIN_TOKEN", "t")
+    c = TestClient(main.app)
+    d = (TODAY - timedelta(days=10)).isoformat()
+    csv_text = f"marca;modelo;data_inicio;defeito\nVolkswagen;Polo;{d};Freio\n".encode("latin-1")
+    r = c.post("/api/admin/reviews/import/recalls", files={"file": ("r.csv", csv_text)}, headers={"x-admin-token": "t"})
+    assert r.status_code == 200 and r.json()["approved"] == 1
+    assert c.post("/api/admin/reviews/import/recalls", files={"file": ("r.csv", b"a;b\n1;2")}, headers={"x-admin-token": "t"}).status_code == 422
+    body = c.get("/api/reviews/vw-polo-track").json()
+    assert body["recalls_36m"][0]["defect"] == "Freio" and body["videos"] == [] and body["consumption_source"] == "estimate"
+    q = c.get("/api/admin/reviews?status=approved", headers={"x-admin-token": "t"}).json()
+    assert {"consumer", "expert", "safety", "recall", "pbev"} <= set(q)

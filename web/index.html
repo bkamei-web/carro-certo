@@ -296,7 +296,8 @@ function oPerfil(){const ok=R.recs.filter(x=>x.score>=65),t=R.recs[0],cn=ok.filt
 function carCard(x,top){const sel=S.car===x.id;
  return`<article class="car${sel?' sel':''}"><div class="head"><div><div class="brand">${esc(x.brand)}</div><h3>${esc(x.model)}</h3><div class="ver">${esc(x.version)}</div></div><div class="match">${x.score}<small>${x.fit_label}</small></div></div>
  ${sil(x.body)}
- <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span><span>${x.consumption}</span></div>
+ <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span><span>${x.consumption}${x.consumption_source==='inmetro_pbev'?' (Inmetro)':''}</span></div>
+ ${x.safety_test?`<p class="hint">Latin NCAP: adultos ${x.safety_test.adult_pct}% · crianças ${x.safety_test.child_pct}% · pedestres ${x.safety_test.vru_pct}% · assistências ${x.safety_test.assist_pct}%</p>`:''}
  ${x.reputation?`<p class="hint" title="${esc(x.reputation.summary)}">Avaliações: <b>${x.reputation.score}/100</b> · ${esc(x.reputation.summary)}</p>`:''}
  ${top?`<ul class="why">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}${x.warn.map(w=>`<li class="w">${esc(w)}</li>`).join('')}</ul>${explain(x)}`:''}
  <div class="price"><div><span class="hint">Tabela${x.price_source==='estimate'?' (est.)':''}</span><br><b>${brl(x.price)}</b></div><span>Uso: ~${brl(x.monthly_use)}/mês<br>energia + revisão</span></div>

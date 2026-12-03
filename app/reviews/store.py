@@ -22,8 +22,12 @@ from ..offers.store import match_models, _norm
 
 SOURCES = {
     "reclame_aqui": {"kind": "consumer", "name": "Reclame Aqui", "domains": ["reclameaqui.com.br"]},
+    "consumidor_gov": {"kind": "consumer", "name": "Consumidor.gov.br", "domains": ["consumidor.gov.br"]},
     "autoesporte": {"kind": "expert", "name": "Autoesporte", "domains": ["autoesporte.globo.com"]},
     "quatrorodas": {"kind": "expert", "name": "Quatro Rodas", "domains": ["quatrorodas.abril.com.br"]},
+    # A reviewer's own stated score, typed in by a person who watched the video. Never data from the YouTube API
+    # (its policies forbid mixing API data into external scores); API results are only listed as links (youtube.py).
+    "youtube": {"kind": "expert", "name": "YouTube (canal especializado)", "domains": ["youtube.com", "youtu.be"]},
 }
 REVIEW_TYPES = ("avaliacao", "comparativo", "longa_duracao", "primeiras_impressoes")
 

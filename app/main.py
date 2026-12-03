@@ -379,8 +379,12 @@ def reviews_for_car(car_id: str):
     from .reviews import ranking
     if not pricing.car_by_id(car_id):
         raise HTTPException(404, "Versão não encontrada")
+    from .reviews import importers, youtube
+    car = pricing.car_by_id(car_id)
     rep = ranking.build()["cars"].get(car_id)
-    return {"car_id": car_id, "reputation": rep, "summary": ranking.describe(rep) if rep else "Sem avaliações aprovadas para esta versão."}
+    return {"car_id": car_id, "reputation": rep, "summary": ranking.describe(rep) if rep else "Sem avaliações aprovadas para esta versão.",
+            "safety_test": importers.safety_for_all().get(car_id), "recalls_36m": importers.recalls_for(car),
+            "consumption_source": car.get("consumption_source"), "videos": youtube.videos_for(car)}
 
 
 @app.post("/api/admin/reviews/ingest/{kind}")
@@ -394,17 +398,48 @@ async def admin_reviews_ingest(kind: Literal["consumer", "expert"], file: Upload
 @app.get("/api/admin/reviews")
 def admin_reviews(status: str = "needs_review", x_admin_token: str = Header("")):
     _auth(x_admin_token)
-    from .reviews import store as reviews_store
-    return reviews_store.queue(status)
+    from .reviews import store as reviews_store, importers
+    return {**reviews_store.queue(status), **importers.queue(status)}
 
 
 @app.post("/api/admin/reviews/{kind}/{item_id}/review")
-def admin_reviews_review(kind: Literal["consumer", "expert"], item_id: int, x: Review, x_admin_token: str = Header("")):
+def admin_reviews_review(kind: Literal["consumer", "expert", "safety", "recall", "pbev"], item_id: int, x: Review, x_admin_token: str = Header("")):
     _auth(x_admin_token)
-    from .reviews import store as reviews_store
-    if not reviews_store.review(kind, item_id, x.decision == "approved", x.reviewer):
+    from .reviews import store as reviews_store, importers
+    fn = reviews_store.review if kind in ("consumer", "expert") else importers.review
+    if not fn(kind, item_id, x.decision == "approved", x.reviewer):
         raise HTTPException(404, "Item não encontrado")
     return {"id": item_id, "status": x.decision}
+
+
+@app.post("/api/admin/reviews/import/{kind}")
+async def admin_reviews_import(kind: Literal["consumidor_gov", "latin_ncap", "pbev", "recalls"], file: UploadFile, x_admin_token: str = Header("")):
+    """Open-data files downloaded by a person: Consumidor.gov.br monthly CSV, Latin NCAP results PDF, Inmetro PBEV PDF,
+    recall campaigns CSV. See app/reviews/importers.py."""
+    _auth(x_admin_token)
+    from .reviews import importers
+    raw = await file.read()
+    try:
+        if kind in ("latin_ncap", "pbev"):
+            text, tables = importers.read_pdf(raw)
+            return (importers.import_latin_ncap(importers.parse_latin_ncap_text(text)) if kind == "latin_ncap"
+                    else importers.import_pbev(importers.parse_pbev_tables(tables), file.filename or "pbev.pdf"))
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:  # the government CSVs are often Latin-1
+            text = raw.decode("latin-1")
+        return importers.import_consumidor_gov(text) if kind == "consumidor_gov" else importers.import_recalls(text)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/admin/reviews/youtube")
+def admin_reviews_youtube(brand: str | None = None, x_admin_token: str = Header("")):
+    """Refreshes review-video links from curated channels (YouTube Data API, YOUTUBE_API_KEY). Links only, never scored."""
+    _auth(x_admin_token)
+    from .reviews import youtube
+    threading.Thread(target=youtube.main, args=((["--brand", brand] if brand else []),), daemon=True).start()
+    return {"started": True, "brand": brand or "all"}
 
 
 @app.post("/api/admin/reviews/collect")
