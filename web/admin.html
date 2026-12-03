@@ -156,7 +156,8 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
     </section>
 
     <section class="card">
-      <header><div class="grow"><h2>Fichas técnicas oficiais</h2><p class="muted small">Dimensões, porta-malas, potência, tela, equipamentos e assistências de cada versão, lidos da ficha da montadora. Só entra o número que aparece no texto da ficha; o resto fica em branco.</p></div>
+      <header><div class="grow"><h2>Fichas técnicas oficiais</h2><p class="muted small">Dimensões, porta-malas, potência, tela, equipamentos e assistências de cada versão, lidos da ficha da montadora. Só entra o número que aparece no texto da ficha; o resto fica em branco.</p>
+        <p class="small"><b>A ficha é uma página, não um PDF?</b> Abra a página, aperte <b>Ctrl+P</b> e escolha <b>Salvar como PDF</b>. Depois use <b>Enviar PDF</b> na linha do modelo.</p></div>
         <button class="btn primary" id="specCollect">Buscar fichas nos sites oficiais</button></header>
       <div class="imp" style="margin-bottom:12px">
         <h3>Enviar ficha de qualquer modelo</h3>
@@ -377,9 +378,10 @@ $("#yt").onclick = async () => {
 const ST = {ok: "lida", bloqueado: "site bloqueia: envie o PDF", nao_encontrado: "ficha não achada no site", sem_ficha: "documento sem ficha", erro: "erro", robots: "site não permite robôs: envie o PDF"};
 let SPECS = [];
 const NEEDS = {bloqueado: 1, robots: 1, nao_encontrado: 1, sem_ficha: 1, erro: 1};
-function googleLink(m) {
+function googleLink(m, anywhere) {
+  // No year and no "PDF only": most automakers show the sheet as a web page, and many never write the model year in it.
   const site = (m.dominios || [])[0];
-  const q = `ficha técnica ${m.marca} ${m.modelo} ${new Date().getFullYear() + 1} filetype:pdf` + (site ? ` site:${site}` : "");
+  const q = `${m.marca} ${m.modelo} ficha técnica` + (site && !anywhere ? ` site:${site}` : "");
   return "https://www.google.com/search?q=" + encodeURIComponent(q);
 }
 async function loadSpecs() {
@@ -401,7 +403,8 @@ function renderSpecs() {
     const pdf = d && d.url && !d.url.startsWith("upload:") ? d.url : null;
     const act = [
       blocked && pdf ? `<a class="btn sm primary" href="${esc(pdf)}" target="_blank" rel="noopener">Baixar PDF</a>` : "",
-      !blocked || !pdf ? `<a class="btn sm" href="${googleLink(m)}" target="_blank" rel="noopener">Procurar no Google</a>` : "",
+      !blocked || !pdf ? `<a class="btn sm" href="${googleLink(m)}" target="_blank" rel="noopener" title="Busca a ficha no site da montadora">Procurar no site da marca</a>` : "",
+      (m.dominios || []).length ? `<a class="small" href="${googleLink(m, true)}" target="_blank" rel="noopener" title="Se o site da marca não tiver a ficha">ou na web toda</a>` : "",
       `<label class="btn sm" style="position:relative">Enviar PDF<input type="file" accept=".pdf,application/pdf" data-i="${SPECS.indexOf(m)}" class="rowUpload" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>`
     ].filter(Boolean).join(" ");
     return `<tr><td><b>${esc(m.marca)} ${esc(m.modelo)}</b></td><td>${m.com_ficha} de ${m.versoes}${m.campos ? ` · até ${m.campos} itens` : ""}</td>
