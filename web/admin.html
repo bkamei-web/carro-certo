@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Carro Certo · Administração</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Admin: same tokens as the buyer site (web/index.html). */
+:root{
+  --bg:#EEF0F2; --surface:#FFFFFF; --surface-2:#F6F7F8; --ink:#1F2429; --muted:#59626B; --line:#D8DCE0;
+  --accent:#D9482B; --accent-ink:#FFFFFF; --accent-soft:#FBE7E1;
+  --good:#1D7A4C; --good-soft:#E1F2E8; --warn:#9A5B00; --warn-soft:#FBEFD8; --bad:#B42318; --bad-soft:#FDE8E6;
+  --plate:#1F3F9A; --plate-ink:#FFFFFF;
+  --f-display:"Poppins",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#111417; --surface:#1A1E22; --surface-2:#22272C; --ink:#E8EAEC; --muted:#9BA4AC; --line:#2F353B;
+  --accent:#EF6A4B; --accent-ink:#1B0C08; --accent-soft:#3A2019;
+  --good:#5BC489; --good-soft:#15301F; --warn:#E5A54A; --warn-soft:#34270F; --bad:#F08A80; --bad-soft:#3A1A17;
+  --plate:#3A5FC4; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body);padding:0 16px 64px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.25;text-wrap:balance}
+h1{font-size:1.4rem}h2{font-size:1.08rem}h3{font-size:.95rem}
+p{margin:0}
+.wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.num,td{font-variant-numeric:tabular-nums}
+a{color:var(--accent)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;align-items:center;gap:14px;padding:22px 0 4px;flex-wrap:wrap}
+.plate{display:inline-flex;flex-direction:column;border:2px solid var(--ink);border-radius:6px;overflow:hidden;background:#fff;color:#111}
+.plate .band{background:var(--plate);color:var(--plate-ink);font:600 8px/1 var(--f-body);letter-spacing:.18em;text-align:center;padding:3px 0}
+.plate .code{font:700 17px/1 var(--f-display);letter-spacing:.08em;padding:4px 10px 3px}
+header .grow{flex:1}
+.muted{color:var(--muted)}.small{font-size:.85rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card > header{padding:0 0 12px;gap:8px}
+.btn{border:1px solid var(--line);background:var(--surface-2);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.good{background:var(--good-soft);color:var(--good);border-color:transparent}
+.btn.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.btn.sm{padding:5px 10px;font-size:.85rem}
+.btn:disabled{opacity:.5;cursor:default}
+input[type=password],input[type=text],select{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;min-width:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--surface-2);border-radius:8px;padding:10px 12px}
+.stat b{display:block;font:600 1.3rem/1.2 var(--f-display)}
+.stat span{font-size:.82rem;color:var(--muted)}
+.imports{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.imp{border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--surface-2)}
+.imp p{font-size:.86rem;color:var(--muted)}
+.imp input[type=file]{font-size:.82rem;max-width:100%}
+.result{font-size:.86rem;border-radius:8px;padding:8px 10px;white-space:pre-line}
+.result.ok{background:var(--good-soft);color:var(--good)}
+.result.err{background:var(--bad-soft);color:var(--bad)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+.tabs button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:.88rem}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs .count{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:.78rem;font-weight:600;text-align:center}
+.items{display:flex;flex-direction:column;gap:8px}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--surface)}
+.item.conflict{border-color:var(--warn)}
+.item h3{margin-bottom:2px}
+.item .facts{font-size:.88rem}
+.item .why{font-size:.82rem;color:var(--warn);margin-top:4px}
+.item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:.75rem;font-weight:600;background:var(--surface-2);color:var(--muted);margin-left:6px;vertical-align:1px}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.bar .grow{flex:1}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:.9rem;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.hidden{display:none!important}
+@media (max-width:640px){.item{grid-template-columns:auto 1fr}.item .acts{grid-column:1/-1;justify-content:flex-start}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="plate" aria-hidden="true"><span class="band">BRASIL</span><span class="code">ADM 1N</span></div>
+    <div class="grow"><h1>Carro Certo · Administração</h1><p class="muted small">Importar dados abertos e revisar o que entra na nota dos carros.</p></div>
+    <button class="btn sm hidden" id="logout">Sair</button>
+  </header>
+
+  <section class="card" id="login">
+    <h2>Entrar</h2>
+    <p class="muted small" style="margin:6px 0 12px">Use a senha que você colocou na variável <code>CARROCERTO_ADMIN_TOKEN</code> da Railway.</p>
+    <form class="row" id="loginForm">
+      <label class="sr" for="token" style="position:absolute;left:-9999px">Senha de administração</label>
+      <input type="password" id="token" placeholder="Senha de administração" autocomplete="current-password" style="flex:1;min-width:220px" required>
+      <button class="btn primary">Entrar</button>
+    </form>
+    <p class="result err hidden" id="loginErr" style="margin-top:10px"></p>
+  </section>
+
+  <div id="app" class="hidden wrap" style="padding:0">
+    <section class="card">
+      <header><h2 class="grow">Situação</h2><button class="btn sm" id="refresh">Atualizar</button></header>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section class="card">
+      <header><div class="grow"><h2>Importar arquivos</h2><p class="muted small">Baixe o arquivo no site oficial e envie aqui. Nada vai para os compradores sem passar pelas regras de revisão.</p></div></header>
+      <div class="imports">
+        <div class="imp" data-kind="consumidor_gov">
+          <h3>Consumidor.gov.br</h3>
+          <p>CSV mensal de reclamações. No site: Indicadores → Dados Abertos. Vira a nota dos consumidores por marca.</p>
+          <p><a href="https://www.consumidor.gov.br/pages/dadosabertos/externo/" target="_blank" rel="noopener">Abrir página de download</a></p>
+          <input type="file" accept=".csv,text/csv"><button class="btn primary">Enviar CSV</button><div class="result hidden"></div>
+        </div>
+        <div class="imp" data-kind="latin_ncap">
+          <h3>Latin NCAP</h3>
+          <p>PDF "todos os resultados desde 2020". Substitui a nota de segurança. Todo resultado passa pela fila de revisão.</p>
+          <p><a href="https://www.latinncap.com/data/descargas/LatinNCAP_todos_os_resultados_desde_2020.pdf" target="_blank" rel="noopener">Baixar PDF</a></p>
+          <input type="file" accept=".pdf,application/pdf"><button class="btn primary">Enviar PDF</button><div class="result hidden"></div>
+        </div>
+        <div class="imp" data-kind="pbev">
+          <h3>Inmetro (PBEV)</h3>
+          <p>PDF da tabela de consumo. Versões que batem com segurança entram direto; as parecidas vão para revisão.</p>
+          <p><a href="https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular" target="_blank" rel="noopener">Abrir página do Inmetro</a></p>
+          <input type="file" accept=".pdf,application/pdf"><button class="btn primary">Enviar PDF</button><div class="result hidden"></div>
+        </div>
+        <div class="imp" data-kind="recalls">
+          <h3>Recalls</h3>
+          <p>CSV com colunas marca; modelo; data_inicio; quantidade; defeito; risco (ou a base da Senacon). Vira alerta nos carros.</p>
+          <p><a href="https://dados.mj.gov.br/dataset/recall-campanhas-de-chamamento" target="_blank" rel="noopener">Base da Senacon</a></p>
+          <input type="file" accept=".csv,text/csv"><button class="btn primary">Enviar CSV</button><div class="result hidden"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <header>
+        <div class="grow"><h2>Revisão</h2><p class="muted small">Aprove só o que confere com a fonte. Itens com borda amarela têm outro resultado para o mesmo modelo.</p></div>
+        <label class="small muted" for="status">Mostrar</label>
+        <select id="status"><option value="needs_review">Aguardando revisão</option><option value="approved">Aprovados</option><option value="rejected">Rejeitados</option></select>
+      </header>
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="bar">
+        <label class="row small"><input type="checkbox" id="all"> Selecionar visíveis</label>
+        <button class="btn sm good" id="bulkOk" disabled>Aprovar selecionados</button>
+        <button class="btn sm bad" id="bulkNo" disabled>Rejeitar selecionados</button>
+        <span class="grow"></span>
+        <input type="text" id="filter" placeholder="Filtrar por marca ou modelo" style="width:220px">
+      </div>
+      <div class="items" id="items"></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm hidden" id="more">Mostrar mais</button></div>
+    </section>
+
+    <section class="card">
+      <header><div class="grow"><h2>Vídeos do YouTube</h2><p class="muted small">Atualiza sozinho toda semana quando a <code>YOUTUBE_API_KEY</code> está configurada. Os vídeos aparecem como links e nunca mudam a nota.</p></div>
+        <button class="btn" id="yt">Atualizar agora</button></header>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nf = (v, d = 1) => v == null ? "—" : Number(v).toLocaleString("pt-BR", {maximumFractionDigits: d});
+const dt = s => s ? s.slice(0, 10).split("-").reverse().join("/") : "—";
+let TOKEN = "";
+try { TOKEN = sessionStorage.getItem("cc_admin") || ""; } catch (e) {}
+let QUEUE = {}, CAT = {}, TAB = "safety", SHOWN = 40;
+
+const KINDS = [
+  ["safety", "Segurança (Latin NCAP)"], ["pbev", "Consumo (Inmetro)"], ["consumer", "Consumidores"],
+  ["expert", "Especialistas"], ["recall", "Recalls"]];
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3200); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {...(opts.headers || {}), "x-admin-token": TOKEN}});
+  if (r.status === 403) { logout(); throw new Error("Senha inválida ou área de administração desativada."); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || `Erro ${r.status}`);
+  return body;
+}
+
+function logout() {
+  TOKEN = ""; try { sessionStorage.removeItem("cc_admin"); } catch (e) {}
+  $("#app").classList.add("hidden"); $("#logout").classList.add("hidden"); $("#login").classList.remove("hidden");
+}
+
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  TOKEN = $("#token").value.trim();
+  $("#loginErr").classList.add("hidden");
+  try { await api("/api/admin/reviews?status=needs_review"); start(); }
+  catch (err) { $("#loginErr").textContent = err.message; $("#loginErr").classList.remove("hidden"); }
+});
+$("#logout").onclick = logout;
+
+async function start() {
+  try { sessionStorage.setItem("cc_admin", TOKEN); } catch (e) {}
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); $("#logout").classList.remove("hidden");
+  const cat = await fetch("/api/catalog").then(r => r.json());
+  CAT = Object.fromEntries(cat.items.map(c => [c.id, c]));
+  await refresh();
+}
+
+async function refresh() {
+  const [health, pending, approved] = await Promise.all([
+    fetch("/api/health").then(r => r.json()), api("/api/admin/reviews?status=needs_review"), api("/api/admin/reviews?status=approved")]);
+  const n = o => KINDS.reduce((s, [k]) => s + (o[k] || []).length, 0);
+  $("#stats").innerHTML = [
+    [n(pending), "aguardando revisão"],
+    [(approved.safety || []).length, "testes Latin NCAP aprovados"],
+    [(approved.pbev || []).length, "consumos do Inmetro aplicados"],
+    [(approved.consumer || []).length, "períodos de consumidores"],
+    [(approved.recall || []).length, "recalls"],
+    [health.synthetic_share >= .99 ? "Simulado" : nf(health.listings, 0), health.synthetic_share >= .99 ? "mercado de usados (demonstração)" : "anúncios de usados"],
+  ].map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  await loadQueue();
+}
+
+async function loadQueue() {
+  QUEUE = await api(`/api/admin/reviews?status=${$("#status").value}`);
+  SHOWN = 40;
+  renderTabs(); renderItems();
+}
+
+function renderTabs() {
+  $("#tabs").innerHTML = KINDS.map(([k, label]) =>
+    `<button role="tab" aria-selected="${k === TAB}" data-tab="${k}">${esc(label)}<span class="count">${(QUEUE[k] || []).length}</span></button>`).join("");
+  $$("#tabs button").forEach(b => b.onclick = () => { TAB = b.dataset.tab; SHOWN = 40; renderTabs(); renderItems(); });
+}
+
+const carName = id => CAT[id] ? `${CAT[id].brand} ${CAT[id].model} ${CAT[id].version}` : id;
+const reasons = r => { try { return JSON.parse(r.review_reasons || "[]"); } catch (e) { return []; } };
+
+function describe(kind, r) {
+  if (kind === "safety") {
+    const ids = JSON.parse(r.model_ids || "[]");
+    return {title: `${r.brand} ${r.model}`, conflict: reasons(r).some(x => x.includes("mais de um resultado")),
+      facts: `Adultos <b>${nf(r.adult_pct, 0)}%</b> · Crianças <b>${nf(r.child_pct, 0)}%</b> · Pedestres e ciclistas <b>${nf(r.vru_pct, 0)}%</b> · Assistências <b>${nf(r.assist_pct, 0)}%</b> · ${r.airbags} airbags`
+        + (r.note ? `<br><span class="muted">${esc(r.note)}</span>` : "")
+        + `<br><span class="muted">Vale para: ${esc(ids.map(carName).join(", "))}</span>`
+        + (r.source_url ? ` · <a href="${esc(r.source_url)}" target="_blank" rel="noopener">fonte</a>` : "")};
+  }
+  if (kind === "pbev") {
+    const c = CAT[r.catalog_id] || {}, ev = r.kwh_100km != null;
+    const now = ev ? `${nf(c.kwh_100km)} kWh/100 km` : `${nf(c.kml_city)} / ${nf(c.kml_hwy)} km/l`;
+    const neu = ev ? `${nf(r.kwh_100km)} kWh/100 km, autonomia ${nf(r.ev_range_km, 0)} km` : `${nf(r.kml_city)} / ${nf(r.kml_hwy)} km/l (cidade / estrada)`;
+    return {title: carName(r.catalog_id),
+      facts: `Inmetro: <b>${esc(r.pbev_model)} ${esc(r.pbev_version)}</b> → ${neu}<br><span class="muted">Hoje no catálogo: ${now}${c.consumption_source === "inmetro_pbev" ? " (Inmetro)" : " (estimativa)"} · semelhança da versão ${nf(r.match_score, 2)} · tabela ${esc(r.table_ref)}</span>`};
+  }
+  if (kind === "consumer") {
+    const src = {reclame_aqui: "Reclame Aqui", consumidor_gov: "Consumidor.gov.br"}[r.source] || r.source;
+    return {title: `${r.brand} · ${src}`, facts: `Nota <b>${nf(r.ra_score)}</b>/10 · resolvidas ${nf(r.solved_pct)}% · respondidas ${nf(r.answered_pct)}%`
+      + (r.would_return_pct != null ? ` · voltariam ${nf(r.would_return_pct)}%` : "")
+      + `<br><span class="muted">${nf(r.evaluated, 0)} avaliadas de ${nf(r.complaints, 0)} reclamações · ${dt(r.period_start)} a ${dt(r.period_end)}</span>`
+      + (r.source_url ? ` · <a href="${esc(r.source_url)}" target="_blank" rel="noopener">fonte</a>` : "")};
+  }
+  if (kind === "expert") {
+    const score = r.score_raw != null ? `${nf(r.score_raw)}/${nf(r.score_scale, 0)}` : `${r.position}º de ${r.n_compared}`;
+    return {title: `${r.brand} ${r.model}${r.version ? " " + r.version : ""}`, facts: `${esc(r.source)} · ${esc(r.review_type)} de ${dt(r.published_on)} · nota <b>${score}</b>`
+      + (r.verdict ? `<br>${esc(r.verdict)}` : "") + (r.url ? `<br><a href="${esc(r.url)}" target="_blank" rel="noopener">abrir matéria</a>` : "")};
+  }
+  return {title: `${r.brand} ${r.model || ""}`, facts: `Início ${dt(r.started_on)} · ${r.units ? nf(r.units, 0) + " unidades" : "unidades não informadas"}`
+    + (r.defect ? `<br>${esc(r.defect)}` : "") + (r.risk ? `<br><span class="muted">Risco: ${esc(r.risk)}</span>` : "")};
+}
+
+function visible() {
+  const q = $("#filter").value.trim().toLowerCase();
+  return (QUEUE[TAB] || []).filter(r => !q || JSON.stringify(r).toLowerCase().includes(q) || (r.catalog_id && carName(r.catalog_id).toLowerCase().includes(q)));
+}
+
+function renderItems() {
+  const list = visible(), status = $("#status").value;
+  $("#items").innerHTML = list.length ? list.slice(0, SHOWN).map(r => {
+    const d = describe(TAB, r), why = reasons(r);
+    const acts = status === "needs_review"
+      ? `<button class="btn sm good" data-act="approved" data-id="${r.id}">Aprovar</button><button class="btn sm bad" data-act="rejected" data-id="${r.id}">Rejeitar</button>`
+      : status === "approved" ? `<button class="btn sm bad" data-act="rejected" data-id="${r.id}">Desfazer (rejeitar)</button>`
+      : `<button class="btn sm good" data-act="approved" data-id="${r.id}">Aprovar</button>`;
+    return `<article class="item${d.conflict ? " conflict" : ""}">
+      <input type="checkbox" class="sel" data-id="${r.id}" aria-label="Selecionar ${esc(d.title)}">
+      <div><h3>${esc(d.title)}${d.conflict ? '<span class="pill warn">mais de um resultado</span>' : ""}${r.reviewed_by ? `<span class="pill good">${esc(r.reviewed_by)}</span>` : ""}</h3>
+        <div class="facts">${d.facts}</div>${why.length && status === "needs_review" ? `<div class="why">${why.map(esc).join(" · ")}</div>` : ""}</div>
+      <div class="acts">${acts}</div></article>`;
+  }).join("") : `<p class="muted">Nada aqui.</p>`;
+  $("#more").classList.toggle("hidden", list.length <= SHOWN);
+  $("#all").checked = false; syncBulk();
+  $$("#items [data-act]").forEach(b => b.onclick = () => decide([+b.dataset.id], b.dataset.act));
+  $$("#items .sel").forEach(c => c.onchange = syncBulk);
+}
+
+function syncBulk() { const n = $$("#items .sel:checked").length; $("#bulkOk").disabled = $("#bulkNo").disabled = !n; }
+$("#all").onchange = e => { $$("#items .sel").forEach(c => c.checked = e.target.checked); syncBulk(); };
+$("#bulkOk").onclick = () => decide($$("#items .sel:checked").map(c => +c.dataset.id), "approved");
+$("#bulkNo").onclick = () => decide($$("#items .sel:checked").map(c => +c.dataset.id), "rejected");
+$("#more").onclick = () => { SHOWN += 40; renderItems(); };
+$("#filter").oninput = () => { SHOWN = 40; renderItems(); };
+$("#status").onchange = loadQueue;
+$("#refresh").onclick = () => refresh().then(() => toast("Atualizado."));
+
+async function decide(ids, decision) {
+  let ok = 0;
+  for (const id of ids) {
+    try { await api(`/api/admin/reviews/${TAB}/${id}/review`, {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({decision, reviewer: "admin"})}); ok++; } catch (e) { toast(e.message); break; }
+  }
+  toast(`${ok} ${ok === 1 ? "item" : "itens"} ${decision === "approved" ? "aprovado" : "rejeitado"}${ok === 1 ? "" : "s"}.`);
+  await refresh();
+}
+
+function summarize(kind, r) {
+  if (kind === "consumidor_gov") {
+    const e = Object.entries(r);
+    if (!e.length) return "Nenhuma montadora do catálogo encontrada no arquivo.";
+    return `${e.length} marca(s):\n` + e.map(([b, v]) => `${b}: ${v.status === "approved" ? "atualizada" : v.status === "needs_review" ? "na fila de revisão" : "ignorada"}${v.reasons && v.reasons.length ? " (" + v.reasons.join("; ") + ")" : ""}`).join("\n");
+  }
+  if (kind === "latin_ncap") return `${r.needs_review} resultado(s) na fila de revisão.`
+    + (r.conflicts && r.conflicts.length ? `\nModelos com mais de um resultado (revise com atenção): ${[...new Set(r.conflicts)].join(", ")}.` : "")
+    + (r.unmatched && r.unmatched.length ? `\nFora do catálogo (ignorados): ${r.unmatched.length}.` : "");
+  if (kind === "pbev") return `${r.approved} versão(ões) com consumo oficial aplicado.\n${r.needs_review} na fila de revisão.\n${r.unmatched} fora do catálogo (ignoradas).`;
+  return `${r.approved} recall(s) registrados. ${r.skipped} linha(s) ignoradas (marca fora do catálogo ou data inválida).`;
+}
+
+$$(".imp").forEach(box => {
+  const kind = box.dataset.kind, input = box.querySelector("input"), btn = box.querySelector("button"), out = box.querySelector(".result");
+  btn.onclick = async () => {
+    if (!input.files.length) { toast("Escolha o arquivo primeiro."); return; }
+    const fd = new FormData(); fd.append("file", input.files[0]);
+    btn.disabled = true; btn.textContent = "Enviando…"; out.className = "result hidden";
+    try {
+      const r = await api(`/api/admin/reviews/import/${kind}`, {method: "POST", body: fd});
+      out.textContent = summarize(kind, r); out.className = "result ok";
+      await refresh();
+    } catch (e) { out.textContent = e.message; out.className = "result err"; }
+    btn.disabled = false; btn.textContent = kind.endsWith("ncap") || kind === "pbev" ? "Enviar PDF" : "Enviar CSV";
+  };
+});
+
+$("#yt").onclick = async () => {
+  try { await api("/api/admin/reviews/youtube", {method: "POST"}); toast("Atualização dos vídeos começou. Leva alguns minutos."); }
+  catch (e) { toast(e.message); }
+};
+
+if (TOKEN) start().catch(() => logout());
+</script>
+</body>
+</html>

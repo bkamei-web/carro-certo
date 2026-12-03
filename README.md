@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 68 tests (offline; Banco Central, page captures, Claude and providers are mocked)
+pytest -q                              # 69 tests (offline; Banco Central, page captures, Claude and providers are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto   # or deploy on Railway (below)
 ```
 
@@ -22,7 +22,9 @@ The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the 
    - `YOUTUBE_API_KEY`: optional; review videos are then refreshed weekly inside the app.
    - Leave `CARROCERTO_SYNTHETIC` unset while there are no licensed market feeds: the used-car valuation runs on a synthetic market and the site says so.
    - `CARROCERTO_VAULT_KEY` and `CARROCERTO_HASH_SALT` are optional: if unset they are generated on first start and kept in `/srv/state/secrets.json`. Back up the volume: losing them makes stored plate hashes unreadable.
-4. Service → **Settings → Networking → Generate Domain** for a public `https://….up.railway.app` address (WhatsApp needs HTTPS), or add your own domain.
+4. Click the service card → **Settings → Networking → Public Networking → Generate Domain** for a public `https://….up.railway.app` address (WhatsApp needs HTTPS), or add your own domain.
+
+5. Open `https://<your-domain>/admin` and sign in with `CARROCERTO_ADMIN_TOKEN`: upload the Consumidor.gov.br CSV, the Latin NCAP and Inmetro PDFs and recall CSVs, and approve or reject the review queues (one by one or in bulk).
 
 The first start builds a synthetic market of ~42k listings (about a minute). Chromium for the offer crawler makes the image large; the crawler runs only with `CARROCERTO_OFFER_CRAWL=weekly`.
 
