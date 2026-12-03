@@ -48,7 +48,7 @@ curl -X POST localhost:8000/api/chat -H 'content-type: application/json' \
 | `simular_pagamento_e_custos` | Cash vs. CDC vs. automaker rate, insurance, IPVA, energy, total cost of ownership |
 | `comparar_custo_total` | Total cost of ownership for up to 5 versions |
 | `comparar_propostas` | Ranks dealer offers by real cost |
-| `ranking_avaliacoes` | Ranks versions by expert reviews (Autoesporte, Quatro Rodas) and the brand's Reclame Aqui reputation |
+| `ranking_avaliacoes` | Ranks versions by expert reviews (Autoesporte, Quatro Rodas, Autoentusiastas) and the brand's Reclame Aqui reputation |
 | `registrar_oferta_recebida` | Saves a real offer to the market base (only with the buyer's permission) |
 
 - **Sessions:** one per `session_id` (e.g. the WhatsApp number), stored in SQLite (`agent_sessions`): conversation history plus the buyer's data. The history is append-only and Claude's turns are stored unchanged, as the API requires for thinking blocks.
@@ -98,7 +98,7 @@ Each catalog version gets a **reputation from 0 to 100** built from two kinds of
 
 | Source | What it measures | Level |
 |---|---|---|
-| **Autoesporte, Quatro Rodas** (experts) | The car: road tests, comparisons, long-term tests | Version, or the whole model |
+| **Autoesporte, Quatro Rodas, Autoentusiastas** (experts) | The car: road tests, comparisons, long-term tests | Version, or the whole model |
 | **Reclame Aqui** (owners) | The automaker's after-sales service: warranty, recalls, dealer network | Brand |
 
 **Experts (0-10).** Each review is put on 0-10 (a comparison place becomes a score: 1st of *n* = 10, last = 6) and weighted:

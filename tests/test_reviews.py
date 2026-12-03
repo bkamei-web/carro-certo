@@ -219,3 +219,10 @@ def test_collector_sends_everything_to_review():
     assert sent[0]["tools"][0]["allowed_domains"] == ["reclameaqui.com.br"]
     assert sent[1]["output_config"]["format"]["type"] == "json_schema"
     assert ranking.build()["brands"] == {}  # not shown to buyers until approved
+
+
+def test_autoentusiastas_is_an_expert_source_with_its_domain():
+    src = store.SOURCES["autoentusiastas"]
+    assert src["kind"] == "expert" and src["domains"] == ["autoentusiastas.com.br"]
+    from app.reviews import collect
+    assert "autoentusiastas" in collect.EXPERT["properties"]["reviews"]["items"]["properties"]["source"]["enum"]
