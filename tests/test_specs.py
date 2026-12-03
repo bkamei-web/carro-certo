@@ -138,12 +138,15 @@ def fake_claude(responses):
 
 def test_collect_uses_official_sites_only_and_never_works_around_a_refusal(monkeypatch):
     monkeypatch.setattr(collect, "robots_allows", lambda url: True)
-    client = fake_claude(["achados", {"sources": [{"url": "https://blog-de-carros.com/creta.pdf", "kind": "pdf", "model_year": 2027}]}])
+    blog = {"url": "https://blog-de-carros.com/creta.pdf", "kind": "pdf", "model_year": 2027, "publisher": "terceiro"}
+    aggregator = {"url": "https://www.carrosnaweb.com.br/creta.pdf", "kind": "pdf", "model_year": 2027, "publisher": "montadora"}
+    # official pass finds only a blog; the web-wide pass refuses third-party documents and the aggregator blocklist
+    client = fake_claude(["achados", {"sources": [blog]}, "achados", {"sources": [blog, aggregator]}])
     assert collect.collect_model("Hyundai", "Creta", ["hyundai.com.br"], client=client) == {"status": "nao_encontrado"}
     calls = []
     http = httpx.Client(transport=httpx.MockTransport(lambda req: calls.append(str(req.url)) or httpx.Response(403)))
-    client = fake_claude(["achados", {"sources": [{"url": "https://www.hyundai.com.br/a.pdf", "kind": "pdf", "model_year": 2027},
-                                                   {"url": "https://www.hyundai.com.br/b.pdf", "kind": "pdf", "model_year": 2026}]}])
+    client = fake_claude(["achados", {"sources": [{"url": "https://www.hyundai.com.br/a.pdf", "kind": "pdf", "model_year": 2027, "publisher": "montadora"},
+                                                   {"url": "https://www.hyundai.com.br/b.pdf", "kind": "pdf", "model_year": 2026, "publisher": "montadora"}]}])
     assert collect.collect_model("Hyundai", "Creta", ["hyundai.com.br"], client=client, http=http) == {"status": "bloqueado"}
     assert calls == ["https://www.hyundai.com.br/a.pdf"]  # stops at the first refusal
     cov = {(m["marca"], m["modelo"]): m for m in store.coverage()}
@@ -179,6 +182,16 @@ def test_schemas_stay_within_the_api_union_limit():
     back = extract.to_internal(to_wire(creta_extraction()))
     orig = creta_extraction()
     assert back["versions"][0]["specs"]["cluster_in"]["value"] == orig["versions"][0]["specs"]["cluster_in"]["value"]
+
+
+def test_web_wide_pass_takes_the_automakers_own_sheet_hosted_elsewhere(monkeypatch):
+    monkeypatch.setattr(collect, "robots_allows", lambda url: True)
+    monkeypatch.setattr(extract, "pdf_to_inputs", lambda b: (SHEET, []))
+    press = {"url": "https://media.exemplo-imprensa.com/creta-ficha.pdf", "kind": "pdf", "model_year": 2027, "publisher": "montadora"}
+    http = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"%PDF-1.4 ficha")))
+    client = fake_claude(["achados", {"sources": []}, "achados", {"sources": [press]}, to_wire(creta_extraction())])
+    res = collect.collect_model("Hyundai", "Creta", ["hyundai.com.br"], client=client, http=http)
+    assert res["status"] == "ok" and res["values_kept"] > 0
 
 
 def test_process_reads_the_sheet_with_claude(monkeypatch):

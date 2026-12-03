@@ -1,6 +1,7 @@
 """Collects official spec sheets for every catalog model.
 
-For each model: find the sheet on the automaker's own site (web search limited to its domains), download it when
+For each model: find the sheet on the automaker's own site (web search limited to its domains) or, failing that, the
+automaker's own sheet published elsewhere on the web (never classifieds or spec aggregators), download it when
 robots.txt allows and the site does not refuse automated access, read it with Claude, keep only values that check out
 against the document text. A site that refuses (403/429/challenge) is recorded as 'bloqueado' and never worked around:
 the admin page lists those models so a person can download the PDF in a browser and upload it.
@@ -84,14 +85,32 @@ def process(brand: str, model: str, url: str, kind: str, payload, client=None) -
     return {"status": "ok", **store.save_document({"url": url, "brand": brand, "model": model, "kind": kind}, data, text)}
 
 
+def _allowed_anywhere(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return not any(host == d or host.endswith("." + d) for d in extract.NOT_SOURCES)
+
+
 def collect_model(brand: str, model: str, domains: list[str], client=None, http=None) -> dict:
+    res = _try(brand, model, domains, client, http, anywhere=False)
+    if res["status"] in ("nao_encontrado", "sem_ficha"):
+        # Not on the automaker's site: the same official sheet is often on its press site, a dealer or a file server.
+        res = _try(brand, model, domains, client, http, anywhere=True)
+    return res
+
+
+def _try(brand, model, domains, client, http, anywhere: bool) -> dict:
     try:
-        found = [s for s in extract.find_sources(brand, model, domains, client=client) if _official(s["url"], brand, domains)]
+        srcs = extract.find_sources(brand, model, domains, client=client, anywhere=anywhere)
     except Exception as e:
         store.record_failure({"brand": brand, "model": model}, "erro", f"busca: {e}"[:300])
         return {"status": "erro"}
+    if anywhere:
+        found = [s for s in srcs if s.get("publisher") == "montadora" and _allowed_anywhere(s["url"])]
+    else:
+        found = [s for s in srcs if _official(s["url"], brand, domains)]
     if not found:
-        store.record_failure({"brand": brand, "model": model}, "nao_encontrado", "nenhuma ficha no site oficial")
+        store.record_failure({"brand": brand, "model": model}, "nao_encontrado",
+                             "nenhuma ficha da montadora na web" if anywhere else "nenhuma ficha no site oficial")
         return {"status": "nao_encontrado"}
     found.sort(key=lambda s: (-(s.get("model_year") or 0), s["kind"] != "pdf"))
     last = None
