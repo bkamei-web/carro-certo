@@ -157,6 +157,10 @@ def vehicle_lookup(x: PlateIn):
         rep = vehicle.lookup(x.plate)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    except Exception as e:  # never a bare 500: say what failed so it can be fixed
+        import logging
+        logging.getLogger("carrocerto.admin").exception("import %s failed", kind)
+        raise HTTPException(500, f"Falha ao processar o arquivo ({type(e).__name__}: {e}). Confira se é o arquivo certo para este cartão.")
     except vehicle.ProviderNotConfigured as e:
         raise HTTPException(503, str(e))
     privacy.record_consent(x.subject, "consulta_veicular")
@@ -433,6 +437,10 @@ async def admin_reviews_import(kind: Literal["consumidor_gov", "latin_ncap", "pb
         return importers.import_consumidor_gov(text) if kind == "consumidor_gov" else importers.import_recalls(text)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    except Exception as e:  # never a bare 500: say what failed so it can be fixed
+        import logging
+        logging.getLogger("carrocerto.admin").exception("import %s failed", kind)
+        raise HTTPException(500, f"Falha ao processar o arquivo ({type(e).__name__}: {e}). Confira se é o arquivo certo para este cartão.")
 
 
 @app.post("/api/admin/reviews/youtube")
