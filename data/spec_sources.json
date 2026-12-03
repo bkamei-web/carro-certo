@@ -1,8 +1,17 @@
 {
   "_doc": "Domínios oficiais por marca para achar fichas técnicas (somam-se aos de data/offer_sources.json). Marcas sem domínio aqui só aceitam URLs cujo host contém o nome da marca.",
   "domains": {
-    "BYD": ["byd.com"],
-    "Mitsubishi": ["mitsubishimotors.com.br"],
-    "JAC": ["jacmotors.com.br"]
+    "BYD": [
+      "byd.com"
+    ],
+    "Mitsubishi": [
+      "mitsubishimotors.com.br"
+    ],
+    "JAC": [
+      "jacmotors.com.br"
+    ],
+    "Geely": [
+      "geelybrasil.com.br"
+    ]
   }
 }
