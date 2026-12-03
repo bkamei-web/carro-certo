@@ -1,0 +1,28 @@
+{
+  "_doc": "Links de fichas oficiais (PDF da montadora) ou de páginas que listam fichas, por modelo do catálogo. A rotina 'Baixar fichas da lista' (admin) ou `python -m app.specs.collect --links` baixa cada um, respeita o robots.txt e pula o que já foi lido. Páginas: a rotina segue os links de PDF do mesmo site.",
+  "links": [
+    {"brand": "Fiat", "model": "Fastback", "url": "https://www.media.stellantis.com/uploads/br/attachment//fichatecnicafastbackt200atmy27-6a88975fbf0f4.pdf"},
+    {"brand": "Fiat", "model": "Fastback", "url": "https://www.media.stellantis.com/uploads/br/attachment//fichatecnicafastbacksmartdrivet200atmy27-6a88975fc0b5b.pdf"},
+    {"brand": "Fiat", "model": "Fastback", "url": "https://www.media.stellantis.com/uploads/br/attachment//fichatecnicafastbacklimitedmy26-685db100cc826.pdf"},
+    {"brand": "Fiat", "model": "Fastback", "url": "https://carroscomcamanzi.com.br/wp-content/uploads/2025/06/Ficha-tecnica-Fastback-Abarth-turbo-270-flex-MY26.pdf"},
+    {"brand": "Fiat", "model": "Pulse", "url": "https://www.media.stellantis.com/uploads/br/attachment//fichatecnicapulsedrive13flexmanualmy27-6a84abde9579c.pdf"},
+    {"brand": "Fiat", "model": "Pulse", "url": "https://www.media.stellantis.com/uploads/br/attachment/fichatecnicapulsedrive13flexautomaticomy27-6a84abde972a5.pdf"},
+    {"brand": "Fiat", "model": "Pulse", "url": "https://www.media.stellantis.com/uploads/br/attachment/fichatecnicafiatpulset200mhevmy27-6a84abde989e6.pdf"},
+    {"brand": "Fiat", "model": "Toro", "url": "https://www.media.stellantis.com/uploads/br/attachment/6384/fiattoroendurancemy27-6a19a4d9b87b2.pdf"},
+    {"brand": "Fiat", "model": "Titano", "url": "https://www.media.stellantis.com/br-pt/fiat/fiat-titano-my26"},
+    {"brand": "Fiat", "model": "Titano", "url": "https://carroscomcamanzi.com.br/wp-content/uploads/2025/05/FT-Titano-Volcano-MY26.pdf"},
+    {"brand": "Fiat", "model": "Titano", "url": "https://carroscomcamanzi.com.br/wp-content/uploads/2025/05/FT-Titano-Endurance-MY26.pdf"},
+    {"brand": "Jeep", "model": "Commander", "url": "https://www.media.stellantis.com/br-pt/jeep/Commander%20MY27"},
+    {"brand": "Jeep", "model": "Compass", "url": "https://www.media.stellantis.com/br-pt/jeep/jeep-compass"},
+    {"brand": "Peugeot", "model": "208", "url": "https://www.media.stellantis.com/br-pt/peugeot/peugeot-208"},
+    {"brand": "Peugeot", "model": "208", "url": "https://www.media.stellantis.com/uploads/br/model-document/fichatecnicanovopeugeot208style10mtmy2526-695d3b7a63c67.pdf"},
+    {"brand": "Peugeot", "model": "2008", "url": "https://www.media.stellantis.com/uploads/br/attachment/fichatecnicanovopeugeot2008active2025_2026-68b9ab35a15f3.pdf"},
+    {"brand": "Ram", "model": "Rampage", "url": "https://www.media.stellantis.com/uploads/br/model-document/fichatecnicaramrampage20flexrt-69ea8cb28c74b.pdf"},
+    {"brand": "Leapmotor", "model": "C10", "url": "https://www.media.stellantis.com/uploads/br/attachment/6039/fichatecnicaleapmotorc10eletricobev1-690b81efb991a.pdf"},
+    {"brand": "Leapmotor", "model": "C10", "url": "https://www.media.stellantis.com/br-pt/leapmotor/press/leapmotor-inicia-suas-operacoes-no-brasil-com-gama-totalmente-eletrificada-robusta-rede-de-concessionarios-e-pos-venda-com-todo-apoio-da-stellantis"},
+    {"brand": "Chevrolet", "model": "Onix", "url": "https://carroscomcamanzi.com.br/wp-content/uploads/2025/08/Ficha-Tecnica-Onix-MY26.pdf"},
+    {"brand": "Chevrolet", "model": "Onix Plus", "url": "https://carroscomcamanzi.com.br/wp-content/uploads/2025/08/Ficha-Tecnica-Onix-PLUS-MY26.pdf"},
+    {"brand": "Chevrolet", "model": "Tracker", "url": "https://carroscomcamanzi.com.br/wp-content/uploads/2025/08/Ficha-Tecnica-Chevrolet-Tracker-2026-MY26.pdf"},
+    {"brand": "Toyota", "model": "Yaris Cross", "url": "https://carroscomcamanzi.com.br/wp-content/uploads/2025/11/Ficha-Tecnica-Yaris-Cross-MY26-FINAL.pdf"}
+  ]
+}

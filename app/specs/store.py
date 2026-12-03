@@ -170,9 +170,14 @@ def coverage():
     specs = specs_for_all()
     with db.session() as con:
         docs = [dict(r) for r in con.execute("SELECT * FROM spec_docs ORDER BY id DESC")]
-    latest = {}
+    latest, read_ok, to_download = {}, {d["url"] for d in docs if d["status"] == "ok"}, {}
     for d in docs:
         latest.setdefault((d["brand"], d["model"]), d)
+        # every official link a site refused, still unread: the admin offers each one for a browser download
+        if d["status"] in ("bloqueado", "robots") and d["url"] and not d["url"].startswith("upload:") and d["url"] not in read_ok:
+            lst = to_download.setdefault((d["brand"], d["model"]), [])
+            if d["url"] not in lst:
+                lst.append(d["url"])
     models = {}
     for c in pricing.catalog():
         m = models.setdefault((c["brand"], c["model"]), {"marca": c["brand"], "modelo": c["model"], "versoes": 0, "com_ficha": 0, "campos": 0})
@@ -184,6 +189,7 @@ def coverage():
     doms = brand_domains()
     for k, m in models.items():
         m["dominios"] = doms.get(k[0], [])
+        m["baixar"] = to_download.get(k, [])
         d = latest.get(k)
         m["ultimo_documento"] = {"status": d["status"], "url": d["url"], "nota": d["note"], "em": d["captured_on"], "valores": d["values_kept"]} if d else None
     rank = {"bloqueado": 0, "robots": 0, "nao_encontrado": 1, "sem_ficha": 1, "erro": 1}

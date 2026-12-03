@@ -475,7 +475,8 @@ def admin_specs_coverage(x_admin_token: str = Header("")):
 
 
 @app.post("/api/admin/specs/upload")
-async def admin_specs_upload(file: UploadFile, brand: str = Form(...), model: str = Form(...), x_admin_token: str = Header("")):
+async def admin_specs_upload(file: UploadFile, brand: str = Form(...), model: str = Form(...), source_url: str | None = Form(None),
+                             x_admin_token: str = Header("")):
     """A spec sheet PDF downloaded by a person (for sites that refuse automated downloads). Read with Claude, values
     checked against the PDF text; needs ANTHROPIC_API_KEY."""
     _auth(x_admin_token)
@@ -486,7 +487,9 @@ async def admin_specs_upload(file: UploadFile, brand: str = Form(...), model: st
         raise HTTPException(422, "O arquivo não é um PDF.")
     from .specs import collect as spec_collect
     try:
-        res = spec_collect.process(brand, model, f"upload:{file.filename}", "pdf", raw)
+        # the official link the person downloaded it from (a site that refuses robots), so that link counts as read
+        src = source_url if source_url and source_url.startswith(("https://", "http://")) else f"upload:{file.filename}"
+        res = spec_collect.process(brand, model, src, "pdf", raw)
     except Exception as e:
         raise HTTPException(500, f"Falha ao ler a ficha ({type(e).__name__}: {e}).")
     return res
@@ -501,6 +504,17 @@ def admin_specs_collect(brand: str | None = None, x_admin_token: str = Header(""
     from .specs import collect as spec_collect
     threading.Thread(target=spec_collect.main, args=((["--brand", brand] if brand else []),), daemon=True).start()
     return {"started": True, "brand": brand or "all"}
+
+
+@app.post("/api/admin/specs/links")
+def admin_specs_links(x_admin_token: str = Header("")):
+    """Downloads and reads, in the background, every sheet listed in data/spec_links.json (skips what was already read)."""
+    _auth(x_admin_token)
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise HTTPException(400, "ANTHROPIC_API_KEY não está configurada no servidor.")
+    from .specs import collect as spec_collect
+    threading.Thread(target=spec_collect.main, args=(["--links"],), daemon=True).start()
+    return {"started": True, "links": len(spec_collect.links())}
 
 
 @app.post("/api/admin/reviews/youtube")
