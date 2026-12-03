@@ -6,7 +6,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Header, UploadFile
+from fastapi import FastAPI, HTTPException, Header, UploadFile, Form
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from . import db, pricing, rates
@@ -450,6 +450,57 @@ def admin_reviews_resolve(x_admin_token: str = Header("")):
     _auth(x_admin_token)
     from .reviews import importers
     return importers.resolve_latest()
+
+
+# ---------------- official spec sheets (fichas técnicas) ----------------
+@app.get("/api/specs/{car_id}")
+def spec_sheet(car_id: str):
+    """Official spec sheet values for a catalog version, with label, unit and source of each value."""
+    from .specs.fields import FIELDS
+    car = pricing.car_by_id(car_id)
+    if not car:
+        raise HTTPException(404, "Versão não encontrada")
+    sp = car.get("spec") or {}
+    return {"car_id": car_id, "carro": f"{car['brand']} {car['model']} {car['version']}",
+            "ficha": [{"campo": k, "nome": FIELDS[k][0], "valor": v["value"], "unidade": FIELDS[k][1], "fonte": v["source"],
+                       "versao_na_ficha": v["sheet_version"], "conferido_no": v["verified"]} for k, v in sp.items()],
+            "sem_ficha_oficial": not sp}
+
+
+@app.get("/api/admin/specs/coverage")
+def admin_specs_coverage(x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from .specs import store as spec_store
+    return {"modelos": spec_store.coverage()}
+
+
+@app.post("/api/admin/specs/upload")
+async def admin_specs_upload(file: UploadFile, brand: str = Form(...), model: str = Form(...), x_admin_token: str = Header("")):
+    """A spec sheet PDF downloaded by a person (for sites that refuse automated downloads). Read with Claude, values
+    checked against the PDF text; needs ANTHROPIC_API_KEY."""
+    _auth(x_admin_token)
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise HTTPException(400, "ANTHROPIC_API_KEY não está configurada no servidor: é ela que lê a ficha.")
+    raw = await file.read()
+    if not raw.startswith(b"%PDF"):
+        raise HTTPException(422, "O arquivo não é um PDF.")
+    from .specs import collect as spec_collect
+    try:
+        res = spec_collect.process(brand, model, f"upload:{file.filename}", "pdf", raw)
+    except Exception as e:
+        raise HTTPException(500, f"Falha ao ler a ficha ({type(e).__name__}: {e}).")
+    return res
+
+
+@app.post("/api/admin/specs/collect")
+def admin_specs_collect(brand: str | None = None, x_admin_token: str = Header("")):
+    """Searches the automakers' sites for official spec sheets in the background (all catalog models, or one brand)."""
+    _auth(x_admin_token)
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise HTTPException(400, "ANTHROPIC_API_KEY não está configurada no servidor.")
+    from .specs import collect as spec_collect
+    threading.Thread(target=spec_collect.main, args=((["--brand", brand] if brand else []),), daemon=True).start()
+    return {"started": True, "brand": brand or "all"}
 
 
 @app.post("/api/admin/reviews/youtube")

@@ -54,6 +54,7 @@ Avaliações de especialistas e consumidores
 - Segurança: quando houver resultado do Latin NCAP, ele vale mais que a lista de equipamentos. Diga que o Latin NCAP testa a versão com menos itens de segurança, e cite as notas por área (adultos, crianças, pedestres, assistências).
 - Recalls: se o carro tiver recall recente, cite e oriente a conferir se a unidade foi atendida (no usado, pela placa).
 - Consumo marcado como Inmetro é o dado oficial do PBEV; os demais são estimativa.
+- Ficha técnica: para medidas, tela, equipamentos e potência, use ficha_tecnica. Cite a ficha oficial da montadora; se a versão não tiver ficha, diga que o número é estimativa e pode variar.
 - Vídeos do YouTube são só sugestões para assistir: dê título, canal e link. Não use visualizações como nota de qualidade.
 - Resuma vereditos, prós e contras com as suas palavras; não copie trechos das matérias.
 - Se a confiança for baixa (poucas avaliações) ou não houver avaliação, diga isso; não conclua que o carro é ruim por falta de dados.
@@ -124,6 +125,10 @@ TOOLS = [
          "car_ids": {"type": "array", "items": {"type": "string"}, "description": "Compara só estas versões (ex.: as recomendadas)"},
          "carroceria": {"type": "string", "enum": list(pricing.BODY)}, "marca": {"type": "string"},
          "preco_max": {"type": "number"}, "quantidade": {"type": "integer", "minimum": 1, "maximum": 20}}}},
+    {"name": "ficha_tecnica",
+     "description": "Ficha técnica oficial (da montadora) de até 3 versões, lado a lado: dimensões, porta-malas/caçamba, peso, potência, torque, 0-100, tela da multimídia, painel digital, espelhamento sem fio, carregador por indução, airbags e assistências, com o link da ficha. Use para comparar carros e para justificar espaço, tecnologia, segurança e desempenho.",
+     "input_schema": {"type": "object", "additionalProperties": False, "required": ["car_ids"], "properties": {
+         "car_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3}}}},
     {"name": "taxas_financiamento",
      "description": "Condições de financiamento atuais: taxa média semanal de cada banco no financiamento de veículos (Banco Central), média do mercado, Selic, o banco da montadora da marca e as campanhas vigentes das montadoras (ex.: taxa zero), com validade e fonte.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
@@ -290,6 +295,23 @@ def t_recomendar_carros(st, args):
          "custo_uso_mes": _r(r["monthly_use"]), "motivos": r["why"], "alertas": r["warn"],
          "avaliacoes": r["reputation"]["summary"] + f" (reputação {r['reputation']['score']}/100)" if r["reputation"] else "sem avaliações na base"}
         for r in recs[:n]]}
+
+
+def t_ficha_tecnica(st, args):
+    from .specs.fields import FIELDS
+    out = []
+    for cid in args["car_ids"][:3]:
+        c = pricing.car_by_id(cid)
+        if not c:
+            out.append({"car_id": cid, "erro": "id inexistente; use buscar_catalogo"})
+            continue
+        sp = c.get("spec") or {}
+        ficha = {FIELDS[k][0]: (("sim" if v["value"] else "não") if FIELDS[k][2] == "bool" else f"{v['value']:g} {FIELDS[k][1]}".strip())
+                 for k, v in sp.items()}
+        out.append({"car_id": cid, "carro": f"{c['brand']} {c['model']} {c['version']}", "ficha_oficial": ficha or None,
+                    "fonte": next((v["source"] for v in sp.values()), None),
+                    "estimativas_do_catalogo": None if sp else {"potencia_cv": c["hp"], "porta_malas_l": c["trunk_l"], "lugares": c["seats"]}})
+    return {"versoes": out, "aviso": "Use os números da ficha oficial e cite a fonte. Sem ficha, diga que os dados são estimativas do catálogo."}
 
 
 def t_ranking_avaliacoes(st, args):
@@ -547,7 +569,7 @@ def t_registrar_oferta(st, args):
     return {"registrado": res["inserted"] == 1}
 
 
-HANDLERS = {"consultar_placa": t_consultar_placa, "pre_analise_credito": t_pre_analise, "atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "ranking_avaliacoes": t_ranking_avaliacoes, "taxas_financiamento": t_taxas_financiamento, "ofertas_vigentes": t_ofertas_vigentes, "buscar_catalogo": t_buscar_catalogo,
+HANDLERS = {"consultar_placa": t_consultar_placa, "pre_analise_credito": t_pre_analise, "atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "ranking_avaliacoes": t_ranking_avaliacoes, "ficha_tecnica": t_ficha_tecnica, "taxas_financiamento": t_taxas_financiamento, "ofertas_vigentes": t_ofertas_vigentes, "buscar_catalogo": t_buscar_catalogo,
             "avaliar_usado": t_avaliar_usado, "simular_pagamento_e_custos": t_simular, "comparar_custo_total": t_comparar_custo_total,
             "comparar_propostas": t_comparar_propostas, "registrar_oferta_recebida": t_registrar_oferta}
 

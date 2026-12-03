@@ -5,7 +5,7 @@ A tool that walks someone through buying a new car in Brazil: it recommends mode
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --reload          # http://localhost:8000  ·  API docs at /docs
-pytest -q                              # 72 tests (offline; Banco Central, page captures, Claude and providers are mocked)
+pytest -q                              # 82 tests (offline; Banco Central, page captures, Claude and providers are mocked)
 docker build -t carrocerto . && docker run -p 8000:8000 -v cc:/srv/state carrocerto   # or deploy on Railway (below)
 ```
 
@@ -121,7 +121,7 @@ Each catalog version gets a **reputation from 0 to 100** built from two kinds of
 
 | Source | File | What it feeds | Review |
 |---|---|---|---|
-| **Consumidor.gov.br** (Senacon) | Monthly open-data CSV (Indicadores → Dados Abertos), `;`, Latin-1 | Owners' side of the reputation, per brand, next to Reclame Aqui. Our 0-10 index uses RA's formula without "would return" (not asked there): `(answered% × 2 + score 0-10 × 10 × 3 + solved% × 3) / 80`. Only rows in the automakers' segment or vehicle area count, so a bank with the brand's name stays out. | Approved on import |
+| **Consumidor.gov.br** (Senacon) — *not in the score since 03/12/2026* | Monthly open-data CSV (Indicadores → Dados Abertos), `;`, Latin-1 | Owners' side of the reputation, per brand, next to Reclame Aqui. Our 0-10 index uses RA's formula without "would return" (not asked there): `(answered% × 2 + score 0-10 × 10 × 3 + solved% × 3) / 80`. Only rows in the automakers' segment or vehicle area count, so a bank with the brand's name stays out. | Approved on import |
 | **Latin NCAP** | "Todos os resultados desde 2020" PDF | Replaces the catalog's 1-5 equipment rating in the **Safety** priority: `0.4 adults + 0.2 children + 0.2 pedestrians/cyclists + 0.2 safety assist`; alert below 50% adult protection. Latin NCAP tests the least-equipped version. | Automatic: per model the most recent result stays ("desde <date/VIN>" over "até", "Novo X" over "X", crew cab over single cab) |
 | **Inmetro PBEV** | Table PDF | Official city/highway km/l (gasoline or diesel column), kWh/100 km (from MJ/km) and EV range replace the catalog estimates; cards show "(Inmetro)". | Automatic: each table row is offered to every trim of its model; per catalog version only rows with the same powertrain (combustion/hybrid/plug-in/electric) and engine size (also from codes: 170/200 TSI and T200 = 1.0, T270 = 1.3, 250 TSI = 1.4) count; then a turbo row for a 'Turbo' version, the newest model year (MY27 > MY26 > none), the closest trim name. On the Jan/2026 table: 127 of 146 versions. |
 | **Recalls** | Senacon "Recall - Campanhas de Chamamento" or a curated CSV (`marca;modelo;data_inicio;quantidade;defeito;risco`) | Alert "N recalls nos últimos 3 anos" per model. Not scored: a recall also shows an automaker acting on a defect. | Approved on import |
@@ -134,6 +134,16 @@ The Senatran recall dataset on dados.transportes.gov.br only has a national year
 - **Curated feed (preferred):** `POST /api/admin/reviews/ingest/{consumer|expert}` with the formats in `data/feed_templates/consumer_reputation.csv` and `expert_reviews.csv`. Clean rows are approved; rows whose numbers do not add up (published RA score ≠ formula, link off the source's domain) wait for review. Store numbers, date, link and a short verdict in your own words, never the article text. For scale, ask Reclame Aqui about its company data products and the publishers about licensing.
 - **Assisted collection:** `python -m app.reviews.collect consumer|expert [--brand BYD]` or `POST /api/admin/reviews/collect`. Claude searches only the sources' domains, keeps the numbers, date and link and paraphrases the verdict. **Every result waits for a person:** `GET /api/admin/reviews`, `POST /api/admin/reviews/{consumer|expert}/{id}/review`.
 - **Status:** no review data ships with the app. Until rows are loaded, the ranking is empty and recommendation scores are unchanged. The template rows are examples (`synthetic=1`).
+
+## Official spec sheets (`app/specs/`)
+Each catalog version can carry its automaker's **ficha técnica**: dimensions, trunk or pickup bed, curb weight, tank, seats, power, torque, 0-100 km/h, battery, screen and digital cluster size, wireless/wired phone mirroring, wireless charger, connectivity, rear/360 cameras, airbags and driver assists (AEB, adaptive cruise, lane keeping, blind spot).
+
+- **Finding and reading:** `python -m app.specs.collect [--brand X]` or the admin button searches the brand's own site (`data/spec_sources.json` plus the offer crawler's domains; without a curated domain the brand name must be in the host) for the newest sheet, prefers the PDF, honours robots.txt and stops at the first refusal. Claude reads the text and page images (per-trim ticks are often drawn) into a fixed schema. Sites that refuse automated downloads are listed first on `/admin` with "envie o PDF"; the upload uses the same reader.
+- **Checking, no manual queue:** a number is kept only if it appears, as written, in the document text (with unit conversion: m→mm, kgfm→N·m, kW→cv) and is plausible; an equipment item only if its label appears in the text. Everything else is dropped. Body values (dimensions, trunk/bed, seats, tank) also go to the model's other trims, ranked below a value read for that exact trim; pickups' bed goes to `cargo_l`.
+- **In the score:** official power, trunk/bed and seats replace the catalog estimates. **Tecnologia** is computed from screen (30%), digital cluster (20%), mirroring (20%), wireless charger, connectivity and 360 camera (10% each), replacing the 1-5 estimate. **Segurança** without a Latin NCAP result comes from airbags (45%), AEB (25%), lane keeping, blind spot and adaptive cruise (10% each). **Espaço** adds the wheelbase (25%), **Desempenho** the weight-to-power ratio (50%). Details say "ficha oficial" or "estimativa".
+- **Where it shows:** `GET /api/specs/{car_id}`, a "Ficha oficial" line on the buyer cards, agent tool `ficha_tecnica` (up to 3 versions side by side), coverage table on `/admin`.
+- **Consumidor.gov.br** is no longer part of the owners' score (loosely structured, not current enough); its importer remains (`CONSUMER_SOURCES_IN_SCORE` in `app/reviews/ranking.py`).
+- **Licensed alternative:** JATO Dynamics sells complete, structured spec data with an API; the schema here maps onto it if a contract is signed.
 
 ## Trade-in valuation: based on the market, not on FIPE
 

@@ -16,7 +16,8 @@ FUEL = {"ice": "Combustão", "mhev": "Híbrido leve", "hev": "Híbrido", "phev":
 @lru_cache(maxsize=1)
 def catalog() -> tuple:
     """Catalog versions. Where an approved Inmetro PBEV row exists, its official consumption replaces the estimate
-    (consumption_source = 'inmetro_pbev'); clear this cache after importing or reviewing PBEV rows."""
+    (consumption_source = 'inmetro_pbev'); where an official spec sheet was read, its power, trunk/bed and seats replace
+    the estimates and the full sheet is in c['spec']. Clear this cache after importing PBEV rows or spec sheets."""
     with db.session() as con:
         rows = [dict(r) for r in con.execute("SELECT * FROM catalog_versions ORDER BY brand, model, price")]
     try:
@@ -24,7 +25,23 @@ def catalog() -> tuple:
         ov = pbev_overrides()
     except Exception:  # never let a review table problem take the catalog down
         ov = {}
+    try:
+        from .specs.store import specs_for_all
+        specs = specs_for_all()
+    except Exception:
+        specs = {}
     for c in rows:
+        sp = specs.get(c["id"], {})
+        c["spec"] = sp
+        c["spec_fields_official"] = sorted(sp)
+        # official sheet values replace the catalog's estimates for the attributes the score uses
+        if sp.get("hp"):
+            c["hp"] = int(round(sp["hp"]["value"]))
+        cargo_key = "cargo_l" if c["body"] in ("picape", "picapem") else "trunk_l"
+        if sp.get(cargo_key):
+            c["trunk_l"] = int(round(sp[cargo_key]["value"]))
+        if sp.get("seats"):
+            c["seats"] = int(sp["seats"]["value"])
         o = ov.get(c["id"])
         c["consumption_source"] = "estimate"
         if not o:
@@ -279,6 +296,7 @@ def recommend(st):
     'cuts' are multipliers for conflicts with stated needs (budget, seats, gearbox, body type...).
     Each cut is reported as the points it removed, so base - sum(losses) = final score."""
     from .reviews import ranking as reviews
+    from .specs import score as spec_score
     p, cat = st["p"], catalog()
     pr = {k: p["pr"].get(k, 0) for k in ATTR_NAMES}  # sessions saved before 'avaliacoes' existed weigh it 0
     reps = reviews.build()["cars"]
@@ -297,9 +315,21 @@ def recommend(st):
              "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1),
              "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
              "revenda": max(0, 1 - (c["dep_rate"] - .07) / .15)}
+        sp = c.get("spec") or {}
+        t_spec, s_spec = spec_score.tech(sp), spec_score.safety(sp)
+        wb_score, space_txt = spec_score.space_extra(sp)
+        pw_score, perf_txt = spec_score.performance_extra(sp, c["hp"])
+        if t_spec:  # equipment read from the official sheet replaces the 1-5 estimate
+            n["tecnologia"] = t_spec[0]
+        if wb_score is not None:
+            n["espaco"] = .75 * n["espaco"] + .25 * wb_score
+        if pw_score is not None:
+            n["desempenho"] = .5 * n["desempenho"] + .5 * pw_score
         sr = ncap.get(c["id"])
         if sr:  # measured crash and safety-assist results replace the catalog's 1-5 equipment rating
             n["seguranca"] = sr["score"] / 100
+        elif s_spec:
+            n["seguranca"] = s_spec[0]
         rep = reps.get(c["id"])
         if rep:  # without reviews the attribute is left out and the other priorities share its weight
             n["avaliacoes"] = rep["reputacao"] / 100
@@ -393,13 +423,16 @@ def recommend(st):
         detail = {"economia": f"~{_brl(u)}/mês em combustível/energia e revisões (típico {peers}: {_brl(typ['economia'])})",
                   "seguranca": (f"Latin NCAP: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
                                 f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)") if sr else
+                               s_spec[1] if s_spec else
                                "airbags completos e frenagem automática" if c["safety"] >= 5 else
                                "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
                                "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança",
                   "espaco": (f"{c['seats']} lugares, " if c["body"] not in ("picape", "picapem") else "")
-                            + f"{cargo} de {c['trunk_l']} L (típico {peers}: {typ['espaco']:.0f} L)",
-                  "tecnologia": {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples"),
-                  "desempenho": f"{c['hp']} cv (típico {peers}: {typ['desempenho']:.0f} cv)",
+                            + f"{cargo} de {c['trunk_l']} L{space_txt} (típico {peers}: {typ['espaco']:.0f} L)",
+                  "tecnologia": t_spec[1] if t_spec else
+                                {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples")
+                                + " (estimativa)",
+                  "desempenho": f"{c['hp']} cv{perf_txt} (típico {peers}: {typ['desempenho']:.0f} cv)",
                   "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa)",
                   "avaliacoes": reviews.describe(rep) if rep else None}
         attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
@@ -430,6 +463,8 @@ def recommend(st):
                     "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
                     "brand_origin": c["brand_origin"], "consumption": fc["label"],
                     "consumption_source": c.get("consumption_source", "estimate"),
+                    "spec": {k: v["value"] for k, v in (c.get("spec") or {}).items()},
+                    "spec_source": next((v["source"] for v in (c.get("spec") or {}).values()), None),
                     "safety_test": {"source": "Latin NCAP", "score": sr["score"], "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
                                     "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u,
