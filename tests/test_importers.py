@@ -271,3 +271,15 @@ def test_admin_page_is_served_and_actions_need_the_token(monkeypatch):
     assert c.get("/api/admin/reviews").status_code == 403
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     assert c.post("/api/admin/reviews/youtube", headers={"x-admin-token": "t"}).status_code == 400
+
+
+def test_admin_token_messages(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    c = TestClient(main.app)
+    monkeypatch.setattr(main, "ADMIN_TOKEN", "")
+    r = c.get("/api/admin/reviews", headers={"x-admin-token": "x"})
+    assert r.status_code == 503 and "não está configurada" in r.json()["detail"]
+    monkeypatch.setattr(main, "ADMIN_TOKEN", "abc123")
+    assert c.get("/api/admin/reviews", headers={"x-admin-token": "errada"}).json()["detail"] == "Senha incorreta."
+    assert c.get("/api/admin/reviews", headers={"x-admin-token": " abc123 "}).status_code == 200

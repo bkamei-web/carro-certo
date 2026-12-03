@@ -298,8 +298,12 @@ def market_rates(brand: str | None = None):
 
 # ---------------- admin ingestion ----------------
 def _auth(token):
-    if not ADMIN_TOKEN or token != ADMIN_TOKEN:
-        raise HTTPException(403, "Admin desativado ou token inválido")
+    import hmac
+    if not ADMIN_TOKEN:
+        raise HTTPException(503, "Área de administração desativada: a variável CARROCERTO_ADMIN_TOKEN não está configurada no servidor "
+                                 "(ou o servidor ainda não foi publicado de novo depois de criá-la).")
+    if not hmac.compare_digest((token or "").strip().encode(), ADMIN_TOKEN.encode()):
+        raise HTTPException(403, "Senha incorreta.")
 
 
 @app.get("/api/offers")
