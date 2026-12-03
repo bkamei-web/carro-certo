@@ -3,7 +3,7 @@ import copy
 import json
 import os
 import tempfile
-from datetime import date
+from datetime import date, timedelta
 
 os.environ.setdefault("CARROCERTO_DB", os.path.join(tempfile.mkdtemp(), "offers.db"))
 
@@ -92,8 +92,9 @@ def test_site_crawl_reaches_simulation_then_ends():
 def test_blocked_site_falls_back_to_search_and_waits_for_review():
     src = {**CHEVY, "id": "chevrolet-blocked"}
     blocked = Capture(url="https://example.test/ofertas", status=403, blocked=True)
-    research = "A Chevrolet anuncia Tracker com taxa 0,49% a.m., 60% de entrada, até 24x, válida até 30/11/2026 (fonte: notícia)."
-    extracted = {"page_has_offers": True, "notes": "", "bank_rates": [], "offers": [offer(rate_month_pct=0.49, down_min_pct=60, term_max=24, valid_until="2026-11-30")]}
+    until = date.today() + timedelta(days=30)  # relative: a fixed date made this test fail once it passed
+    research = f"A Chevrolet anuncia Tracker com taxa 0,49% a.m., 60% de entrada, até 24x, válida até {until:%d/%m/%Y} (fonte: notícia)."
+    extracted = {"page_has_offers": True, "notes": "", "bank_rates": [], "offers": [offer(rate_month_pct=0.49, down_min_pct=60, term_max=24, valid_until=until.isoformat())]}
     client, sent = fake_client([research, extracted])
     s = run.crawl_source(src, client=client, capture_fn=lambda _: [blocked])
     assert s["method"] == "search" and s["blocked"] == 1 and s["needs_review"] == 1 and s["auto_approved"] == 0

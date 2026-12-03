@@ -207,7 +207,8 @@ def tco(c, st, trade_net):
 
 # ---------------- recommendation ----------------
 ATTR_NAMES = {"economia": "Gasto para rodar", "seguranca": "Segurança", "espaco": "Espaço",
-              "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda"}
+              "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda",
+              "avaliacoes": "Avaliações (imprensa e donos)"}
 
 
 def fit_label(score):
@@ -253,10 +254,13 @@ def _brl(v):
 def recommend(st):
     """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
 
-    score = 100 x fit^0.6 x cuts. 'fit' is the priority-weighted average of six 0-1 attributes;
+    score = 100 x fit^0.6 x cuts. 'fit' is the priority-weighted average of seven 0-1 attributes (reviews only when there are any);
     'cuts' are multipliers for conflicts with stated needs (budget, seats, gearbox, body type...).
     Each cut is reported as the points it removed, so base - sum(losses) = final score."""
+    from .reviews import ranking as reviews
     p, cat = st["p"], catalog()
+    pr = {k: p["pr"].get(k, 0) for k in ATTR_NAMES}  # sessions saved before 'avaliacoes' existed weigh it 0
+    reps = reviews.build()["cars"]
     use = [(lambda a: (a["fuel"] + a["service"]) / 12)(annual_costs(c, st, use_quote=False)) for c in cat]
     mn, mx = min(use), max(use)
     groups = {}
@@ -269,8 +273,11 @@ def recommend(st):
              "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1),
              "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
              "revenda": max(0, 1 - (c["dep_rate"] - .07) / .15)}
-        w = sum(p["pr"].values())
-        sc0 = sum(p["pr"][k] * n[k] for k in n) / w if w else .5
+        rep = reps.get(c["id"])
+        if rep:  # without reviews the attribute is left out and the other priorities share its weight
+            n["avaliacoes"] = rep["reputacao"] / 100
+        w = sum(pr[k] for k in n)
+        sc0 = sum(pr[k] * n[k] for k in n) / w if w else .5
         P = neg_price(c, st)
         elet = c["fuel"] in ("hev", "phev", "ev")
 
@@ -334,6 +341,9 @@ def recommend(st):
             warn.append("Desvaloriza mais rápido que a média ao revender")
         if c["ins_factor"] >= 1.2:
             warn.append("Modelo visado ou caro de reparar: seguro acima da média")
+        if rep and rep["consumidores"] and rep["consumidores"]["reputacao"] in ("Ruim", "Não recomendada"):
+            cr = rep["consumidores"]
+            warn.append(f"Pós-venda da {c['brand']} mal avaliado no {cr['fonte']} ({cr['nota']:.1f}, {cr['reputacao']})".replace(".", ","))
 
         gk = PEER_GROUP.get(c["body"], c["body"])
         g, peers = groups[gk], PEER_NAME[gk]
@@ -341,6 +351,8 @@ def recommend(st):
         share = {"economia": _share_better(round(u, 2), g["economia"], False), "espaco": _share_better(c["trunk_l"], g["espaco"], True),
                  "desempenho": _share_better(c["hp"], g["desempenho"], True), "revenda": _share_better(c["dep_rate"], g["revenda"], False)}
         level = {k: _peer_level(share[k]) if k in RELATIVE_ATTRS else _level(n[k]) for k in n}
+        if rep:
+            level["avaliacoes"] = reviews.level(rep["reputacao"])
         cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
         detail = {"economia": f"~{_brl(u)}/mês em combustível/energia e revisões (típico {peers}: {_brl(typ['economia'])})",
                   "seguranca": "airbags completos e frenagem automática" if c["safety"] >= 5 else
@@ -350,14 +362,15 @@ def recommend(st):
                             + f"{cargo} de {c['trunk_l']} L (típico {peers}: {typ['espaco']:.0f} L)",
                   "tecnologia": {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples"),
                   "desempenho": f"{c['hp']} cv (típico {peers}: {typ['desempenho']:.0f} cv)",
-                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa)"}
-        attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": p["pr"][k],
+                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa)",
+                  "avaliacoes": reviews.describe(rep) if rep else None}
+        attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
                   "comparado_com": PEER_NAME[gk][4:] if k in RELATIVE_ATTRS else "escala absoluta"}
-                 for k in sorted(n, key=lambda k: -p["pr"][k]) if p["pr"][k] > 0]
+                 for k in sorted(n, key=lambda k: -pr[k]) if pr[k] > 0]
         rank = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
         why = [f"{ATTR_NAMES[k]} ({level[k]}): {detail[k]}"
-               for k in sorted([k for k in n if p["pr"][k] > 0 and rank[level[k]] >= 2],
-                               key=lambda k: (-p["pr"][k] * rank[level[k]], -p["pr"][k]))[:3]]
+               for k in sorted([k for k in n if pr[k] > 0 and rank[level[k]] >= 2],
+                               key=lambda k: (-pr[k] * rank[level[k]], -pr[k]))[:3]]
         fc = fuel_cost(c, p, st["c"])
         if c["flex"] and fc["source"].startswith("etanol"):
             why.append("Flex: hoje o etanol compensa")
@@ -379,6 +392,7 @@ def recommend(st):
                     "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
                     "brand_origin": c["brand_origin"], "consumption": fc["label"],
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u,
+                    "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
                     "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
                                 "attributes": attrs}})
     return sorted(out, key=lambda x: -x["score"])

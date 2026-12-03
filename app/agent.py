@@ -26,7 +26,7 @@ SYSTEM_PROMPT = """Você é o Carro Certo, um consultor independente que ajuda p
 Como conduzir a conversa
 - Converse como um consultor experiente e direto, em português do Brasil. Faça no máximo duas perguntas por mensagem e avance com o que já sabe.
 - Caminho natural: entender necessidades e desejos → recomendar modelos → avaliar o usado → comparar pagamento → seguro e custos → comparar propostas das lojas → plano final. Siga a ordem que o cliente preferir; ele pode pular etapas.
-- O que mais importa saber cedo: estado (UF), uso (cidade/estrada), km por mês, quantas pessoas, orçamento, dinheiro para entrada, se tem carro para dar na troca, e o que pesa mais (economia, segurança, espaço, tecnologia, desempenho, revenda).
+- O que mais importa saber cedo: estado (UF), uso (cidade/estrada), km por mês, quantas pessoas, orçamento, dinheiro para entrada, se tem carro para dar na troca, e o que pesa mais (economia, segurança, espaço, tecnologia, desempenho, revenda, avaliações de especialistas e donos).
 - Sempre que o cliente informar um dado, grave com atualizar_dados antes de calcular. Quando faltar um dado, use os padrões da ferramenta e diga qual premissa usou.
 
 Placa do usado e pré-análise de crédito
@@ -46,6 +46,14 @@ Regras sobre números
 - Ofertas das montadoras (preço promocional, bônus no usado, taxa especial) vêm de ofertas_vigentes, coletadas toda semana dos sites oficiais. Cite validade e condições; se a oferta exigir entrada ou público específico (CPF, CNPJ, PcD), diga.
 - Seguro é estimativa: recomende cotar com um corretor.
 - Só registre uma oferta recebida na base de mercado (registrar_oferta_recebida) se o cliente autorizar explicitamente.
+
+Avaliações de especialistas e consumidores
+- Use ranking_avaliacoes quando o cliente perguntar o que a imprensa ou os donos acham de um carro, qual é o mais bem avaliado, ou para desempatar opções.
+- Diga sempre a fonte e a data: "Quatro Rodas, comparativo de mar/2026", "Reclame Aqui da marca, período mai-out/2026". Dê o link quando houver.
+- Reclame Aqui mede o atendimento pós-venda da montadora (garantia, recall, rede), não a qualidade do carro. Fale assim: "a marca resolve X% das reclamações".
+- Resuma vereditos, prós e contras com as suas palavras; não copie trechos das matérias.
+- Se a confiança for baixa (poucas avaliações) ou não houver avaliação, diga isso; não conclua que o carro é ruim por falta de dados.
+- Se a ferramenta marcar dados como sintéticos, avise que são ilustrativos.
 
 Formato
 - Mensagens curtas, boas para ler no celular ou WhatsApp: parágrafos de 1 a 3 linhas, listas curtas, sem tabelas largas.
@@ -72,7 +80,7 @@ TOOLS = [
              "cambio": {"type": "string", "enum": ["auto", "manual", "indif"]},
              "comb": {"type": "string", "enum": ["indif", "flex", "eletrificado", "diesel"]},
              "recarga": {"type": "boolean", "description": "Tem onde carregar elétrico em casa"},
-             "pr": {"type": "object", "description": "Prioridades 0-5", "properties": {k: {"type": "integer", "minimum": 0, "maximum": 5} for k in ["economia", "seguranca", "espaco", "tecnologia", "desempenho", "revenda"]}},
+             "pr": {"type": "object", "description": "Prioridades 0-5", "properties": {k: {"type": "integer", "minimum": 0, "maximum": 5} for k in ["economia", "seguranca", "espaco", "tecnologia", "desempenho", "revenda", "avaliacoes"]}},
              "orc": {"type": "number", "description": "Preço máximo do carro"}, "parcMax": {"type": "number"},
              "renda": {"type": "number", "description": "Renda mensal familiar"}, "cash": {"type": "number", "description": "Dinheiro para entrada, sem contar o usado"},
              "idade": {"type": "integer"}, "garagem": {"type": "boolean"}, "app": {"type": "boolean"}, "bonus": {"type": "integer", "minimum": 0, "maximum": 10}}},
@@ -106,6 +114,12 @@ TOOLS = [
      "description": "Explica em linguagem simples a nota de um carro para o perfil gravado: faixa, como ele vai em cada prioridade do cliente (ótimo/bom/médio/fraco) e quantos pontos perdeu ou ganhou por cada motivo. Use quando o cliente perguntar por que um carro ficou com nota alta ou baixa.",
      "input_schema": {"type": "object", "additionalProperties": False, "required": ["car_id"], "properties": {
          "car_id": {"type": "string", "description": "id do carro, vindo de recomendar_carros ou buscar_catalogo"}}}},
+    {"name": "ranking_avaliacoes",
+     "description": "Ranking de versões 0 km pelo que dizem especialistas (Autoesporte, Quatro Rodas) e consumidores (Reclame Aqui da marca), nota 0-100 com confiança. Para um carro, traz cada avaliação (fonte, data, nota, veredito, prós, contras, link) e os indicadores do Reclame Aqui da marca. Sem filtro, ranqueia o catálogo todo.",
+     "input_schema": {"type": "object", "additionalProperties": False, "properties": {
+         "car_ids": {"type": "array", "items": {"type": "string"}, "description": "Compara só estas versões (ex.: as recomendadas)"},
+         "carroceria": {"type": "string", "enum": list(pricing.BODY)}, "marca": {"type": "string"},
+         "preco_max": {"type": "number"}, "quantidade": {"type": "integer", "minimum": 1, "maximum": 20}}}},
     {"name": "taxas_financiamento",
      "description": "Condições de financiamento atuais: taxa média semanal de cada banco no financiamento de veículos (Banco Central), média do mercado, Selic, o banco da montadora da marca e as campanhas vigentes das montadoras (ex.: taxa zero), com validade e fonte.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {
@@ -269,7 +283,24 @@ def t_recomendar_carros(st, args):
          "explicacao_nota": r["explain"]["summary"], "tipo": r["body_label"],
          "motorizacao": r["fuel_label"], "cambio": r["trans"], "lugares": r["seats"], "cv": r["hp"],
          "preco_tabela": r["price"], "preco_e_estimativa": r["price_source"] == "estimate", "consumo": r["consumption"],
-         "custo_uso_mes": _r(r["monthly_use"]), "motivos": r["why"], "alertas": r["warn"]} for r in recs[:n]]}
+         "custo_uso_mes": _r(r["monthly_use"]), "motivos": r["why"], "alertas": r["warn"],
+         "avaliacoes": r["reputation"]["summary"] + f" (reputação {r['reputation']['score']}/100)" if r["reputation"] else "sem avaliações na base"}
+        for r in recs[:n]]}
+
+
+def t_ranking_avaliacoes(st, args):
+    from .reviews import ranking
+    ids = args.get("car_ids")
+    out = ranking.ranking(body=args.get("carroceria"), brand=args.get("marca"), max_price=args.get("preco_max"), ids=set(ids) if ids else None,
+                          limit=args.get("quantidade", 10 if not ids else len(ids)))
+    if ids:
+        missing = [i for i in ids if i not in {r["car_id"] for r in out["ranking"]}]
+        out["sem_avaliacao_ids"] = [f"{c['brand']} {c['model']} {c['version']}" if (c := pricing.car_by_id(i)) else f"{i} (id inexistente)" for i in missing]
+    for r in out["ranking"]:
+        if r["especialistas"]:
+            r["especialistas"]["itens"] = r["especialistas"]["itens"][:4]
+    out["aviso"] = "Reclame Aqui mede o pós-venda da marca, não o carro. Resuma as matérias com as suas palavras e cite fonte e data."
+    return out
 
 
 def t_explicar_nota(st, args):
@@ -506,7 +537,7 @@ def t_registrar_oferta(st, args):
     return {"registrado": res["inserted"] == 1}
 
 
-HANDLERS = {"consultar_placa": t_consultar_placa, "pre_analise_credito": t_pre_analise, "atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "taxas_financiamento": t_taxas_financiamento, "ofertas_vigentes": t_ofertas_vigentes, "buscar_catalogo": t_buscar_catalogo,
+HANDLERS = {"consultar_placa": t_consultar_placa, "pre_analise_credito": t_pre_analise, "atualizar_dados": t_atualizar_dados, "recomendar_carros": t_recomendar_carros, "explicar_nota": t_explicar_nota, "ranking_avaliacoes": t_ranking_avaliacoes, "taxas_financiamento": t_taxas_financiamento, "ofertas_vigentes": t_ofertas_vigentes, "buscar_catalogo": t_buscar_catalogo,
             "avaliar_usado": t_avaliar_usado, "simular_pagamento_e_custos": t_simular, "comparar_custo_total": t_comparar_custo_total,
             "comparar_propostas": t_comparar_propostas, "registrar_oferta_recebida": t_registrar_oferta}
 

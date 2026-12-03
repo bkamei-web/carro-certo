@@ -16,7 +16,8 @@ from .valuation import engine, ingest
 
 DEFAULT_STATE = {
     "p": {"uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
-          "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3},
+          "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
+                                                       "avaliacoes": 3},
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": 3},
     "car": None,
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": True, "rev": True,
@@ -362,6 +363,58 @@ async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFi
     _auth(x_admin_token)
     rows = ingest.read_csv((await file.read()).decode("utf-8-sig"))
     return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows)
+
+
+# ---------------- reviews: experts (Autoesporte, Quatro Rodas) and owners (Reclame Aqui) ----------------
+@app.get("/api/reviews/ranking")
+def reviews_ranking(body: str | None = None, brand: str | None = None, max_price: float | None = None, origin: str | None = None,
+                    limit: int = 20):
+    """Catalog versions ranked by reputation 0-100 (60% expert reviews, 40% the brand's Reclame Aqui reputation)."""
+    from .reviews import ranking
+    return ranking.ranking(body=body, brand=brand, max_price=max_price, origin=origin, limit=max(1, min(limit, 200)))
+
+
+@app.get("/api/reviews/{car_id}")
+def reviews_for_car(car_id: str):
+    from .reviews import ranking
+    if not pricing.car_by_id(car_id):
+        raise HTTPException(404, "Versão não encontrada")
+    rep = ranking.build()["cars"].get(car_id)
+    return {"car_id": car_id, "reputation": rep, "summary": ranking.describe(rep) if rep else "Sem avaliações aprovadas para esta versão."}
+
+
+@app.post("/api/admin/reviews/ingest/{kind}")
+async def admin_reviews_ingest(kind: Literal["consumer", "expert"], file: UploadFile, x_admin_token: str = Header("")):
+    """Curated feed (see data/feed_templates/consumer_reputation.csv and expert_reviews.csv). Clean rows are approved."""
+    _auth(x_admin_token)
+    from .reviews import store as reviews_store
+    return reviews_store.ingest_csv(kind, (await file.read()).decode("utf-8-sig"))
+
+
+@app.get("/api/admin/reviews")
+def admin_reviews(status: str = "needs_review", x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from .reviews import store as reviews_store
+    return reviews_store.queue(status)
+
+
+@app.post("/api/admin/reviews/{kind}/{item_id}/review")
+def admin_reviews_review(kind: Literal["consumer", "expert"], item_id: int, x: Review, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from .reviews import store as reviews_store
+    if not reviews_store.review(kind, item_id, x.decision == "approved", x.reviewer):
+        raise HTTPException(404, "Item não encontrado")
+    return {"id": item_id, "status": x.decision}
+
+
+@app.post("/api/admin/reviews/collect")
+def admin_reviews_collect(kind: Literal["consumer", "expert"], brand: str | None = None, x_admin_token: str = Header("")):
+    """Web-search collection in the background; every result waits in the review queue."""
+    _auth(x_admin_token)
+    from .reviews import collect
+    args = [kind] + (["--brand", brand] if brand else [])
+    threading.Thread(target=collect.main, args=(args,), daemon=True).start()
+    return {"started": True, "kind": kind, "brand": brand or "all"}
 
 
 class ChatIn(BaseModel):

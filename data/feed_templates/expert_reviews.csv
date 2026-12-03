@@ -1,0 +1,3 @@
+source,brand,model,version,review_type,score_raw,score_scale,position,n_compared,published_on,verdict,pros,cons,url,evidence,synthetic
+quatrorodas,Chevrolet,Tracker,Premier,comparativo,,,1,3,2026-06-15,Linha de exemplo: veredito resumido com as suas palavras,Motor turbo|Conectividade,Porta-malas,https://quatrorodas.abril.com.br/EXEMPLO/,,1
+autoesporte,BYD,Dolphin,GS,avaliacao,8.2,10,,,2026-04-10,Linha de exemplo: veredito resumido com as suas palavras,Custo por km,Revenda,https://autoesporte.globo.com/EXEMPLO/,,1
