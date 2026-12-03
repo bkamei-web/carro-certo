@@ -39,13 +39,39 @@ def init():
         con.executescript(SQL)
 
 
+def _channel_entries():
+    try:
+        return json.loads((DATA_DIR / "youtube_channels.json").read_text(encoding="utf-8")).get("channels", [])
+    except FileNotFoundError:
+        return []
+
+
 def channels():
     """Curated channels: {"channels": [{"id": "UC...", "name": "...", "verified": true}]}. Unverified ones are ignored."""
-    try:
-        data = json.loads((DATA_DIR / "youtube_channels.json").read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    return {c["id"]: c["name"] for c in data.get("channels", []) if c.get("verified") and c.get("id", "").startswith("UC")}
+    return {c["id"]: c["name"] for c in _channel_entries() if c.get("verified") and (c.get("id") or "").startswith("UC")}
+
+
+def resolve_handles(client, key) -> tuple[dict, list]:
+    """Entries with a handle but no id yet ("resolve": true): asks YouTube which channel the handle is (channels.list
+    forHandle, 1 quota unit) and accepts it only if its title contains the expected name ("match"), so a wrong or
+    taken handle never brings in another channel. Returns ({id: name}, [notes for the admin])."""
+    found, notes = {}, []
+    for c in _channel_entries():
+        if not c.get("resolve") or (c.get("id") or "").startswith("UC") or not c.get("handle"):
+            continue
+        try:
+            items = _get(client, "channels", key=key, part="snippet", forHandle=c["handle"]).get("items", [])
+        except httpx.HTTPError as e:
+            notes.append(f"{c['name']}: erro ao consultar {c['handle']} ({type(e).__name__})")
+            continue
+        title = (items[0]["snippet"].get("title") or "") if items else ""
+        squash = lambda x: _norm(x).replace(" ", "")  # noqa: E731  ('Auto Super' vs 'Autosuper')
+        if items and squash(c.get("match") or c["name"]) in squash(title):
+            found[items[0]["id"]] = c["name"]
+            notes.append(f"{c['name']}: {c['handle']} = {items[0]['id']} ({title})")
+        else:
+            notes.append(f"{c['name']}: {c['handle']} não confere ({title or 'não existe'}); canal ignorado")
+    return found, notes
 
 
 def _is_review(title, model):
@@ -121,10 +147,12 @@ def fetch_all(client: httpx.Client | None = None, key=None, today=None, max_page
     key = key or os.environ.get("YOUTUBE_API_KEY")
     if not key:
         raise RuntimeError("YOUTUBE_API_KEY não configurada")
+    client = client or httpx.Client(timeout=20)
     allowed = channels()
+    resolved, handle_notes = resolve_handles(client, key)
+    allowed.update(resolved)
     if not allowed:
         return {"saved": 0, "note": "nenhum canal verificado em data/youtube_channels.json"}
-    client = client or httpx.Client(timeout=20)
     today = today or date.today()
     oldest = date(today.year - MAX_AGE_YEARS, today.month, 1).isoformat()
     models = sorted({(c["brand"], c["model"]) for c in pricing.catalog()}, key=lambda bm: -len(bm[1]))  # 'Onix Plus' before 'Onix'
@@ -164,7 +192,7 @@ def fetch_all(client: httpx.Client | None = None, key=None, today=None, max_page
     with db.session() as con:
         for vid, b, m, title, cid, cname, pub in found:
             con.execute("INSERT OR REPLACE INTO youtube_videos VALUES (?,?,?,?,?,?,?,?,?)", (vid, b, m, title, cid, cname, pub, views.get(vid), now))
-    return {"saved": len(found), "por_canal": stats}
+    return {"saved": len(found), "por_canal": stats, **({"canais_por_arroba": handle_notes} if handle_notes else {})}
 
 
 def purge_stale(now=None):
