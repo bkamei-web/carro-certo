@@ -259,3 +259,15 @@ def test_admin_import_endpoint(monkeypatch):
     assert body["recalls_36m"][0]["defect"] == "Freio" and body["videos"] == [] and body["consumption_source"] == "estimate"
     q = c.get("/api/admin/reviews?status=approved", headers={"x-admin-token": "t"}).json()
     assert {"consumer", "expert", "safety", "recall", "pbev"} <= set(q)
+
+
+def test_admin_page_is_served_and_actions_need_the_token(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    c = TestClient(main.app)
+    r = c.get("/admin")
+    assert r.status_code == 200 and "Carro Certo · Administração" in r.text and r.headers["x-robots-tag"] == "noindex"
+    monkeypatch.setattr(main, "ADMIN_TOKEN", "t")
+    assert c.get("/api/admin/reviews").status_code == 403
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    assert c.post("/api/admin/reviews/youtube", headers={"x-admin-token": "t"}).status_code == 400

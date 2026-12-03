@@ -439,6 +439,8 @@ async def admin_reviews_import(kind: Literal["consumidor_gov", "latin_ncap", "pb
 def admin_reviews_youtube(x_admin_token: str = Header("")):
     """Refreshes review-video links from curated channels (YouTube Data API, YOUTUBE_API_KEY). Links only, never scored."""
     _auth(x_admin_token)
+    if not os.environ.get("YOUTUBE_API_KEY"):
+        raise HTTPException(400, "YOUTUBE_API_KEY não está configurada no servidor.")
     from .reviews import youtube
     threading.Thread(target=youtube.main, args=([],), daemon=True).start()
     return {"started": True}
@@ -482,3 +484,9 @@ def chat(x: ChatIn):
 @app.get("/")
 def index():
     return FileResponse(ROOT / "web" / "index.html")
+
+
+@app.get("/admin")
+def admin_page():
+    """Admin screen: imports and review queues. The page itself is public; every action needs CARROCERTO_ADMIN_TOKEN."""
+    return FileResponse(ROOT / "web" / "admin.html", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
