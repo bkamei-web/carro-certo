@@ -89,7 +89,8 @@ def fuel_cost(c, p, prices):
         return {"rs_km": c["kwh_100km"] / 100 * pr, "label": f"{c['kwh_100km']:.1f} kWh/100 km".replace(".", ","),
                 "source": "recarga em casa" if p["recarga"] else "recarga majoritariamente pública"}
     if c["fuel"] == "phev":
-        share = min(.85, c["ev_range_km"] * 22 * .8 / max(1, p["kmMes"])) if p["recarga"] else .1
+        trips = {"cidade": 1.0, "misto": .85, "estrada": .55, "terra": .8}[p["uso"]]  # long trips run past the battery
+        share = min(.85, c["ev_range_km"] * 22 * .8 * trips / max(1, p["kmMes"])) if p["recarga"] else .1
         rs = share * c["kwh_100km"] / 100 * (prices["kwh"] if p["recarga"] else prices["kwh_pub"]) + (1 - share) * prices["gas"] / kml
         return {"rs_km": rs, "label": f"{kml:.1f} km/l + {int(c['ev_range_km'])} km elétricos".replace(".", ","),
                 "source": f"{round(share * 100)}% dos km na tomada"}

@@ -278,14 +278,15 @@ const DEF={step:0,
   car:null,
   u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:false,rev:false,hist:'nenhum',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
   f:{desc:null,descVista:0,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
-  c:{gas:6.25,eta:4.19,die:6.05,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
+  c:{gas:null,eta:null,die:null,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
   ped:{nome:'',contato:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false}};
-const NULLABLE=new Set(['p.bonus','f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi']);
+const NULLABLE=new Set(['c.gas','c.eta','c.die','p.bonus','f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi']);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
 let S=clone(DEF),R=null,FAM=[],busy=null,ERR='';
 try{const s=localStorage.getItem('carrocerto.v4');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
+{const old={gas:6.25,eta:4.19,die:6.05};for(const k in old)if(S.c[k]===old[k])S.c[k]=null;}
 const save=()=>{try{localStorage.setItem('carrocerto.v4',JSON.stringify(S));}catch(e){}};
 const get=k=>k.split('.').reduce((o,x)=>o==null?o:o[x],S);
 function set(k,v){const a=k.split('.');let o=S;for(let i=0;i<a.length-1;i++)o=o[a[i]];o[a[a.length-1]]=v;}
@@ -492,7 +493,7 @@ function oPag(){const c=R.car,F=R.finance,b=F.best,ch=F.options.find(o=>o.id===F
  <p class="disc">Tabela Price com IOF (0,38% + 0,0082% ao dia, teto de 365 dias) e tarifas financiados. Seguro prestamista é opcional e não pode ser imposto (venda casada, art. 39 do CDC). Peça sempre o CET por escrito.</p>`;}
 
 function fCustos(){return`<section class="card"><header><p>Preços médios de referência. Ajuste para a sua cidade ou informe as cotações que você recebeu.</p></header>
-<div class="fields">${numIn('c.gas','Gasolina',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.eta','Etanol',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.die','Diesel S10',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.kwh','Energia em casa',{pre:'R$',suf:'/kWh',step:.01})}${numIn('c.kwh_pub','Recarga pública',{pre:'R$',suf:'/kWh',step:.05})}
+<div class="fields">${['gas','eta','die'].map(k=>numIn('c.'+k,{gas:'Gasolina',eta:'Etanol',die:'Diesel S10'}[k],{pre:'R$',suf:'/litro',step:.01,ph:R&&R.costs.precos?nf(R.costs.precos[k],2):'',hint:k==='gas'&&R&&R.costs.precos_uf?`Em branco: média de ${S.p.uf} (${R.costs.precos_uf})`:''})).join('')}${numIn('c.kwh','Energia em casa',{pre:'R$',suf:'/kWh',step:.01})}${numIn('c.kwh_pub','Recarga pública',{pre:'R$',suf:'/kWh',step:.05})}
 <div class="field"><label for="f-c-ipva">IPVA (${S.p.uf})</label><div class="inp"><input id="f-c-ipva" type="number" step="0.05" data-k="c.ipva" value="${S.c.ipva??''}" placeholder="${R?nf(R.costs.ipva_rate,1):''}"><span>% a.a.</span></div><span class="hint">${R&&S.c.ipva==null?`Usando ${nf(R.costs.ipva_rate,1)}%: ${esc(R.costs.ipva_regra)}. Preencha só se a sua alíquota for outra`:'Elétricos e híbridos têm isenção ou redução em vários estados'}</span></div>
 ${numIn('c.emplac','Emplacamento e 1º licenciamento',{pre:'R$',step:50})}${numIn('c.seg','Cotação real de seguro (opcional)',{pre:'R$',suf:'/ano',step:100,hint:'Deixe 0 para usar nossa estimativa'})}${numIn('c.assinatura','Mensalidade de assinatura que você cotou (opcional)',{pre:'R$',suf:'/mês',step:50,hint:'Localiza e outras locadoras só mostram o preço depois do cadastro. Deixe 0 para usar o preço oficial lido ou a estimativa'})}</div>
 ${chips('c.anos',[[2,'2 anos'],[3,'3 anos'],[4,'4 anos'],[5,'5 anos'],[6,'6 anos']],{label:'Por quanto tempo pretende ficar com o carro',num:1})}</section>`;}

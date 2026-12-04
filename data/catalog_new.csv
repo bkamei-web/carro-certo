@@ -154,3 +154,21 @@ hy-hb20-limited-tgdi,Hyundai,HB20,Limited 1.0 TGDI AT,hatch,122690,ice,1,auto,5,
 gm-onix-turbo-at,Chevrolet,Onix,1.0 Turbo AT,hatch,111990,ice,1,auto,5,275,116,11.9,15.4,0,0,4,3,0.12,1.25,1200,us,press_2026
 gm-onixplus-ltz,Chevrolet,Onix Plus,LTZ 1.0 Turbo AT,sedan,120190,ice,1,auto,5,469,116,11.9,15.4,0,0,4,4,0.13,1.15,1200,us,press_2026
 ford-ranger-limited,Ford,Ranger,Limited 3.0 V6 Diesel 4x4 AT,picapem,372900,diesel,0,auto,5,1200,250,8.0,10.0,0,0,5,5,0.11,1.20,2000,us,press_2026
+fiat-strada-endurance,Fiat,Strada,Endurance Cabine Plus 1.3 MT,picape,116990,ice,1,manual,2,844,107,11.6,12.9,0,0,2,3,0.10,1.15,1000,eu,press_2026
+vw-saveiro-robust-cd,Volkswagen,Saveiro,Robust Cabine Dupla 1.6,picape,130190,ice,1,manual,2,580,120,10.6,12.3,0,0,2,2,0.11,1.10,1100,eu,press_2026
+gm-montana-mt,Chevrolet,Montana,MT 1.2 Turbo,picape,133090,ice,1,manual,5,874,141,10.6,12.6,0,0,4,4,0.13,1.15,1300,us,press_2026
+gm-montana-lt,Chevrolet,Montana,LT 1.2 Turbo,picape,139390,ice,1,auto,5,874,141,10.6,12.6,0,0,4,4,0.13,1.15,1300,us,press_2026
+rn-oroch-pro,Renault,Oroch,Pro 1.6 SCe MT,picape,126690,ice,1,manual,5,683,112,11.3,11.7,0,0,4,3,0.13,1.05,1200,eu,press_2026
+rn-oroch-intense,Renault,Oroch,Intense 1.6 SCe MT,picape,134390,ice,1,manual,5,683,112,11.3,11.7,0,0,4,3,0.13,1.05,1200,eu,press_2026
+gm-onixplus-10mt,Chevrolet,Onix Plus,1.0 MT,sedan,110090,ice,1,manual,5,469,82,11.9,15.4,0,0,4,3,0.13,1.15,1200,us,press_2026
+hy-hb20s-comfort,Hyundai,HB20S,Comfort 1.0 MT,sedan,105290,ice,1,manual,5,475,80,13.4,15.4,0,0,4,4,0.11,1.15,1100,kr,press_2026
+vw-virtus-sense-mt,Volkswagen,Virtus,Sense 170 TSI MT,sedan,116690,ice,1,manual,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026
+vw-virtus-sense-at,Volkswagen,Virtus,Sense 170 TSI AT,sedan,135690,ice,1,auto,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026
+fiat-toro-endurance,Fiat,Toro,Endurance Turboflex,picape,167490,ice,1,auto,5,937,176,9.6,11.3,0,0,3,3,0.11,1.15,1500,eu,press_2026
+fiat-toro-volcano-diesel,Fiat,Toro,Volcano 2.2 Turbodiesel AT9 4x4,picape,220490,diesel,0,auto,5,937,200,10.1,12.5,0,0,4,4,0.11,1.20,1800,eu,press_2026
+nis-versa-sense,Nissan,Versa,Sense 1.6 CVT,sedan,119990,ice,1,auto,5,466,113,11.5,15.0,0,0,4,4,0.13,1.10,1400,jp,press_2026
+nis-versa-advance,Nissan,Versa,Advance 1.6 CVT,sedan,129990,ice,1,auto,5,466,113,11.5,15.0,0,0,4,4,0.13,1.10,1400,jp,press_2026
+rn-kwid-techno,Renault,Kwid,Techno 1.0,hatch,75990,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.13,0.90,900,eu,press_2026
+rn-kwid-outsider,Renault,Kwid,Outsider 1.0,hatch,84890,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.13,0.90,900,eu,press_2026
+volvo-ex30-plus,Volvo,EX30,Plus Single Motor,suv,249950,ev,0,auto,5,318,272,0,0,17.0,250,5,5,0.22,1.25,900,eu,press_2026
+byd-yuanplus-awd,BYD,Yuan Plus,AWD 2027,suvm,269990,ev,0,auto,5,490,449,0,0,14.5,250,4,5,0.19,1.15,700,cn,press_2026

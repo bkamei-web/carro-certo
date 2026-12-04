@@ -1,5 +1,7 @@
 """Carro Certo API."""
 from __future__ import annotations
+import functools
+import json
 import copy
 import os
 import threading
@@ -262,6 +264,17 @@ def simulate(state: dict):
     st = _merge(copy.deepcopy(DEFAULT_STATE), state)
     if st["p"]["uf"] not in IPVA:
         raise HTTPException(422, "UF inválida")
+    fuel_uf = _fuel_uf().get("ufs", {}).get(st["p"]["uf"])
+    precos_uf = None
+    if fuel_uf:  # fuel prices the buyer did not change follow the state's ANP weekly average
+        for k in ("gas", "eta", "die"):
+            if st["c"].get(k) is None or st["c"][k] == DEFAULT_PRICES[k]:
+                st["c"][k] = fuel_uf[k]
+                ini, fim = fuel_uf["semana"].split(" a ")
+                precos_uf = f"ANP, semana de {ini[8:10]}/{ini[5:7]} a {fim[8:10]}/{fim[5:7]}/{fim[:4]}"
+    for k in ("gas", "eta", "die"):
+        if st["c"].get(k) is None:
+            st["c"][k] = DEFAULT_PRICES[k]
     if st["p"].get("bonus") is None:  # no insurance history given: someone trading a car in usually has one, a first buyer does not
         st["p"]["bonus"] = 3 if st["u"].get("tem") else 0
     pre_used = _used_from_state(st)  # the used car's value goes into the down payment that every car's installment is estimated with
@@ -311,6 +324,7 @@ def simulate(state: dict):
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
+                  "precos_uf": precos_uf, "precos": {k: st["c"][k] for k in ("gas", "eta", "die")},
                   "ipva_rate": pricing.ipva_rate(st, car), "ipva_regra": pricing.ipva_info(st, car)["regra"], "tco": t, "tco_compare": tco_cmp, "subscription_monthly": sub["mensalidade"]},
         "quotes": pricing.rank_quotes(quotes, st, used),
         "rates": {**rate_info, "effective": {k: st["f"][k] for k in ("taxa", "cdi", "promo", "promoEnt", "promoPrazo")}},
@@ -330,6 +344,14 @@ DOCS_VD = {
     "rural": ["Inscrição estadual de produtor rural ativa (ou cadastro de produtor do seu estado)", "Notas fiscais de produtor recentes",
               "RG/CNH e CPF", "Comprovante de endereço da propriedade", "A nota fiscal sai da montadora em nome do produtor"],
 }
+
+
+@functools.lru_cache(maxsize=1)
+def _fuel_uf():
+    try:
+        return json.loads((ROOT / "data" / "fuel_prices_uf.json").read_text())
+    except Exception:
+        return {}
 
 
 def _pj_summary(car, st, sub):
