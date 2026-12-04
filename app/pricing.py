@@ -5,7 +5,7 @@ from functools import lru_cache
 from statistics import median
 from datetime import date
 from . import db
-from .config import IPVA, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR
+from .config import IPVA, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR, DEFAULT_FINANCE
 
 NEWCOMERS = {"Leapmotor", "GAC", "Zeekr", "Geely", "Omoda", "Jaecoo", "JAC"}
 BODY = {"hatch": "Hatch", "sedan": "Sedã", "suv": "SUV compacto", "suvm": "SUV médio", "suvg": "SUV grande / 7 lugares",
@@ -122,6 +122,24 @@ def annual_costs(c, st, value=None, use_quote=True):
     seg = st["c"]["seg"] if (use_quote and st["c"].get("seg", 0) > 0 and c["id"] == st["car"]) else insurance(c, v, st["p"])["annual"]
     return {"fuel": fuel_cost(c, st["p"], st["c"])["rs_km"] * st["p"]["kmMes"] * 12, "ins": seg,
             "ipva": ipva_rate(st) / 100 * v, "service": c["service_year"]}
+
+
+def own_cost_month(c, st):
+    """What having the car costs per month, whatever the payment: value lost by resale time, the return the money
+    would earn in fixed income, insurance, IPVA, energy, service and registration, over the ownership horizon.
+    The same yardstick for every car, so a cheaper car with similar qualities shows its real advantage."""
+    N = int(st["c"].get("anos") or 4)
+    P = neg_price(c, st)
+    cdi = st["f"].get("cdi") if st["f"].get("cdi") is not None else DEFAULT_FINANCE["cdi"]
+    r = cdi / 100 * (1 - DEFAULT_FINANCE["ir_on_cdi"])
+    a0 = annual_costs(c, st, P, use_quote=False)
+    rate = ipva_rate(st) / 100
+    v, run, cap = P, 0.0, 0.0
+    for t in range(1, N + 1):
+        run += rate * v + insurance(c, v, st["p"])["annual"] + a0["fuel"] + c["service_year"] * 1.08 ** (t - 1)
+        cap += v * r
+        v = P * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
+    return (P - v * .95 + cap + run + st["c"].get("emplac", 0)) / (12 * N)
 
 
 # ---------------- credit ----------------
@@ -279,7 +297,7 @@ def buy_vs_subscribe(c, st, trade_net, fee):
 
 
 # ---------------- recommendation ----------------
-ATTR_NAMES = {"economia": "Gasto para rodar", "seguranca": "Segurança", "espaco": "Espaço",
+ATTR_NAMES = {"economia": "Custo mensal", "seguranca": "Segurança", "espaco": "Espaço",
               "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda",
               "avaliacoes": "Avaliações (imprensa e donos)"}
 
@@ -339,17 +357,24 @@ def recommend(st):
     ncap = importers.safety_for_all()
     recalls = importers.recalls_index()
     use = [(lambda a: (a["fuel"] + a["service"]) / 12)(annual_costs(c, st, use_quote=False)) for c in cat]
-    mn, mx = min(use), max(use)
+    own = [own_cost_month(c, st) for c in cat]
     groups = {}
-    for c, u in zip(cat, use):
+    for c, o in zip(cat, own):
         g = groups.setdefault(PEER_GROUP.get(c["body"], c["body"]), {"economia": [], "espaco": [], "desempenho": [], "revenda": []})
-        g["economia"].append(round(u, 2)); g["espaco"].append(c["trunk_l"]); g["desempenho"].append(c["hp"]); g["revenda"].append(c["dep_rate"])
+        g["economia"].append(round(o, 2)); g["espaco"].append(c["trunk_l"]); g["desempenho"].append(c["hp"]); g["revenda"].append(c["dep_rate"])
     out = []
-    for c, u in zip(cat, use):
-        n = {"economia": 1 - (u - mn) / (mx - mn), "seguranca": c["safety"] / 5,
+    for c, u, o in zip(cat, use, own):
+        gk = PEER_GROUP.get(c["body"], c["body"])
+        ge = groups[gk]["economia"]
+        lo, hi = min(ge), max(ge)
+        resale = max(0, 1 - (c["dep_rate"] - .07) / .15)
+        newcomer = c["brand"] in NEWCOMERS
+        if newcomer:  # resale of a brand new to Brazil is a guess: half weight until real resale data exists
+            resale = .5 * resale + .5 * max(0, 1 - (median(groups[gk]["revenda"]) - .07) / .15)
+        n = {"economia": 1 - (o - lo) / (hi - lo) if hi > lo else .5, "seguranca": c["safety"] / 5,
              "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1),
              "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
-             "revenda": max(0, 1 - (c["dep_rate"] - .07) / .15)}
+             "revenda": resale}
         sp = c.get("spec") or {}
         t_spec, s_spec = spec_score.tech(sp), spec_score.safety(sp)
         wb_score, space_txt = spec_score.space_extra(sp)
@@ -448,7 +473,7 @@ def recommend(st):
         gk = PEER_GROUP.get(c["body"], c["body"])
         g, peers = groups[gk], PEER_NAME[gk]
         typ = {k: median(v) for k, v in g.items()}  # the typical rival of the same type
-        share = {"economia": _share_better(round(u, 2), g["economia"], False), "espaco": _share_better(c["trunk_l"], g["espaco"], True),
+        share = {"economia": _share_better(round(o, 2), g["economia"], False), "espaco": _share_better(c["trunk_l"], g["espaco"], True),
                  "desempenho": _share_better(c["hp"], g["desempenho"], True), "revenda": _share_better(c["dep_rate"], g["revenda"], False)}
         level = {k: _peer_level(share[k]) if k in RELATIVE_ATTRS else _level(n[k]) for k in n}
         if rep:
@@ -456,7 +481,8 @@ def recommend(st):
         if sr:
             level["seguranca"] = "ótimo" if sr["score"] >= 85 else "bom" if sr["score"] >= 70 else "médio" if sr["score"] >= 50 else "fraco"
         cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
-        detail = {"economia": f"~{_brl(u)}/mês em combustível/energia e revisões (típico {peers}: {_brl(typ['economia'])})",
+        detail = {"economia": f"~{_brl(o)}/mês para ter o carro, somando perda de valor, rendimento do dinheiro, seguro, IPVA, "
+                              f"energia e revisões (típico {peers}: {_brl(typ['economia'])})",
                   "seguranca": (f"Latin NCAP: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
                                 f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)") if sr else
                                s_spec[1] if s_spec else
@@ -469,7 +495,8 @@ def recommend(st):
                                 {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples")
                                 + " (estimativa)",
                   "desempenho": f"{c['hp']} cv{perf_txt} (típico {peers}: {typ['desempenho']:.0f} cv)",
-                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa)",
+                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa"
+                             + ("; marca recente, conta pela metade até haver dados de revenda)" if newcomer else ")"),
                   "avaliacoes": reviews.describe(rep) if rep else None}
         attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
                   "comparado_com": PEER_NAME[gk][4:] if k in RELATIVE_ATTRS else "escala absoluta"}
@@ -503,11 +530,34 @@ def recommend(st):
                     "spec_source": next((v["source"] for v in (c.get("spec") or {}).values()), None),
                     "safety_test": {"source": "Latin NCAP", "score": sr["score"], "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
                                     "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
-                    "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u,
+                    "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
                     "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
                                 "attributes": attrs}})
-    return sorted(out, key=lambda x: -x["score"])
+    return sorted(out, key=lambda x: (-x["score"], x["own_month"]))
+
+
+def cheaper_alike(recs, car_id):
+    """Up to two cars of other models, same type, that fit as well (at most 5 points below, no conflict with the buyer's needs)
+    and costs clearly less per month: at least R$ 300 or 8% less. None when there is no such car."""
+    cur = next((r for r in recs if r["id"] == car_id), None)
+    if not cur:
+        return None
+    gk = PEER_GROUP.get(cur["body"], cur["body"])
+    gap = max(300, .08 * cur["own_month"])
+    cands = [r for r in recs if r["id"] != car_id and PEER_GROUP.get(r["body"], r["body"]) == gk
+             and r["score"] >= cur["score"] - 5 and not any(a["pontos"] < 0 for a in r["explain"]["adjustments"])
+             and cur["own_month"] - r["own_month"] >= gap]
+    out, seen = [], set()
+    for b in sorted(cands, key=lambda r: (-r["score"], r["own_month"])):
+        if (b["brand"], b["model"]) in seen or (b["brand"], b["model"]) == (cur["brand"], cur["model"]):
+            continue
+        seen.add((b["brand"], b["model"]))
+        out.append({"id": b["id"], "nome": f"{b['brand']} {b['model']}", "versao": b["version"], "nota": b["score"],
+                    "custo_mes": b["own_month"], "economia_mes": cur["own_month"] - b["own_month"], "preco": b["price"]})
+        if len(out) == 2:
+            break
+    return {"custo_mes_atual": cur["own_month"], "opcoes": out} if out else None
 
 
 # ---------------- dealer quotes ----------------

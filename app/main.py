@@ -278,7 +278,8 @@ def simulate(state: dict):
     sub = subscribe.options(car, st, trade_net, P)
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
-        "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label")}},
+        "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
+        "alternativa": pricing.cheaper_alike(recs, car["id"]),
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),

@@ -284,7 +284,7 @@ ${chips('p.comb',[['indif','Tanto faz'],['flex','Flex'],['eletrificado','Híbrid
 ${tog('p.recarga','Tenho onde carregar um carro elétrico em casa (garagem com tomada ou wallbox)')}
 </section>
 <section class="card"><header><h2>O que mais importa</h2><p>0 = não importa, 5 = decisivo.</p></header>
-<div class="prio">${[['economia','Economia no dia a dia','Combustível/energia e revisões'],['seguranca','Segurança','Airbags e assistências de condução'],['espaco','Espaço','Porta-malas, lugares, caçamba'],['tecnologia','Tecnologia e conforto','Multimídia, conectividade, acabamento'],['desempenho','Desempenho','Potência e retomadas'],['revenda','Revenda','Quanto o carro segura de valor'],['avaliacoes','Avaliações','Imprensa especializada e Reclame Aqui da marca']].map(([k,t,s])=>`<div><b>${t}</b><small>${s}</small></div><div class="dots" role="group" aria-label="${t}">${[0,1,2,3,4,5].map(i=>`<button type="button" class="${i===0?'zero ':''}${(i===0?p.pr[k]===0:i<=p.pr[k])?'on':''}" data-dot="p.pr.${k}" data-v="${i}" aria-label="${t}: ${i}" aria-pressed="${p.pr[k]===i}">${i}</button>`).join('')}</div>`).join('')}</div>
+<div class="prio">${[['economia','Custo mensal','Preço, perda de valor, seguro, IPVA, energia e revisões'],['seguranca','Segurança','Airbags e assistências de condução'],['espaco','Espaço','Porta-malas, lugares, caçamba'],['tecnologia','Tecnologia e conforto','Multimídia, conectividade, acabamento'],['desempenho','Desempenho','Potência e retomadas'],['revenda','Revenda','Quanto o carro segura de valor'],['avaliacoes','Avaliações','Imprensa especializada e Reclame Aqui da marca']].map(([k,t,s])=>`<div><b>${t}</b><small>${s}</small></div><div class="dots" role="group" aria-label="${t}">${[0,1,2,3,4,5].map(i=>`<button type="button" class="${i===0?'zero ':''}${(i===0?p.pr[k]===0:i<=p.pr[k])?'on':''}" data-dot="p.pr.${k}" data-v="${i}" aria-label="${t}: ${i}" aria-pressed="${p.pr[k]===i}">${i}</button>`).join('')}</div>`).join('')}</div>
 </section>
 <section class="card"><header><h2>Orçamento</h2><p>O dinheiro para entrada não inclui o seu usado; ele entra no próximo passo.</p></header>
 <div class="fields">${numIn('p.orc','Preço máximo do carro',{pre:'R$',step:5000})}${numIn('p.parcMax','Parcela máxima confortável',{pre:'R$',step:100})}${numIn('p.cash','Dinheiro para entrada',{pre:'R$',step:1000})}${numIn('p.renda','Renda mensal da família',{pre:'R$',step:500,hint:'Bancos costumam limitar a parcela a ~30% da renda'})}</div></section>
@@ -303,7 +303,7 @@ function carCard(x,top){const sel=S.car===x.id;
  ${x.safety_test?`<p class="hint">Latin NCAP: adultos ${x.safety_test.adult_pct}% · crianças ${x.safety_test.child_pct}% · pedestres ${x.safety_test.vru_pct}% · assistências ${x.safety_test.assist_pct}%</p>`:''}
  ${x.reputation?`<p class="hint" title="${esc(x.reputation.summary)}">Avaliações: <b>${x.reputation.score}/100</b> · ${esc(x.reputation.summary)}</p>`:''}
  ${top?`<ul class="why">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}${x.warn.map(w=>`<li class="w">${esc(w)}</li>`).join('')}</ul>${explain(x)}`:''}
- <div class="price"><div><span class="hint">Tabela${x.price_source==='estimate'?' (est.)':''}</span><br><b>${brl(x.price)}</b></div><span>Uso: ~${brl(x.monthly_use)}/mês<br>energia + revisão</span></div>
+ <div class="price"><div><span class="hint">Tabela${x.price_source==='estimate'?' (est.)':''}</span><br><b>${brl(x.price)}</b></div><span>Ter o carro: ~${brl(x.own_month)}/mês<br>tudo incluído</span></div>
  <button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button></article>`;}
 const LVL={'ótimo':'good','bom':'good','médio':'','fraco':'warn'};
 function explain(x){const e=x.explain;
@@ -313,10 +313,13 @@ function explain(x){const e=x.explain;
  ${e.adjustments.map(a=>`<tr><td>${esc(a.motivo)}</td><td class="r" style="color:var(${a.pontos<0?'--warn':'--good'})">${a.pontos>0?'+':''}${a.pontos}</td></tr>`).join('')}
  <tr><td><b>Nota final</b></td><td class="r"><b>${x.score}</b></td></tr></tbody></table></details>`;}
 function fCarros(){return'';}
+function altCard(){const a=R.alternativa;if(!a)return'';const c=R.car;
+ return`<section class="callout good"><b>Parecido com o ${esc(nome(c))} e mais barato por mês</b><p>Ter o ${esc(nome(c))} ${esc(c.version)} custa ~${brl(a.custo_mes_atual)}/mês, somando perda de valor, rendimento do dinheiro, seguro, IPVA, energia e revisões. Estes combinam tão bem com você quanto ele, sem conflito com o que você pediu:</p>
+ <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${a.opcoes.map(o=>`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${esc(o.nome)}</b> ${esc(o.versao)} · nota ${o.nota} · ~${brl(o.custo_mes)}/mês, <b>${brl(o.economia_mes)} a menos</b></span><button class="btn sm ghost" data-pick="${o.id}">Ver este</button></div>`).join('')}</div></section>`;}
 function oCarros(){const top=R.recs.slice(0,6),F=S.flt;
  const brands=[...new Set(R.recs.map(x=>x.brand))].sort();
  const rest=R.recs.slice(6).filter(x=>(!F.q||`${x.brand} ${x.model} ${x.version}`.toLowerCase().includes(F.q.toLowerCase()))&&(!F.body||x.body===F.body)&&(!F.fuel||x.fuel_label.startsWith(F.fuel))&&(!F.origin||(F.origin==='cn'?x.brand_origin==='cn':x.brand_origin!=='cn')));
- return`<div class="cars">${top.map(x=>carCard(x,1)).join('')}</div>
+ return`${altCard()}<div class="cars">${top.map(x=>carCard(x,1)).join('')}</div>
  <section class="card"><header><h2>Todo o catálogo: ${R.recs.length} versões de ${brands.length} marcas</h2><p>Ordenado pela nota. Preços de tabela de referência (nov/2026); "est." indica estimativa a confirmar.</p></header>
  <div class="filters">
   <div class="inp"><input id="flt-q" data-flt="q" type="search" placeholder="Buscar marca ou modelo" value="${esc(F.q)}"></div>
@@ -324,8 +327,8 @@ function oCarros(){const top=R.recs.slice(0,6),F=S.flt;
   <div class="inp"><select id="flt-fuel" data-flt="fuel"><option value="">Todas as motorizações</option>${['Combustão','Híbrido leve','Híbrido','Híbrido plug-in','Elétrico','Diesel'].map(v=>`<option${F.fuel===v?' selected':''}>${v}</option>`).join('')}</select></div>
   <div class="inp"><select id="flt-origin" data-flt="origin"><option value="">Todas as origens</option><option value="cn"${F.origin==='cn'?' selected':''}>Marcas chinesas</option><option value="other"${F.origin==='other'?' selected':''}>Demais marcas</option></select></div>
  </div>
- <div class="tw"><table><thead><tr><th>Modelo</th><th>Tipo</th><th class="r">Nota</th><th class="r">Tabela</th><th class="r">Uso/mês</th><th></th></tr></thead><tbody>
- ${rest.map(x=>`<tr${S.car===x.id?' class="best"':''}><td><b>${esc(nome(x))}</b><br><span class="hint">${esc(x.version)} · ${x.fuel_label}${x.warn.length?` · <span style="color:var(--warn)">${esc(x.warn[0])}</span>`:''}</span></td><td>${x.body_label}</td><td class="r" title="${esc(x.explain.summary)}">${x.score}<br><span class="hint">${x.fit_label}</span></td><td class="r">${brl(x.price)}</td><td class="r">${brl(x.monthly_use)}</td><td class="r"><button class="btn sm ${S.car===x.id?'acc':'ghost'}" data-pick="${x.id}">${S.car===x.id?'Escolhido':'Escolher'}</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum modelo com esses filtros.</td></tr>'}
+ <div class="tw"><table><thead><tr><th>Modelo</th><th>Tipo</th><th class="r">Nota</th><th class="r">Tabela</th><th class="r">Custo/mês</th><th></th></tr></thead><tbody>
+ ${rest.map(x=>`<tr${S.car===x.id?' class="best"':''}><td><b>${esc(nome(x))}</b><br><span class="hint">${esc(x.version)} · ${x.fuel_label}${x.warn.length?` · <span style="color:var(--warn)">${esc(x.warn[0])}</span>`:''}</span></td><td>${x.body_label}</td><td class="r" title="${esc(x.explain.summary)}">${x.score}<br><span class="hint">${x.fit_label}</span></td><td class="r">${brl(x.price)}</td><td class="r">${brl(x.own_month)}</td><td class="r"><button class="btn sm ${S.car===x.id?'acc':'ghost'}" data-pick="${x.id}">${S.car===x.id?'Escolhido':'Escolher'}</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum modelo com esses filtros.</td></tr>'}
  </tbody></table></div></section>`;}
 
 function fUsado(){const u=S.u;const brands=[...new Set(FAM.map(f=>f.brand))].sort();const models=FAM.filter(f=>f.brand===u.brand);const fam=FAM.find(f=>f.family_id===u.family_id);
@@ -468,6 +471,7 @@ function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen)
   <div class="opt"><span class="lbl">Pagamento</span><div class="big">${o.n?`${o.n}× ${brl(o.parc)}`:brl(o.total)}</div>${dl([['Modalidade',o.name],['Entrada',brl(o.down)],['CET',o.n?pc(o.cet)+' a.a.':'—']])}</div>
   <div class="opt"><span class="lbl">Seguro e IPVA (1º ano)</span><div class="big">${brl((m.ins+m.ipva)*12)}</div>${dl([['Seguro',brl(m.ins*12)],['IPVA '+S.p.uf,brl(m.ipva*12)],['Franquia estimada',brl(R.costs.insurance.deductible)]])}</div>
  </div>
+ ${altCard()}
  ${R.subscribe&&R.subscribe.recomenda_assinar?oAssinar(c)+oBuy(c):oBuy(c)+oAssinar(c)}
  ${R.energy?(()=>{const e=R.energy,b=e.opcoes.find(o=>o.id===e.melhor),r=e.opcoes.find(o=>o.id==='rede');return`<section class="callout"><b>Energia do carro: ${esc(b.nome.toLowerCase())}, ${brl(b.mensal)}/mês</b><p>${b.id==='rede'?'Carregar na tomada de casa é o mais barato para o seu uso.':`Contra ${brl(r.mensal)}/mês na conta de luz${b.investimento?`, com investimento de ${brl(b.investimento)} que se paga em ${nf(b.payback_anos,1)} anos`:''}.`} Compare todas as opções no passo Seguro e custos.</p></section>`;})():''}
  <section class="card"><header><h2>Checklist</h2></header><div class="phase">

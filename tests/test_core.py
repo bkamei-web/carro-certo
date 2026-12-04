@@ -136,7 +136,7 @@ def test_levels_compare_with_same_type_rivals(client):
     from app.main import DEFAULT_STATE
     recs = {r["id"]: r for r in pricing.recommend(copy.deepcopy(DEFAULT_STATE))}
     tera = {a["nome"]: a for a in recs["vw-tera-high"]["explain"]["attributes"]}
-    assert tera["Gasto para rodar"]["comparado_com"] == "SUVs compactos" and "típico dos SUVs compactos" in tera["Gasto para rodar"]["detalhe"]
+    assert tera["Custo mensal"]["comparado_com"] == "SUVs compactos" and "típico dos SUVs compactos" in tera["Custo mensal"]["detalhe"]
     assert tera["Segurança"]["comparado_com"] == "escala absoluta"
     hilux = {a["nome"]: a for a in recs["tyt-hilux-sr"]["explain"]["attributes"]}
     assert "típico das picapes médias" in hilux["Revenda"]["detalhe"] and hilux["Revenda"]["nivel"] == "ótimo"
@@ -210,3 +210,22 @@ def test_partner_feed_replaces_simulated_rows_of_the_families_it_covers(client):
         assert con.execute("SELECT COUNT(*) FROM listings WHERE synthetic=1 AND family_id<>?", (fam["family_id"],)).fetchone()[0] == others
     r = client.get("/api/admin/market", headers={"x-admin-token": "wrong"})
     assert r.status_code in (403, 503)
+
+
+def test_monthly_cost_counts_in_score_and_cheaper_alike():
+    import copy
+    from app import pricing
+    from app.main import DEFAULT_STATE, _merge, simulate
+    st = _merge(copy.deepcopy(DEFAULT_STATE), {"p": {"orc": 300000, "parcMax": 5000, "renda": 25000, "corp": ["suvm"]}})
+    recs = {r["id"]: r for r in pricing.recommend(st)}
+    h6, c10 = recs["gwm-h6-phev19"], recs["leap-c10-reev"]
+    assert c10["own_month"] < h6["own_month"] - 300
+    # same priorities, same type: the far cheaper car is no longer ranked below on cost
+    econ = lambda r: next(a for a in r["explain"]["attributes"] if a["nome"] == "Custo mensal")
+    assert ["fraco", "médio", "bom", "ótimo"].index(econ(c10)["nivel"]) > ["fraco", "médio", "bom", "ótimo"].index(econ(h6)["nivel"])
+    assert "conta pela metade" in next(a for a in c10["explain"]["attributes"] if a["nome"] == "Revenda")["detalhe"]
+    r = simulate({"car": "gwm-h6-phev19", "p": {"orc": 300000, "parcMax": 5000, "renda": 25000, "corp": ["suvm"]}})
+    alt = r["alternativa"]
+    assert alt and 1 <= len(alt["opcoes"]) <= 2
+    for o in alt["opcoes"]:
+        assert o["economia_mes"] >= 300 and not o["nome"].startswith("GWM Haval H6")
