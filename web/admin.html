@@ -522,7 +522,7 @@ async function loadOrders() {
   try {
     const [os, ds, nt] = await Promise.all([api("/api/admin/orders"), api("/api/admin/dealers"), api("/api/admin/notify")]);
     const tpl = nt.whatsapp_templates.concessionaria;
-    $("#ntStatus").innerHTML = `<b>Avisos:</b> e-mail ${nt.email ? "ligado" : "<b>desligado</b> (configure SMTP_HOST, SMTP_USER, SMTP_PASSWORD e EMAIL_FROM na Railway)"} · ` +
+    $("#ntStatus").innerHTML = `<b>Avisos:</b> e-mail ${nt.email ? `ligado (${esc(nt.email_provider)})` : "<b>desligado</b> (configure BREVO_API_KEY e EMAIL_FROM na Railway)"} · ` +
       `WhatsApp ${!nt.whatsapp ? "<b>desligado</b> (configure WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID)" : tpl ? `ligado, modelo ${esc(tpl)}` : "<b>ligado sem modelo aprovado</b>: a Meta só entrega para quem escreveu ao número nas últimas 24 h (configure WHATSAPP_TEMPLATE_DEALER)"} · ` +
       `links ${nt.link_base ? esc(nt.link_base) : "<b>sem endereço</b> (configure CARROCERTO_PUBLIC_URL)"}`;
     const th = "padding:6px;border-bottom:1px solid var(--line);text-align:left";
