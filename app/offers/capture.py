@@ -9,7 +9,7 @@ import urllib.robotparser
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlparse
 
-OFFER_LINK = re.compile(r"ofert|promo|condi[cç]|taxa|financ|black|feir[aã]o|campanha", re.I)
+OFFER_LINK = re.compile(r"ofert|promo|condi[cç]|taxa|financ|black|feir[aã]o|campanha|assinat|planos?\b", re.I)
 EXPAND = re.compile(r"aviso legal|ver condi[cç][oõ]es|condi[cç][oõ]es (da oferta|comerciais)|regulamento|mais informa[cç][oõ]es|ver detalhes|saiba mais sobre a oferta", re.I)
 COOKIE_REJECT = re.compile(r"rejeitar todos|recusar todos|recusar|rejeitar|somente (os )?necess|apenas (os )?necess|usar apenas", re.I)
 BLOCK_HINTS = re.compile(r"access denied|request blocked|403 error|just a moment|attention required|captcha|forbidden", re.I)

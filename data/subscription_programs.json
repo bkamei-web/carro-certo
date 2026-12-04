@@ -1,0 +1,27 @@
+{
+  "programs": [
+    {"id": "fiat_assinatura", "nome": "Fiat por Assinatura", "tipo": "montadora", "marcas": ["Fiat"],
+     "url": "https://www.fiatporassinatura.com.br/", "como": "Escolha o modelo e o plano; cadastro e análise de crédito no próprio site.",
+     "fonte": "https://autopapo.com.br/curta/fiat-pulse-por-r-2-399-ao-mes-no-cartao-de-credito-e-nova-aposta-da-marca-para-difundir-o-modelo/"},
+    {"id": "vw_signdrive", "nome": "VW Sign&Drive", "tipo": "montadora", "marcas": ["Volkswagen"],
+     "url": "https://vwsignanddrive.com.br/", "como": "Escolha o modelo, o prazo e a franquia de km no site oficial.",
+     "fonte": "https://vwsignanddrive.com.br/"},
+    {"id": "renault_ondemand", "nome": "Renault On Demand", "tipo": "montadora", "marcas": ["Renault"],
+     "url": "https://ondemand.renault.com.br/", "como": "Contratação 100% online, com assinatura digital do contrato.",
+     "fonte": "https://mecanicaonline.com.br/?p=139897"},
+    {"id": "localiza_assinatura", "nome": "Localiza Assinatura", "tipo": "locadora",
+     "marcas": ["BYD", "GWM", "Volkswagen", "Toyota", "Nissan", "Renault", "Chevrolet", "Fiat", "Ford", "Honda", "Hyundai", "Jeep", "Ram"],
+     "url": "https://assinatura.localiza.com/carros", "como": "Planos de 3 a 48 meses; escolha modelo, prazo e km no site.",
+     "fonte": "https://assinatura.localiza.com/carros"},
+    {"id": "porto_carrofacil", "nome": "Porto Carro Fácil", "tipo": "locadora", "marcas": [],
+     "url": "https://www.portoseguro.com.br/carro-facil", "como": "Assinatura de carros da Porto; cote o modelo no site.",
+     "fonte": "https://www.portoseguro.com.br/carro-facil"}
+  ],
+  "investimento": {
+    "parceiro": null,
+    "nome": "Tesouro Direto",
+    "url": "https://www.tesourodireto.com.br/",
+    "como": "Programa do Tesouro Nacional para comprar títulos públicos, por uma instituição habilitada à sua escolha.",
+    "aviso": "Simulação com o CDI líquido de IR, não é recomendação de investimento. Ainda não temos corretora parceira: quando houver, a aplicação poderá ser feita aqui."
+  }
+}

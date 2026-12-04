@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from . import db, pricing, rates
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
 from .valuation import engine, ingest
-from . import buy
+from . import buy, subscribe
 
 
 DEFAULT_STATE = {
@@ -273,16 +273,18 @@ def simulate(state: dict):
     tco_cmp = [_tco_for(pricing.car_by_id(cid), st, f_user, trade_net) for cid in compare]
     quotes = st["q"] or _seed_quotes(car, st, used)
     rec_car = next(r for r in recs if r["id"] == car["id"])
+    sub = subscribe.options(car, st, trade_net, P)
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label")}},
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
-                  "ipva_rate": pricing.ipva_rate(st), "tco": t, "tco_compare": tco_cmp, "subscription_monthly": P * .021},
+                  "ipva_rate": pricing.ipva_rate(st), "tco": t, "tco_compare": tco_cmp, "subscription_monthly": sub["mensalidade"]},
         "quotes": pricing.rank_quotes(quotes, st, used),
         "rates": {**rate_info, "effective": {k: st["f"][k] for k in ("taxa", "cdi", "promo", "promoEnt", "promoPrazo")}},
         "buy": buy.options(car),
+        "subscribe": sub,
     }
 
 

@@ -1,0 +1,92 @@
+"""Subscribing and keeping the money in fixed income, against buying."""
+import copy
+from datetime import date, timedelta
+import pytest
+from fastapi.testclient import TestClient
+from app import pricing, rates, subscribe
+from app.main import app, DEFAULT_STATE
+from app.offers import store
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def _state(car, cdi=10.0):
+    st = copy.deepcopy(DEFAULT_STATE)
+    st["car"] = car["id"]
+    rates.apply_effective(st, car)
+    st["f"]["cdi"] = cdi
+    return st
+
+
+def _fiat():
+    return next(c for c in pricing.catalog() if c["brand"] == "Fiat")
+
+
+def test_cheap_fee_favours_subscribing_and_expensive_fee_favours_buying(client):
+    car = _fiat()
+    st = _state(car)
+    cheap = pricing.buy_vs_subscribe(car, st, 0, 100)
+    dear = pricing.buy_vs_subscribe(car, st, 0, car["price"] / 10)
+    assert cheap["ganho_assinando"] > 0 > dear["ganho_assinando"]
+    assert cheap["kept_balance"] > cheap["kept_today"] > 0
+
+
+def test_without_interest_the_gain_is_just_the_difference_in_spending(client):
+    car = _fiat()
+    st = _state(car, cdi=0.0)
+    k = pricing.buy_vs_subscribe(car, st, 0, 2000)
+    m = 12 * k["years"]
+    assert k["kept_balance"] == pytest.approx(k["kept_today"])
+    assert k["ganho_assinando"] == pytest.approx((k["own_month"] - k["fee"]) * m, rel=1e-6)
+
+
+def _sub_offer(model, price, **kw):
+    base = {"brand": "Fiat", "model": model, "version": None, "offer_type": "assinatura", "rate_month_pct": None, "down_min_pct": None,
+            "term_max": 36, "list_price": None, "offer_price": price, "bonus_value": None, "valid_from": None, "valid_until": None,
+            "audience": None, "conditions": "1.000 km/mês, São Paulo", "evidence": f"a partir de R$ {price:,.0f}/mês".replace(",", "."),
+            "evidence_in": "ambos", "confidence": "alta", "source_url": "https://www.fiatporassinatura.com.br/"}
+    base.update(kw)
+    return base
+
+
+def test_subscription_fee_is_validated_as_a_monthly_price_and_needs_no_end_date(client):
+    src = {"id": "fiat_assinatura", "kind": "subscription", "brands": ["Fiat"]}
+    car = _fiat()
+    o, status, reasons = store.validate_offer(_sub_offer(car["model"], 1866.9), src, f"{car['model']} a partir de R$ 1.866,90/mês")
+    assert o and status == "auto_approved" and car["id"] in o["model_ids"], reasons
+    assert store.validate_offer(_sub_offer(car["model"], 15), src, "R$ 15")[0] is None  # not a monthly fee
+
+
+def test_official_fee_replaces_the_estimate_and_stale_fees_are_ignored(client):
+    car = _fiat()
+    src = {"id": "fiat_assinatura", "kind": "subscription", "brands": ["Fiat"]}
+    text = f"{car['model']} R$ 1.999/mês e R$ 1.799/mês"
+    items = [store.validate_offer(_sub_offer(car["model"], p), src, text) for p in (1999, 1799)]
+    store.save_offers(src, items, via="site")
+    fees = subscribe.official_fees(car)
+    assert fees and fees[0]["mensalidade"] == 1799 and fees[0]["programa"] == "fiat_assinatura"
+    out = subscribe.options(car, _state(car), 0, car["price"])
+    assert out["oficial"] and out["mensalidade"] == 1799 and out["programa_do_preco"] == "Fiat por Assinatura"
+    assert out["programas"][0]["id"] == "fiat_assinatura" and out["programas"][0]["url"].startswith("https://")
+    assert subscribe.official_fees(car, today=date.today() + timedelta(days=subscribe.FRESH_DAYS + 1)) == []
+
+
+def test_programs_have_https_links_and_the_investment_step_is_a_simulation_only():
+    d = subscribe._data()
+    for p in d["programs"]:
+        assert p["url"].startswith("https://") and p["fonte"].startswith("https://") and p["tipo"] in ("montadora", "locadora")
+    inv = d["investimento"]
+    assert inv["parceiro"] is None and "não é recomendação" in inv["aviso"]
+
+
+def test_simulation_returns_the_comparison(client):
+    car = next(c for c in pricing.catalog() if c["brand"] == "Renault")
+    r = client.post("/api/simulate", json={"car": car["id"]}).json()
+    s = r["subscribe"]
+    assert s["comparacao"]["years"] == DEFAULT_STATE["c"]["anos"] and isinstance(s["recomenda_assinar"], bool)
+    assert any(p["nome"] == "Renault On Demand" for p in s["programas"])
+    assert r["costs"]["subscription_monthly"] == s["mensalidade"]

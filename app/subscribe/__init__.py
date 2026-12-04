@@ -1,0 +1,61 @@
+"""Subscribing instead of buying, with the money that would go into the car kept in fixed income.
+
+- Programs (data/subscription_programs.json): official automaker subscription programs and rental companies' programs,
+  each with its own site. No checkout of our own: the contract, the credit check and the payment happen on the program's
+  site, opened from the plan with one click.
+- Monthly fee: the lowest official fee found by the weekly offer crawl (offer_type 'assinatura', approved or auto-approved,
+  read in the last FRESH_DAYS). Without one, an estimate (ESTIMATE_RATE of the price) clearly labelled as such.
+- Investment: a simulation at the after-tax CDI and a link to the Tesouro Direto; no product recommendation and no
+  investment flow of our own until there is a licensed partner ("parceiro" in the data file).
+"""
+from __future__ import annotations
+import json
+from datetime import date, timedelta
+from ..config import DATA_DIR
+from .. import pricing
+
+FRESH_DAYS = 21
+ESTIMATE_RATE = .021
+
+
+def _data() -> dict:
+    p = DATA_DIR / "subscription_programs.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"programs": [], "investimento": None}
+
+
+def official_fees(car: dict, today: date | None = None) -> list[dict]:
+    """Official monthly fees for this catalog version, lowest per program."""
+    try:
+        from ..offers import store as offers
+        cutoff = ((today or date.today()) - timedelta(days=FRESH_DAYS)).isoformat()
+        best = {}
+        for o in offers.live_offers(offer_type="assinatura", today=today):
+            if car["id"] not in (o.get("model_ids") or []) or not o.get("offer_price") or (o.get("last_seen") or "") < cutoff:
+                continue
+            if o["source_id"] not in best or o["offer_price"] < best[o["source_id"]]["offer_price"]:
+                best[o["source_id"]] = o
+        return sorted(({"programa": s, "mensalidade": o["offer_price"], "prazo_meses": o.get("term_max"), "condicoes": o.get("conditions"),
+                        "versao": o.get("version"), "fonte": o.get("source_url")} for s, o in best.items()), key=lambda x: x["mensalidade"])
+    except Exception:
+        return []
+
+
+def options(car: dict, st: dict, trade_net: float, P: float, today: date | None = None) -> dict:
+    d = _data()
+    fees = official_fees(car, today)
+    by_prog = {f["programa"]: f for f in fees}
+    progs = []
+    for p in d.get("programs", []):
+        f = by_prog.get(p["id"])
+        if not f and not any(m.lower() == car["brand"].lower() for m in p.get("marcas", [])):
+            continue
+        progs.append({"id": p["id"], "nome": p["nome"], "tipo": p["tipo"], "url": p["url"], "como": p.get("como"),
+                      "mensalidade": f["mensalidade"] if f else None, "prazo_meses": f["prazo_meses"] if f else None,
+                      "condicoes": f["condicoes"] if f else None, "fonte_preco": f["fonte"] if f else None})
+    progs.sort(key=lambda x: (x["mensalidade"] is None, x["mensalidade"] or 0, x["tipo"] != "montadora"))
+    fee = fees[0]["mensalidade"] if fees else P * ESTIMATE_RATE
+    cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee)
+    return {"programas": progs, "mensalidade": fee, "oficial": bool(fees),
+            "programa_do_preco": next((p["nome"] for p in progs if fees and p["id"] == fees[0]["programa"]), None),
+            "comparacao": cmp, "recomenda_assinar": cmp["ganho_assinando"] > 0, "investimento": d.get("investimento"),
+            "aviso": None if fees else "Mensalidade estimada (2,1% do preço ao mês): ainda não há preço oficial de assinatura lido para esta versão."}

@@ -243,6 +243,37 @@ def tco(c, st, trade_net):
             "insurance": ins, "fuel": fu, "service": man, "registration": st["c"]["emplac"], "total": total, "monthly": total / m}
 
 
+def buy_vs_subscribe(c, st, trade_net, fee):
+    """Owning (the chosen payment option, same costs as tco) against subscribing for `fee` a month and keeping the money
+    that would go into the purchase in fixed income at the after-tax CDI (opp_rate). Both paths are taken to the end of
+    the horizon month by month: every outflow is valued as if it had stayed invested, and the car's resale comes back
+    at the end. ganho_assinando > 0 means subscribing leaves the buyer that much richer at the end of the horizon."""
+    N, r = int(st["c"]["anos"]), opp_rate(st)
+    m = 12 * N
+    fo = fin_options(c, st, trade_net)
+    o, P = fo["_chosen"], fo["P"]
+    fuel_m = annual_costs(c, st)["fuel"] / 12
+    rate = ipva_rate(st) / 100
+    own = [0.0] * (m + 1)
+    own[0] = o["down"] + st["c"]["emplac"]
+    v = P
+    for y in range(1, N + 1):
+        ins = (st["c"]["seg"] * v / P) if (c["id"] == st["car"] and st["c"].get("seg", 0) > 0) else insurance(c, v, st["p"])["annual"]
+        per = (rate * v + ins + c["service_year"] * 1.08 ** (y - 1)) / 12 + fuel_m
+        for k in range(12 * (y - 1) + 1, 12 * y + 1):
+            own[k] += per + (o["parc"] if o.get("n") and k <= o["n"] else 0)
+        v = P * (1 - c["dep_rate"] * 1.4) if y == 1 else v * (1 - c["dep_rate"])
+    own[m] += balance_after(o.get("loan"), m)
+    resale = v * .95
+    own[m] -= resale
+    sub = [0.0] + [fee + fuel_m] * m
+    fv = lambda fl: sum(x * (1 + r) ** (m - k) for k, x in enumerate(fl))  # noqa: E731
+    kept = own[0]
+    return {"years": N, "fee": fee, "fuel_month": fuel_m, "own_month": sum(own) / m - fuel_m,  # entrada, parcelas, seguro, IPVA, revisões, menos a revenda
+            "kept_today": kept, "kept_balance": kept * (1 + r) ** m, "cdi_net_year": (1 + r) ** 12 - 1,
+            "resale": resale, "ganho_assinando": fv(own) - fv(sub), "payment": o["name"]}
+
+
 # ---------------- recommendation ----------------
 ATTR_NAMES = {"economia": "Gasto para rodar", "seguranca": "Segurança", "espaco": "Espaço",
               "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda",
