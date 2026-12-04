@@ -47,7 +47,7 @@ REGION = {**{u: "N" for u in ["AC", "AP", "AM", "PA", "RO", "RR", "TO"]},
           **{u: "SE" for u in ["ES", "MG", "RJ", "SP"]},
           **{u: "S" for u in ["PR", "RS", "SC"]}}
 
-DEFAULT_PRICES = {"gas": 6.25, "eta": 4.19, "die": 6.05, "kwh": 0.95, "kwh_pub": 2.00}
+DEFAULT_PRICES = {"gas": 6.47, "eta": 4.35, "die": 7.19, "kwh": 0.95, "kwh_pub": 2.00}
 # Fallbacks only: live values come from the Banco Central (app/rates.py). BCB Sep/2026: 26.18% a.a.; Selic 13.75%.
 DEFAULT_FINANCE = {"cdc_rate": 1.96, "promo_rate": 0.99, "promo_term": 36, "promo_down": 50,
                    "cdi": 13.65, "fees": 1200, "ir_on_cdi": 0.15}
@@ -78,4 +78,6 @@ IPVA_TIERS = {
     "PI": [("price", 150000, 2.5), (None, None, 3.0)],
     "SE": [("price", 120000, 2.5), (None, None, 3.0)],
     "TO": [("hp", 100, 2.5), (None, None, 3.5)],
+    "AM": [("hp", 85, 1.5), (None, None, 2.0)],   # by engine: up to 1.0 litre 1.5%; power stands in for displacement
+    "MT": [("hp", 85, 2.0), (None, None, 3.0)],
 }

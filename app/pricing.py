@@ -14,6 +14,20 @@ BODY = {"hatch": "Hatch", "sedan": "Sedã", "suv": "SUV compacto", "suvm": "SUV 
 FUEL = {"ice": "Combustão", "mhev": "Híbrido leve", "hev": "Híbrido", "phev": "Híbrido plug-in", "ev": "Elétrico", "diesel": "Diesel"}
 
 
+def _seven_seats():
+    """Trunk with all seats up and who fits in the third row, from press tests (data/seven_seats.csv)."""
+    import csv
+    out = {}
+    try:
+        with open(DATA_DIR / "seven_seats.csv", encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                out[r["id"]] = {"trunk7": int(r["trunk_l_with_7_seats"]) if (r.get("trunk_l_with_7_seats") or "").isdigit() else None,
+                                "third_row": r.get("third_row") or None}
+    except FileNotFoundError:
+        pass
+    return out
+
+
 @lru_cache(maxsize=1)
 def catalog() -> tuple:
     """Catalog versions. Where an approved Inmetro PBEV row exists, its official consumption replaces the estimate
@@ -39,6 +53,7 @@ def catalog() -> tuple:
             res = FamilyResolver(con)
     except Exception:
         dep, res = {}, None
+    seven = _seven_seats()
     for c in rows:
         c["dep_source"], c["dep_n"] = "estimativa", 0
         fid = res.resolve(c["brand"], c["model"]) if (res and dep) else None
@@ -55,6 +70,8 @@ def catalog() -> tuple:
             c["trunk_l"] = int(round(sp[cargo_key]["value"]))
         if sp.get("seats"):
             c["seats"] = int(sp["seats"]["value"])
+        s7 = seven.get(c["id"])
+        c["trunk7_l"], c["third_row"] = (s7["trunk7"], s7["third_row"]) if s7 else (None, None)
         o = ov.get(c["id"])
         c["consumption_source"] = "estimate"
         if not o:
@@ -161,6 +178,10 @@ def ipva_info(st, c=None) -> dict:
         return {"aliquota": 1.5, "regra": "elétrico no RN: 1,5% em 2027 e sobe 0,5 ponto por ano (Lei 12.026/2024)"}
     if uf == "MG":
         return {**base, "regra": "sem isenção: em MG vale só para 0 km fabricado no estado"}
+    if uf == "SP" and kind == "ev" and st["p"].get("reg") == "capital":
+        refund = min(rate / 2, 3500 / max(1.0, c["price"]) * 100)  # the city refunds its half of the IPVA, capped at 103 UFESP (~R$ 3.500)
+        return {"aliquota": rate - refund, "regra": f"4% do estado, com reembolso de {refund:.1f}%".replace(".", ",")
+                + " pela Prefeitura de São Paulo para carro registrado na capital (metade do IPVA, até ~R$ 3.500 por ano; peça no SP156 depois de pagar)"}
     return {"aliquota": rate, "regra": r.get("condicoes") or ("elétrico" if kind == "ev" else "híbrido")}
 
 
@@ -524,6 +545,9 @@ def _brl(v):
     return f"R$ {v:,.0f}".replace(",", ".")
 
 
+UBER_COMFORT_OUT = {"Kardian", "Peugeot e-2008", "e-2008", "Kona", "Tiggo 3X", "iEV40", "Logan"}  # Uber list in force from 05/01/2026
+
+
 def charge_hours(c, p):
     """Hours a month spent at public chargers when there is no home charging: energy at ~30 kW average (fast and slow
     chargers mixed), plus about 25 minutes per stop to reach the charger and wait for a free post."""
@@ -567,7 +591,10 @@ def recommend(st):
         if newcomer:  # resale of a brand new to Brazil is a guess: half weight until real resale data exists
             resale = .5 * resale + .5 * max(0, 1 - (median(groups[gk]["revenda"]) - .07) / .15)
         n = {"economia": 1 - (o - lo) / (hi - lo) if hi > lo else .5, "seguranca": c["safety"] / 5,
-             "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1),
+             "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1)
+                       if not (p["pessoas"] > 5 and c["seats"] > 5) else
+                       min(1, .35 * {"adulto": 1, "adolescente": .75, "crianca": .45}.get(c.get("third_row"), .6)
+                           + .35 * min(1, max(0, ((c.get("trunk7_l") or 150) - 40) / 260)) + .3),
              "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
              "revenda": resale}
         sp = c.get("spec") or {}
@@ -583,6 +610,8 @@ def recommend(st):
         sr = ncap.get(c["id"])
         if sr:  # measured crash and safety-assist results replace the catalog's 1-5 equipment rating
             n["seguranca"] = sr["score"] / 100
+            if sr.get("stars") is not None:
+                n["seguranca"] = min(n["seguranca"], {5: 1, 4: .8, 3: .6, 2: .4, 1: .25, 0: .1}.get(sr["stars"], 1))
         elif s_spec:
             n["seguranca"] = s_spec[0]
         rep = reps.get(c["id"])
@@ -665,7 +694,8 @@ def recommend(st):
             shown[-1]["pontos"] += score - base - sum(a["pontos"] for a in shown)
         adj = [a for a in adj if a["pontos"] is not None]
 
-        warn = [a["motivo"] for a in adj if a["pontos"] < 0]
+        cut_msgs = {full for _, full, _ in cuts}
+        warn = [a["motivo"] for a in adj if a["pontos"] < 0 or a["motivo"] in cut_msgs]  # a tiny overrun still gets said
         if c["fuel"] == "ev" and p["kmMes"] > 2500:
             warn.append("Rodagem alta: planeje paradas de recarga em viagens")
         if c["brand"] in NEWCOMERS:
@@ -673,12 +703,18 @@ def recommend(st):
                         + ("" if c["dep_source"] == "anuncios" else " e revenda ainda sem histórico"))
         elif c["dep_rate"] >= .17:
             warn.append("Desvaloriza mais rápido que a média ao revender")
+        if p["pessoas"] > 5 and c["seats"] > 5 and c.get("third_row") == "crianca":
+            warn.append("3ª fileira serve só para crianças, segundo testes da imprensa")
+        if p.get("app") and (c["model"] in UBER_COMFORT_OUT or f"{c['brand']} {c['model']}" in UBER_COMFORT_OUT):
+            warn.append("Fora da lista do Uber Comfort em 2026: só roda como UberX")
         if c["ins_factor"] >= 1.2:
             warn.append("Modelo visado ou caro de reparar: seguro acima da média")
         if rep and rep["consumidores"] and rep["consumidores"]["reputacao"] in ("Ruim", "Não recomendada"):
             cr = rep["consumidores"]
             warn.append(f"Pós-venda da {c['brand']} mal avaliado pelos consumidores ({cr['fonte']}: "
                         f"{cr['nota']:.1f}".replace(".", ",") + f", {cr['reputacao']})")
+        if sr and sr.get("stars") is not None and sr["stars"] <= 2 and pr.get("seguranca", 0) >= 4:
+            warn.append(f"Latin NCAP: só {sr['stars']} estrela{'s' if sr['stars'] != 1 else ''}, e você marcou segurança como importante")
         if sr and sr["adult_pct"] < 50:
             warn.append(f"Latin NCAP: proteção a adultos de só {sr['adult_pct']:.0f}% na versão mais básica testada")
         rc = recalls.get(c["id"])
@@ -696,19 +732,26 @@ def recommend(st):
             level["avaliacoes"] = reviews.level(rep["reputacao"])
         if sr:
             level["seguranca"] = "ótimo" if sr["score"] >= 85 else "bom" if sr["score"] >= 70 else "médio" if sr["score"] >= 50 else "fraco"
+            if sr.get("stars") is not None:  # the stars are what buyers know: never call a 0-2 star car good
+                level["seguranca"] = {5: level["seguranca"], 4: min(level["seguranca"], "bom", key=["fraco", "médio", "bom", "ótimo"].index),
+                                      3: "médio"}.get(sr["stars"], "fraco")
+
         cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
         ecopeers = pool_txt if (pool_own and c["body"] in marked) else peers
         detail = {"economia": f"~{_brl(o)}/mês para ter o carro, somando perda de valor, rendimento do dinheiro, seguro, IPVA, "
                               f"energia e revisões{', já descontado o IR/CSLL' if lucro_real(st) else ''} "
                               f"(típico {ecopeers}: {_brl(median(ge))})",
-                  "seguranca": (f"Latin NCAP: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
+                  "seguranca": (f"Latin NCAP{' ' + str(sr['stars']) + ' estrela' + ('s' if sr['stars'] != 1 else '') if sr.get('stars') is not None else ''}: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
                                 f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)") if sr else
                                s_spec[1] if s_spec else
                                "airbags completos e frenagem automática" if c["safety"] >= 5 else
                                "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
                                "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança",
                   "espaco": (f"{c['seats']} lugares, " if c["body"] not in ("picape", "picapem") else "")
-                            + f"{cargo} de {c['trunk_l']} L{space_txt} (típico {peers}: {typ['espaco']:.0f} L)",
+                            + f"{cargo} de {c['trunk_l']} L{space_txt} (típico {peers}: {typ['espaco']:.0f} L)"
+                            + (f"; com os 7 lugares em uso, {c['trunk7_l']} L" if c.get("trunk7_l") and c["seats"] > 5 else "")
+                            + (f"; 3ª fileira para {'adultos' if c['third_row'] == 'adulto' else 'adolescentes' if c['third_row'] == 'adolescente' else 'crianças'} (testes da imprensa)"
+                               if c.get("third_row") and c["seats"] > 5 else ""),
                   "tecnologia": t_spec[1] if t_spec else
                                 {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples")
                                 + " (estimativa)",
@@ -731,6 +774,10 @@ def recommend(st):
         fc = fuel_cost(c, p, st["c"])
         if c["flex"] and fc["source"].startswith("etanol"):
             why.append("Flex: hoje o etanol compensa")
+        if p["uf"] == "SP" and p["reg"] == "capital" and c["fuel"] in ("ev", "phev", "hev"):
+            why.append("Livre do rodízio na cidade de São Paulo até 2030")
+        if (p.get("idade") or 0) >= 60 and c["body"] in ("suv", "suvm", "suvg", "minivan"):
+            why.append("Banco mais alto: entrar e sair é mais fácil que num sedã ou hatch")
         if elet and not any("carregar" in x for x in warn):
             why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada",
                         "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
@@ -755,7 +802,7 @@ def recommend(st):
                     "consumption_source": c.get("consumption_source", "estimate"),
                     "spec": {k: v["value"] for k, v in (c.get("spec") or {}).items()},
                     "spec_source": next((v["source"] for v in (c.get("spec") or {}).values()), None),
-                    "safety_test": {"source": "Latin NCAP", "score": sr["score"], "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
+                    "safety_test": {"source": "Latin NCAP", "score": sr["score"], "stars": sr.get("stars"), "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
                                     "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "ev_range_km": c.get("ev_range_km") or 0,

@@ -37,7 +37,7 @@ gm-tracker-base,Chevrolet,Tracker,1.0 Turbo AT,suv,119990,ice,1,auto,5,393,116,1
 gm-tracker-lt,Chevrolet,Tracker,LT 1.0 Turbo,suv,145490,ice,1,auto,5,393,116,11.4,13.8,0,0,4,4,0.12,1.15,1200,us,press_2026
 gm-tracker-premier,Chevrolet,Tracker,Premier 1.2 Turbo,suv,177990,ice,1,auto,5,393,141,10.9,13.1,0,0,5,5,0.12,1.15,1300,us,press_2026
 gm-spin-ltz,Chevrolet,Spin,LTZ 1.8 7 lugares,minivan,154090,ice,1,auto,7,553,111,9.4,11.2,0,0,2,3,0.12,1.00,1200,us,press_2026
-gm-montana-premier,Chevrolet,Montana,Premier 1.2 Turbo,picape,164190,ice,1,auto,5,874,133,10.6,12.6,0,0,4,4,0.13,1.15,1300,us,press_2026
+gm-montana-premier,Chevrolet,Montana,Premier 1.2 Turbo,picape,164190,ice,1,auto,5,874,141,10.6,12.6,0,0,4,4,0.13,1.15,1300,us,press_2026
 gm-s10-hc,Chevrolet,S10,High Country 2.8 Diesel,picapem,348790,diesel,0,auto,5,1061,207,9.2,11.0,0,0,4,4,0.11,1.20,2000,us,press_2026
 gm-spark-euv,Chevrolet,Spark EUV,Activ,suv,152790,ev,0,auto,5,355,102,0,0,13.5,258,4,4,0.18,1.15,600,cn,press_2026
 gm-captiva-ev,Chevrolet,Captiva EV,Premier,suvm,199990,ev,0,auto,5,535,204,0,0,15.5,304,5,5,0.18,1.15,700,cn,estimate
@@ -62,13 +62,12 @@ honda-city-exl,Honda,City Sedan,EXL 1.5 CVT,sedan,145800,ice,1,auto,5,519,126,12
 honda-hrv-ex,Honda,HR-V,EX 1.5 CVT,suv,166400,ice,1,auto,5,354,126,11.6,13.6,0,0,5,4,0.10,1.00,1400,jp,press_2026
 honda-hrv-advance,Honda,HR-V,Advance 1.5 Turbo,suv,203300,ice,0,auto,5,354,177,10.9,13.0,0,0,5,5,0.10,1.00,1400,jp,press_2026
 honda-zrv-touring,Honda,ZR-V,Touring 2.0,suvm,215100,ice,0,auto,5,380,161,10.2,12.3,0,0,5,5,0.12,1.00,1500,jp,press_2026
-rn-kwid-zen,Renault,Kwid,Evolution 1.0,hatch,71090,ice,1,manual,5,290,71,14.9,15.6,0,0,2,2,0.13,0.90,900,eu,press_2026
+rn-kwid-zen,Renault,Kwid,Evolution 1.0,hatch,71090,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.13,0.90,900,eu,press_2026
 rn-kwid-etech,Renault,Kwid E-Tech,Elétrico,hatch,99990,ev,0,auto,4,290,65,0,0,11.5,180,2,3,0.20,1.00,500,cn,estimate
 rn-kardian-evolution,Renault,Kardian,Evolution 1.0 Turbo,suv,126590,ice,1,auto,5,410,125,11.7,14.0,0,0,4,3,0.14,0.95,1100,eu,press_2026
 rn-kardian-techno,Renault,Kardian,Techno 1.0 Turbo,suv,128990,ice,1,auto,5,410,125,11.7,14.0,0,0,4,4,0.14,0.95,1100,eu,press_2026
 rn-kardian-premiere,Renault,Kardian,Iconic 1.0 Turbo,suv,140990,ice,1,auto,5,410,125,11.7,14.0,0,0,5,4,0.14,0.95,1100,eu,press_2026
 rn-duster-iconic,Renault,Duster,Iconic 1.3 Turbo,suv,176990,ice,1,auto,5,475,163,10.6,12.6,0,0,4,4,0.13,0.95,1200,eu,estimate
-rn-oroch-outsider,Renault,Oroch,Outsider 1.3 Turbo,picape,159990,ice,1,auto,5,683,163,10.4,12.1,0,0,4,3,0.13,1.05,1200,eu,estimate
 rn-boreal-techno,Renault,Boreal,Techno 1.3 Turbo,suvm,201990,ice,1,auto,5,586,163,10.5,12.5,0,0,5,5,0.15,1.00,1300,eu,press_2026
 rn-boreal-iconic,Renault,Boreal,Iconic 1.3 Turbo,suvm,214990,ice,1,auto,5,586,163,10.5,12.5,0,0,5,5,0.15,1.00,1300,eu,press_2026
 ns-kicks-play,Nissan,Kait,Active 1.6 CVT,suv,117990,ice,1,auto,5,432,113,11.8,13.6,0,0,3,3,0.13,1.00,1100,jp,press_2026

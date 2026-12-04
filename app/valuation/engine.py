@@ -22,7 +22,7 @@ from .. import db
 
 HALF_LIFE_DAYS = 45
 # Entry versions sell below the model average and top versions above it (typically 15-25% between entry and top of a line)
-VERSION_ADJ = {"entrada": -0.08, "intermediaria": 0.0, "topo": 0.10}
+VERSION_ADJ = {"entrada": -0.12, "intermediaria": 0.0, "topo": 0.15}  # FIPE Dec/2026: top versions 30-37% above entry
 VERSION_LABEL = {"entrada": "de entrada", "intermediaria": "intermediária", "topo": "topo de linha"}
 WINDOW_DAYS = 120
 MIN_FAMILY_N = 40

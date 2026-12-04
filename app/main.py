@@ -55,7 +55,45 @@ def startup():
     from .reviews import youtube
     youtube.start_scheduler()
     orders.ensure_schema()
+    _seed_reference()
     orders.start_scheduler()  # moves unanswered orders to the next dealer when the deadline passes  # weekly review-video refresh when YOUTUBE_API_KEY is set
+
+
+OLD_FUEL_DEFAULTS = {"gas": 6.25, "eta": 4.19, "die": 6.05}  # saved sessions from before the ANP prices
+
+
+def _seed_reference():
+    """Data researched with sources that ships with the code: Latin NCAP results (official PDF) when none were imported yet,
+    and published subscription prices while they are less than 60 days old."""
+    import csv
+    from datetime import timedelta
+    from .reviews import importers
+    try:
+        importers.init()
+        with db.session() as con:
+            has = con.execute("SELECT COUNT(*) FROM safety_ratings WHERE source='latin_ncap'").fetchone()[0]
+        if not has and (ROOT / "data" / "latin_ncap.csv").exists():
+            rows = []
+            for r in csv.DictReader(open(ROOT / "data" / "latin_ncap.csv", encoding="utf-8")):
+                try:
+                    rows.append({"name": r["modelo"].replace("*", "").strip(), "airbags": int(r.get("airbags") or 0),
+                                 "adult_pct": float(r["adulto_pct"]), "child_pct": float(r["crianca_pct"]),
+                                 "vru_pct": float(r["usuarios_vulneraveis_pct"]), "assist_pct": float(r["assistencia_seguranca_pct"]),
+                                 "stars": int(r["estrelas"]) if (r.get("estrelas") or "").isdigit() else None,
+                                 "note": (("patrocinado pela montadora " if r.get("teste_voluntario") == "1" else "") + (r.get("nota") or "")).strip()})
+                except (ValueError, KeyError):
+                    continue
+            importers.import_latin_ncap(rows)
+        sp = ROOT / "data" / "subscription_prices.csv"
+        if sp.exists():
+            rows = [r for r in csv.DictReader(open(sp, encoding="utf-8"))
+                    if r.get("data") and date.fromisoformat(r["data"]) >= date.today() - timedelta(days=60)]
+            if rows:
+                subscribe.import_quotes(rows)
+        pricing.catalog.cache_clear()
+    except Exception as e:  # reference data must never stop the app from starting
+        import logging
+        logging.getLogger(__name__).warning("seed reference data: %s", e)
 
 
 @asynccontextmanager
@@ -268,7 +306,7 @@ def simulate(state: dict):
     precos_uf = None
     if fuel_uf:  # fuel prices the buyer did not change follow the state's ANP weekly average
         for k in ("gas", "eta", "die"):
-            if st["c"].get(k) is None or st["c"][k] == DEFAULT_PRICES[k]:
+            if st["c"].get(k) is None or st["c"][k] in (DEFAULT_PRICES[k], OLD_FUEL_DEFAULTS[k]):
                 st["c"][k] = fuel_uf[k]
                 ini, fim = fuel_uf["semana"].split(" a ")
                 precos_uf = f"ANP, semana de {ini[8:10]}/{ini[5:7]} a {fim[8:10]}/{fim[5:7]}/{fim[:4]}"
