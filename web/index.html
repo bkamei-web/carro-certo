@@ -185,6 +185,52 @@ aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex
 textarea.copyfall{width:100%;min-height:160px;font:12px/1.4 ui-monospace,monospace;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
 @media (prefers-reduced-motion:no-preference){.car,.opt,.chip,.btn{transition:border-color .15s,background .15s,box-shadow .15s}}
 a.btn{text-decoration:none;display:inline-block;text-align:center}
+/* cleaner flow: answer first, adjustments folded */
+.out{display:flex;flex-direction:column;gap:14px}
+.card.slim{padding:12px 16px}
+details.adjust{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+details.adjust > summary{cursor:pointer;list-style:none;padding:14px 18px;font-weight:600;font-size:.92rem;display:flex;justify-content:space-between;align-items:center}
+details.adjust > summary::after{content:"+";font:500 1.2rem var(--f-display);color:var(--muted)}
+details.adjust[open] > summary::after{content:"–"}
+details.adjust > summary::-webkit-details-marker,details.catalog > summary::-webkit-details-marker{display:none}
+details.adjust > .card{border:0;border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r)}
+details.catalog > summary{cursor:pointer;list-style:none;display:flex;flex-direction:column;gap:3px}
+details.catalog > summary h2::after{content:" +";color:var(--muted);font-weight:500}
+details.catalog[open] > summary h2::after{content:" –"}
+.car .brand{text-transform:none;letter-spacing:0;font-size:.8rem}
+.match small{text-transform:none;letter-spacing:0;font-size:.72rem}
+ul.why li b{font-weight:600}
+.price b{display:block;font:700 1.25rem var(--f-display)}
+.price b small{font:500 .8rem var(--f-body);color:var(--muted)}
+.price > div > span{display:block;font-size:.76rem;color:var(--muted);text-align:left}
+.price .r{text-align:right;font-size:.84rem;font-variant-numeric:tabular-nums}
+.price .r span{font-size:.76rem;color:var(--muted)}
+.sheet .eyebrow{text-transform:none;letter-spacing:.02em;font-size:.8rem}
+.sheet .total{border-top:0;padding-top:0;flex-direction:column;align-items:flex-start;gap:0}
+.sheet .total b{font-size:2rem;line-height:1.1}
+.sheet dl{border-top:1px solid color-mix(in srgb,var(--bg) 22%,transparent);padding-top:12px}
+.subs{border-top:1px solid color-mix(in srgb,var(--bg) 22%,transparent);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+.subs dl{border:0;padding:0}
+.subs-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.86rem;font-weight:600}
+.subs p{font-size:.8rem;opacity:.78}
+.verdict{font-size:.72rem;font-weight:600;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--bg) 16%,transparent);white-space:nowrap}
+.verdict.good{background:var(--good);color:#fff}
+.mbar{display:none}
+@media (max-width:600px){.top .grow{min-width:0;flex:1 1 60%}.top .tag{font-size:.82rem}.top .linkbtn{order:3}}
+
+@media (max-width:900px){
+ body{padding-bottom:84px}
+ .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;gap:10px;align-items:center;justify-content:space-between;
+   padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+   background:var(--ink);color:var(--bg)}
+ .mbar:empty{display:none}
+ .mb-sum{background:none;border:0;color:inherit;text-align:left;display:flex;flex-direction:column;min-width:0;padding:0}
+ .mb-sum b{font:700 1.15rem var(--f-display)}
+ .mb-sum b small{font:500 .78rem var(--f-body);opacity:.75}
+ .mb-sum span{font-size:.78rem;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .navbtns .btn.acc{display:none}
+}
+
 </style>
 
 <div class="wrap">
@@ -192,7 +238,7 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}
     <div class="plate" aria-hidden="true"><div class="band">BRASIL</div><div class="code">CRT2C26</div></div>
     <div class="grow">
       <h1>Carro Certo</h1>
-      <p class="tag">Do perfil ao contrato: o carro novo certo, o melhor valor pelo seu usado, financiamento, seguro e custo real de ter o carro.</p>
+      <p class="tag">O carro novo certo para você, pelo preço nacional, sem negociar.</p>
     </div>
     <button class="linkbtn" data-reset>Recomeçar com o exemplo</button>
   </header>
@@ -201,6 +247,7 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}
   <div class="grid">
     <main id="main"></main>
     <aside id="aside"></aside>
+    <div id="mbar" class="mbar"></div>
   </div>
 </div>
 
@@ -218,7 +265,7 @@ const DEF={step:0,
   f:{desc:null,descVista:0,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
   c:{gas:6.25,eta:4.19,die:6.05,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
-  ped:{nome:'',contato:'',cidade:'',consent:false,troca:true,int:[]}, pedido:null};
+  ped:{nome:'',contato:'',cidade:'',consent:false,troca:true,int:[]}, pedido:null, ui:{adv:{},more:false,cat:false}};
 const NULLABLE=new Set(['f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi']);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
@@ -261,11 +308,11 @@ const head=(t,p,pill)=>`<div style="display:flex;justify-content:space-between;g
 
 /* ---------- Steps ---------- */
 const STEPS=[
- {t:'Seu perfil',h:'O que você precisa',p:'Conte como você usa o carro e o que pesa na decisão. Os valores abaixo são um exemplo; ajuste e tudo recalcula.',form:fPerfil,out:oPerfil},
- {t:'Seu usado',h:'Quanto o seu carro vale no mercado de verdade',p:'Começamos pelo seu dinheiro: o valor do usado entra na entrada e muda quais carros cabem no bolso. A avaliação vem de anúncios e negócios fechados recentes do mesmo modelo.',form:fUsado,out:oUsado},
- {t:'Carros',h:'Os modelos que mais combinam com você',p:'A nota mostra o quanto cada carro combina com você: parte do que você disse que importa e perde pontos quando algo conflita com o que você precisa, como orçamento, lugares ou câmbio. Abra "Por que essa nota?" em cada carro.',form:fCarros,out:oCarros},
- {t:'Pagamento',h:'À vista, CDC ou taxa de montadora',p:'Comparamos à vista, financiamento bancário, campanhas e o banco da montadora pelo custo em valor presente, com as taxas de hoje do Banco Central.',form:fPag,out:oPag},
- {t:'Seguro e custos',h:'Seguro, IPVA, energia e custo real de ter o carro',p:'O preço é só a entrada. Aqui entram seguro, IPVA, combustível ou recarga, revisões e a depreciação até a próxima troca.',form:fCustos,out:oCustos},
+ {t:'Seu perfil',h:'O que você precisa',p:'Conte como você usa o carro e o que pesa na decisão. Os valores são um exemplo: ajuste e tudo recalcula na hora.',form:fPerfil,out:oPerfil},
+ {t:'Seu usado',h:'Quanto o seu carro vale no mercado de verdade',p:'O valor do seu usado entra na entrada e muda quais carros cabem no bolso. A avaliação vem de anúncios e negócios recentes do mesmo modelo.',form:fUsado,out:oUsado},
+ {t:'Carros',h:'Os modelos que mais combinam com você',p:'A nota mostra o quanto cada carro combina com o que você disse que importa. Abra "Por que essa nota?" para ver a conta.',form:fCarros,out:oCarros},
+ {t:'Pagamento',h:'Como pagar',p:'À vista, financiamento bancário ou taxa da montadora, comparados pelo custo real com as taxas de hoje.',form:fPrazo,out:oPag,adv:fPag,advT:'Ajustar taxas e descontos'},
+ {t:'Seguro e custos',h:'Quanto custa ter o carro',p:'Seguro, IPVA, energia, revisões e a perda de valor até a próxima troca, comparados com assinar.',out:oCustos,adv:fCustos,advT:'Ajustar preços e cotações'},
  {t:'Seu plano',h:'Seu plano de compra',p:'O resumo da escolha: preço nacional, troca, pagamento e custo total, com a alternativa de assinar.',out:oPlano},
  {t:'Fechar pedido',h:'Feche pelo preço nacional, sem negociar',p:'Você paga o preço oficial da montadora, igual para todos. A concessionária parceira mais próxima só confirma o preço e o valor do seu usado; sem resposta no prazo, o pedido segue para a próxima.',form:fPedido,out:oPedido},
 ];
@@ -295,16 +342,14 @@ ${tog('p.garagem','Guardo o carro em garagem em casa e no trabalho')}${tog('p.ap
 function oPerfil(){const ok=R.recs.filter(x=>x.score>=65),t=R.recs[0],cn=ok.filter(x=>x.brand_origin==='cn').length;
  return`<section class="callout good"><b>${ok.length} das ${R.recs.length} versões do catálogo combinam bem com você${cn?`, ${cn} delas de marcas chinesas`:''}.</b><p>A mais aderente é ${nome(t)} ${t.version} (${t.score}/100), tabela ${brl(t.price)}.</p><div><button class="btn" data-go="2">Ver recomendações</button></div></section>`;}
 
-function carCard(x,top){const sel=S.car===x.id;
+function carCard(x,top){const sel=S.car===x.id,L=R.limite_assinatura&&R.limite_assinatura[x.id];
+ const good=x.explain.attributes.filter(a=>a.nivel==='ótimo'||a.nivel==='bom').slice(0,3);
  return`<article class="car${sel?' sel':''}"><div class="head"><div><div class="brand">${esc(x.brand)}</div><h3>${esc(x.model)}</h3><div class="ver">${esc(x.version)}</div></div><div class="match">${x.score}<small>${x.fit_label}</small></div></div>
  ${sil(x.body)}
- <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span><span>${x.consumption}${x.consumption_source==='inmetro_pbev'?' (Inmetro)':''}</span></div>
- ${x.spec&&Object.keys(x.spec).length?`<p class="hint">Ficha oficial: ${[x.spec.length_mm&&nf(x.spec.length_mm/1000,2)+' m',x.spec.wheelbase_mm&&'entre-eixos '+nf(x.spec.wheelbase_mm/1000,2)+' m',x.spec.screen_in&&'multimídia '+Number(x.spec.screen_in).toLocaleString('pt-BR',{maximumFractionDigits:2})+'"',x.spec.cluster_in&&'painel '+Number(x.spec.cluster_in).toLocaleString('pt-BR',{maximumFractionDigits:2})+'"',x.spec.airbags&&x.spec.airbags+' airbags'].filter(Boolean).join(' · ')}${x.spec_source&&!x.spec_source.startsWith('upload:')?` · <a href="${esc(x.spec_source)}" target="_blank" rel="noopener">fonte</a>`:''}</p>`:''}
- ${x.safety_test?`<p class="hint">Latin NCAP: adultos ${x.safety_test.adult_pct}% · crianças ${x.safety_test.child_pct}% · pedestres ${x.safety_test.vru_pct}% · assistências ${x.safety_test.assist_pct}%</p>`:''}
- ${x.reputation?`<p class="hint" title="${esc(x.reputation.summary)}">Avaliações: <b>${x.reputation.score}/100</b> · ${esc(x.reputation.summary)}</p>`:''}
- ${top?`<ul class="why">${x.why.map(w=>`<li>${esc(w)}</li>`).join('')}${x.warn.map(w=>`<li class="w">${esc(w)}</li>`).join('')}</ul>${explain(x)}`:''}
- <div class="price"><div><span class="hint">Tabela${x.price_source==='estimate'?' (est.)':''}</span><br><b>${brl(x.price)}</b></div><span>Ter o carro: ~${brl(x.own_month)}/mês<br>tudo incluído</span></div>
- ${top&&R.limite_assinatura&&R.limite_assinatura[x.id]?`<p class="hint">Assinar compensa com mensalidade até <b>${brl(R.limite_assinatura[x.id])}/mês</b> (${pc(R.limite_assinatura[x.id]/x.price)} do preço)</p>`:''}
+ <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span></div>
+ ${top?`<ul class="why">${good.map(a=>`<li>${esc(a.nome)} <b>${a.nivel}</b></li>`).join('')}${x.warn.slice(0,1).map(w=>`<li class="w">${esc(w)}</li>`).join('')}</ul>${explain(x)}`:''}
+ <div class="price"><div><b>~${brl(x.own_month)}<small>/mês</small></b><span>custo real, com perda de valor</span></div><div class="r"><span>Preço</span><br>${brl(x.price)}${x.price_source==='estimate'?' <span class="hint">(est.)</span>':''}</div></div>
+ ${top&&L?`<p class="hint">Assinar compensa até ${brl(L)}/mês</p>`:''}
  <button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button></article>`;}
 const LVL={'ótimo':'good','bom':'good','médio':'','fraco':'warn'};
 function explain(x){const e=x.explain;
@@ -315,13 +360,14 @@ function explain(x){const e=x.explain;
  <tr><td><b>Nota final</b></td><td class="r"><b>${x.score}</b></td></tr></tbody></table></details>`;}
 function fCarros(){return'';}
 function altCard(){const a=R.alternativa;if(!a)return'';const c=R.car;
- return`<section class="callout good"><b>Parecido com o ${esc(nome(c))} e mais barato por mês</b><p>Ter o ${esc(nome(c))} ${esc(c.version)} custa ~${brl(a.custo_mes_atual)}/mês, somando perda de valor, rendimento do dinheiro, seguro, IPVA, energia e revisões. Estes combinam tão bem com você quanto ele, sem conflito com o que você pediu:</p>
+ return`<section class="callout good"><b>Parecido com o ${esc(nome(c))} e mais barato por mês</b><p>O custo real do ${esc(nome(c))} é ~${brl(a.custo_mes_atual)}/mês. Estes combinam tão bem com você e custam menos:</p>
  <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${a.opcoes.map(o=>`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${esc(o.nome)}</b> ${esc(o.versao)} · nota ${o.nota} · ~${brl(o.custo_mes)}/mês, <b>${brl(o.economia_mes)} a menos</b></span><button class="btn sm ghost" data-pick="${o.id}">Ver este</button></div>`).join('')}</div></section>`;}
-function oCarros(){const top=R.recs.slice(0,6),F=S.flt;
+function oCarros(){const top=R.recs.slice(0,S.ui.more?6:3),F=S.flt;
  const brands=[...new Set(R.recs.map(x=>x.brand))].sort();
- const rest=R.recs.slice(6).filter(x=>(!F.q||`${x.brand} ${x.model} ${x.version}`.toLowerCase().includes(F.q.toLowerCase()))&&(!F.body||x.body===F.body)&&(!F.fuel||x.fuel_label.startsWith(F.fuel))&&(!F.origin||(F.origin==='cn'?x.brand_origin==='cn':x.brand_origin!=='cn')));
+ const rest=R.recs.slice(S.ui.more?6:3).filter(x=>(!F.q||`${x.brand} ${x.model} ${x.version}`.toLowerCase().includes(F.q.toLowerCase()))&&(!F.body||x.body===F.body)&&(!F.fuel||x.fuel_label.startsWith(F.fuel))&&(!F.origin||(F.origin==='cn'?x.brand_origin==='cn':x.brand_origin!=='cn')));
  return`${altCard()}<div class="cars">${top.map(x=>carCard(x,1)).join('')}</div>
- <section class="card"><header><h2>Todo o catálogo: ${R.recs.length} versões de ${brands.length} marcas</h2><p>Ordenado pela nota. Preços de tabela de referência (nov/2026); "est." indica estimativa a confirmar.</p></header>
+ ${S.ui.more?'':'<div><button class="btn ghost" data-more>Ver mais 3 recomendados</button></div>'}
+ <details class="card catalog" data-cat${S.ui.cat?' open':''}><summary><h2>Todo o catálogo: ${R.recs.length} versões de ${brands.length} marcas</h2><span class="hint">Ordenado pela nota. Preços de referência de nov/2026; "est." indica estimativa.</span></summary>
  <div class="filters">
   <div class="inp"><input id="flt-q" data-flt="q" type="search" placeholder="Buscar marca ou modelo" value="${esc(F.q)}"></div>
   <div class="inp"><select id="flt-body" data-flt="body"><option value="">Todas as carrocerias</option>${Object.entries(BODY).map(([k,v])=>`<option value="${k}"${F.body===k?' selected':''}>${v}</option>`).join('')}</select></div>
@@ -330,7 +376,7 @@ function oCarros(){const top=R.recs.slice(0,6),F=S.flt;
  </div>
  <div class="tw"><table><thead><tr><th>Modelo</th><th>Tipo</th><th class="r">Nota</th><th class="r">Tabela</th><th class="r">Custo/mês</th><th></th></tr></thead><tbody>
  ${rest.map(x=>`<tr${S.car===x.id?' class="best"':''}><td><b>${esc(nome(x))}</b><br><span class="hint">${esc(x.version)} · ${x.fuel_label}${x.warn.length?` · <span style="color:var(--warn)">${esc(x.warn[0])}</span>`:''}</span></td><td>${x.body_label}</td><td class="r" title="${esc(x.explain.summary)}">${x.score}<br><span class="hint">${x.fit_label}</span></td><td class="r">${brl(x.price)}</td><td class="r">${brl(x.own_month)}</td><td class="r"><button class="btn sm ${S.car===x.id?'acc':'ghost'}" data-pick="${x.id}">${S.car===x.id?'Escolhido':'Escolher'}</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum modelo com esses filtros.</td></tr>'}
- </tbody></table></div></section>`;}
+ </tbody></table></div></details>`;}
 
 function fUsado(){const u=S.u;const brands=[...new Set(FAM.map(f=>f.brand))].sort();const models=FAM.filter(f=>f.brand===u.brand);const fam=FAM.find(f=>f.family_id===u.family_id);
  const years=fam?Array.from({length:fam.last_year-fam.first_year+1},(_,i)=>fam.last_year-i):[];
@@ -383,12 +429,13 @@ function oUsado(){if(S.u.tem&&S.u.roubo)return`<section class="callout warn"><b>
  ${e.priors_used.length?`<p class="disc">${e.priors_used.join(' ')}</p>`:''}`;}
 
 function fPag(){const E=R?R.rates.effective:{};const ph=v=>v==null?'':String(Math.round(v*100)/100).replace('.',',');
- return`<section class="card"><header><h2>Premissas de crédito</h2><p>O preço é o nacional da montadora, sem negociação. As taxas em branco usam os dados de hoje do Banco Central e as campanhas vigentes.</p></header>
+ return`<section class="card"><header><p>Em branco, usamos as taxas de hoje do Banco Central e as campanhas vigentes. Preencha só se você já tem uma proposta do banco.</p></header>
 <div class="fields">${numIn('f.desc','Desconto sobre a tabela (só para comparar)',{suf:'%',step:.5,ph:'',hint:'Em branco: preço nacional da montadora, que é o preço do pedido'})}${numIn('f.descVista','Desconto extra para pagar à vista',{suf:'%',step:.5})}
 ${numIn('f.taxa','Taxa do CDC que você recebeu',{suf:'% a.m.',step:.01,ph:ph(E.taxa),hint:'Em branco: média do mercado'})}${numIn('f.tarifas','Tarifas do contrato',{pre:'R$',step:50,hint:'Cadastro, registro de contrato e avaliação do bem'})}
 ${numIn('f.promo','Taxa de condição da montadora que você recebeu',{suf:'% a.m.',step:.01,ph:ph(E.promo),hint:'Em branco: campanha vigente ou banco da montadora'})}${numIn('f.promoEnt','Entrada exigida nessa condição',{suf:'%',step:5,ph:ph(E.promoEnt)})}${numIn('f.promoPrazo','Prazo dessa condição',{suf:'meses',step:6,ph:ph(E.promoPrazo)})}
 ${numIn('f.cdi','CDI esperado',{suf:'% a.a.',step:.25,ph:ph(E.taxa!=null?R.rates.cdi_pct:null),hint:'Em branco: Selic de hoje − 0,10; usamos o rendimento líquido de 15% de IR'})}</div>
-${chips('f.prazo',[[24,'24 meses'],[36,'36'],[48,'48'],[60,'60']],{label:'Prazo do financiamento',num:1})}</section>`;}
+</section>`;}
+function fPrazo(){return`<section class="card slim">${chips('f.prazo',[[24,'24 meses'],[36,'36'],[48,'48'],[60,'60']],{label:'Prazo do financiamento',num:1})}</section>`;}
 function ratesCard(){const T=R.rates,ma=T.market_avg,fmt=v=>nf(v,2)+'% a.m.';
  const camp=T.campaign;const d=x=>x?x.split('-').reverse().join('/'):'';
  return`<section class="card"><header><h2>Taxas de hoje</h2><p>${esc(T.source)}${T.week?`, semana de ${d(T.week[0])} a ${d(T.week[1])}`:''}. São médias de todos os contratos de cada banco: a sua taxa depende do seu score, da entrada e do prazo.</p></header>
@@ -411,7 +458,7 @@ function oPag(){const c=R.car,F=R.finance,b=F.best,ch=F.options.find(o=>o.id===F
  ${F.consorcio.carta>0?dl([['Carta de crédito',brl(F.consorcio.carta)],['Parcela estimada (80 meses)',brl(F.consorcio.parc)],['Taxa de administração + fundo de reserva','~18% no total'],['Contemplação','Sorteio ou lance; sem data garantida']]):'<p class="note">Você já cobre o valor à vista.</p>'}</section>
  <p class="disc">Tabela Price com IOF (0,38% + 0,0082% ao dia, teto de 365 dias) e tarifas financiados. Seguro prestamista é opcional e não pode ser imposto (venda casada, art. 39 do CDC). Peça sempre o CET por escrito.</p>`;}
 
-function fCustos(){return`<section class="card"><header><h2>Premissas de custo</h2><p>Preços médios de referência; ajuste para a sua cidade.</p></header>
+function fCustos(){return`<section class="card"><header><p>Preços médios de referência. Ajuste para a sua cidade ou informe as cotações que você recebeu.</p></header>
 <div class="fields">${numIn('c.gas','Gasolina',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.eta','Etanol',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.die','Diesel S10',{pre:'R$',suf:'/litro',step:.01})}${numIn('c.kwh','Energia em casa',{pre:'R$',suf:'/kWh',step:.01})}${numIn('c.kwh_pub','Recarga pública',{pre:'R$',suf:'/kWh',step:.05})}
 <div class="field"><label for="f-c-ipva">IPVA (${S.p.uf})</label><div class="inp"><input id="f-c-ipva" type="number" step="0.05" data-k="c.ipva" value="${R?R.costs.ipva_rate:''}"><span>% a.a.</span></div><span class="hint">Alíquota de referência; elétricos e híbridos têm isenção ou redução em vários estados</span></div>
 ${numIn('c.emplac','Emplacamento e 1º licenciamento',{pre:'R$',step:50})}${numIn('c.seg','Cotação real de seguro (opcional)',{pre:'R$',suf:'/ano',step:100,hint:'Deixe 0 para usar nossa estimativa'})}${numIn('c.assinatura','Mensalidade de assinatura que você cotou (opcional)',{pre:'R$',suf:'/mês',step:50,hint:'Localiza e outras locadoras só mostram o preço depois do cadastro. Deixe 0 para usar o preço oficial lido ou a estimativa'})}</div>
@@ -423,7 +470,7 @@ function oEnergia(){const e=R.energy;if(!e)return'';const best=e.opcoes.find(o=>
  <p class="note">O custo por mês já inclui o investimento, comparado ao que o dinheiro renderia aplicado. ${esc(e.premissas)}</p></section>`;}
 function oCustos(){const c=R.car,C=R.costs,m=C.monthly,t=C.tco,sg=C.insurance,f=C.fuel;
  const parts=[['parc','Parcela'],['ins','Seguro'],['ipva','IPVA'],['fuel','Combustível/energia'],['service','Revisões']];
- return`<section class="card"><header><h2>Custo mensal de ter o ${esc(nome(c))}: ${brl(m.total)}</h2><p>Primeiro ano, com o pagamento escolhido.</p></header>
+ return`<section class="card"><header><h2>Sai do seu bolso por mês: ${brl(m.total)}</h2><p>No primeiro ano do ${esc(nome(c))}, com o pagamento escolhido.</p></header>
  <div class="stack" role="img" aria-label="Composição do custo mensal">${parts.map(([k])=>m[k]>0?`<i style="width:${m[k]/m.total*100}%;background:${COLS[k]}"></i>`:'').join('')}</div>
  <div class="legend">${parts.map(([k,l])=>`<div><i style="background:${COLS[k]}"></i>${l}<b>${brl(m[k])}</b></div>`).join('')}</div>
  <p class="note">Consumo: ${f.label}, ${f.source}; ${nf(S.p.kmMes)} km/mês ≈ ${brl(f.rs_km*1000)} a cada 1.000 km.</p></section>
@@ -467,7 +514,7 @@ function oAssinar(c){const s=R.subscribe;if(!s)return'';const k=s.comparacao,g=k
 function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),e=R.used,m=R.costs.monthly,t=R.costs.tco,em=S.c.emplac;
  const ch=e?e.channels[e.chosen]:null;
  return`<section class="callout good"><b>Feche o ${esc(nome(c))} ${esc(c.version)} pelo preço nacional de ${brl(F.P)}${e?`, ${e.chosen==='private_sale'?'venda o seu usado por conta própria':e.chosen==='instant_buyer'?'venda o seu usado para uma plataforma de compra instantânea':'use o seu usado na troca'}`:''} e pague com ${o.name.toLowerCase()}.</b>
- <p>Custo mensal de ter o carro: ${brl(m.total)}${o.n?`, sendo ${o.n} parcelas de ${brl(o.parc)}`:''}. Em ${t.years} anos, já descontada a revenda, o custo total fica em ${brl(t.total)}.</p></section>
+ <p>Sai do seu bolso por mês no 1º ano: ${brl(m.total)}${o.n?`, sendo ${o.n} parcelas de ${brl(o.parc)}`:''}. Em ${t.years} anos, já descontada a revenda, o custo total fica em ${brl(t.total)}.</p></section>
  <div class="opts">
   <div class="opt"><span class="lbl">Preço final</span><div class="big">${brl(F.P+em)}</div>${dl([['Preço nacional',brl(F.P)],['Emplacamento e documentos',brl(em)],['Negociação','nenhuma']])}</div>
   <div class="opt"><span class="lbl">Seu usado</span><div class="big">${ch?brl(ch.net):'—'}</div>${e?dl([['Canal',ch.label],['Valor de mercado',brl(e.market_value)],['Piso na troca',brl(e.channels.dealer_tradein.low)]]):'<p class="note">Sem troca</p>'}</div>
@@ -491,21 +538,34 @@ function resumoTxt(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chos
   `Seguro estimado: ${brl(m.ins*12)}/ano · IPVA ${S.p.uf}: ${brl(m.ipva*12)}/ano`,`Custo mensal total (1º ano): ${brl(m.total)}`,`Custo total em ${t.years} anos, já descontada a revenda: ${brl(t.total)}`].join('\n');}
 
 /* ---------- Render ---------- */
-function renderAside(){if(!R){$('#aside').innerHTML='';return;}const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),m=R.costs.monthly,e=R.used;
- $('#aside').innerHTML=`<div class="sheet"><span class="eyebrow">Seu pedido</span><div><h2>${esc(nome(c))}</h2><div class="sub">${esc(c.version)} · ${c.fuel_label}</div></div>
- <dl><dt>Preço nacional</dt><dd>${brl(F.P)}</dd><dt>Preço final, com emplacamento</dt><dd>${brl(F.P+S.c.emplac)}</dd><dt>Seu usado</dt><dd>${e?brl(e.channels[e.chosen].net):'—'}</dd><dt>Dinheiro</dt><dd>${brl(S.p.cash)}</dd>
- <dt>Pagamento</dt><dd>${o.n?`${o.n}× ${brl(o.parc)}`:'À vista'}</dd><dt>Seguro + IPVA</dt><dd>${brl(m.ins+m.ipva)}/mês</dd><dt>Energia + revisões</dt><dd>${brl(m.fuel+m.service)}/mês</dd></dl>
- <div class="total"><span>Custo mensal<br>de ter o carro</span><b>${brl(m.total)}</b></div></div>
- <p class="disc">Preços de tabela, taxas e alíquotas são referências de nov/2026. O preço do pedido é o nacional da montadora; taxa e seguro são confirmados pelo banco e pela seguradora.</p>`;}
+function renderAside(){if(!R){$('#aside').innerHTML='';$('#mbar').innerHTML='';return;}const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),m=R.costs.monthly,e=R.used,sb=R.subscribe;
+ const ch=e?e.channels[e.chosen]:null,L=sb&&sb.limite_mensal,fee=sb&&sb.mensalidade;
+ const sbTxt=sb?(sb.origem==='cotacao'?'sua cotação':sb.origem==='oficial'?esc(sb.programa_do_preco||'preço oficial'):'estimada'):'';
+ const verdict=sb?(sb.recomenda_assinar?'<span class="verdict good">Assinar compensa</span>':'<span class="verdict">Comprar compensa</span>'):'';
+ $('#aside').innerHTML=`<div class="sheet"><span class="eyebrow">Seu pedido</span>
+ <div><h2>${esc(nome(c))}</h2><div class="sub">${esc(c.version)} · ${c.fuel_label}</div></div>
+ <div class="total"><span>Sai do seu bolso por mês no 1º ano</span><b>${brl(m.total)}</b></div>
+ <dl><dt>Preço nacional</dt><dd>${brl(F.P)}</dd><dt>Emplacamento</dt><dd>${brl(S.c.emplac)}</dd>
+ <dt>${ch?(e.chosen==='dealer_tradein'?'Seu usado na troca':'Venda do seu usado'):'Seu usado'}</dt><dd>${ch?brl(ch.net):'—'}</dd><dt>Entrada em dinheiro</dt><dd>${brl(S.p.cash)}</dd>
+ <dt>Pagamento</dt><dd>${o.n?`${o.n}× ${brl(o.parc)}`:'À vista'}</dd><dt>Seguro e IPVA</dt><dd>${brl(m.ins+m.ipva)}/mês</dd><dt>Energia e revisões</dt><dd>${brl(m.fuel+m.service)}/mês</dd></dl>
+ ${sb?`<div class="subs"><div class="subs-h"><span>Se assinar em vez de comprar</span>${verdict}</div>
+ <dl><dt>Mensalidade (${sbTxt})</dt><dd>${brl(fee)}/mês</dd><dt>Compensa até</dt><dd>${L?brl(L)+'/mês':'—'}</dd></dl>
+ <p>${sb.recomenda_assinar?`Você termina ${sb.comparacao.years} anos com ${brl(sb.comparacao.ganho_assinando)} a mais.`:`Comprar deixa você ${brl(-sb.comparacao.ganho_assinando)} melhor em ${sb.comparacao.years} anos.`}${sb.origem==='estimativa'?' Informe uma cotação em Seguro e custos.':''}</p></div>`:''}
+ </div>
+ <p class="disc">Preços, taxas e alíquotas são referências de nov/2026. O pedido usa o preço nacional da montadora; taxa e seguro são confirmados pelo banco e pela seguradora.</p>`;
+ const nx=S.step<STEPS.length-1;
+ $('#mbar').innerHTML=`<button class="mb-sum" data-sheet aria-label="Ver o resumo do pedido"><b>${brl(m.total)}<small>/mês no 1º ano</small></b><span>${esc(nome(c))}${L?` · assinar até ${brl(L)}`:''}</span></button>${nx?`<button class="btn acc" data-go="${S.step+1}">Próximo</button>`:''}`;}
 function renderBanner(){const syn=R&&R.used&&R.used.model.synthetic_share>0;
  $('#banner').innerHTML=ERR?`<div class="banner">${esc(ERR)}</div>`:syn?'<div class="banner"><b>Ambiente de demonstração:</b> a avaliação do usado roda sobre dados de mercado sintéticos. Conecte feeds reais de anúncios e transações para valores de verdade.</div>':'';}
 function renderSteps(){$('#steps').innerHTML=STEPS.map((s,i)=>`<button type="button" data-step="${i}"${i===S.step?' aria-current="step"':''} class="${i<S.step?'done':''}"><span class="n">${i+1}</span>${s.t}</button>`).join('');}
 function render(){const s=STEPS[S.step];renderSteps();renderBanner();
- $('#main').innerHTML=`<div class="intro"><h1 style="font-size:1.3rem">${s.h}</h1><p>${s.p}</p></div>${s.form?s.form():''}<div id="out" style="display:flex;flex-direction:column;gap:14px">${R?s.out():'<p class="note">Calculando…</p>'}</div>
+ $('#main').innerHTML=`<div class="intro"><h1 style="font-size:1.3rem">${s.h}</h1><p>${s.p}</p></div>${s.form?s.form():''}<div id="out" class="out">${R?s.out():'<p class="note">Calculando…</p>'}</div>
+ ${s.adv?`<details class="adjust" data-adv="${S.step}"${S.ui.adv[S.step]?' open':''}><summary>${s.advT}</summary>${s.adv()}</details>`:''}
  <div class="navbtns">${S.step>0?`<button class="btn ghost" data-go="${S.step-1}">Voltar</button>`:'<span></span>'}${S.step<STEPS.length-1?`<button class="btn acc" data-go="${S.step+1}">Próximo: ${STEPS[S.step+1].t}</button>`:''}</div>`;
- renderAside();}
+ renderAside();const cur=$('#steps [aria-current="step"]');if(cur)cur.scrollIntoView({block:'nearest',inline:'center'});}
 function refresh(){renderBanner();if($('#out'))$('#out').innerHTML=R?STEPS[S.step].out():'';renderAside();}
 
+document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.dataset)return;if(d.dataset.adv!=null){S.ui.adv[d.dataset.adv]=d.open;save();}if(d.dataset.cat!=null){S.ui.cat=d.open;save();}},true);
 document.addEventListener('input',ev=>{const el=ev.target;
  if(el.dataset.flt!=null){S.flt[el.dataset.flt]=el.value;save();const pos=el.selectionStart;refresh();const n=document.getElementById(el.id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}return;}
  const k=el.dataset.k;if(!k)return;
@@ -534,6 +594,8 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
  if(d.addq!=null){S.q.push(blank());save();render();queue(false);return;}
  if(d.delq!=null){S.q.splice(+d.delq,1);if(!S.q.length)S.q=[blank()];save();render();queue(false);return;}
  if(d.clearq!=null){S.q=[blank()];save();render();queue(false);return;}
+ if(d.more!=null){S.ui.more=true;save();refresh();return;}
+ if(d.sheet!=null){$('#aside').scrollIntoView({behavior:'smooth',block:'start'});return;}
  if(d.newped!=null){S.pedido=null;save();render();return;}
  if(d.order!=null){const msg=$('#ordmsg'),P=S.ped;
    if(!P.nome.trim()||!P.contato.trim()||!P.cidade.trim()){msg.textContent='Preencha nome, contato e cidade.';return;}
