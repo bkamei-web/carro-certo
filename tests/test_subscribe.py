@@ -90,3 +90,20 @@ def test_simulation_returns_the_comparison(client):
     assert s["comparacao"]["years"] == DEFAULT_STATE["c"]["anos"] and isinstance(s["recomenda_assinar"], bool)
     assert any(p["nome"] == "Renault On Demand" for p in s["programas"])
     assert r["costs"]["subscription_monthly"] == s["mensalidade"]
+
+
+def test_break_even_fee_and_customer_quote():
+    import copy
+    from app import pricing, rates, subscribe
+    from app.main import DEFAULT_STATE, _merge, simulate
+    car = next(c for c in pricing.catalog() if c["id"] == "tyt-ccross-xre")
+    st = _merge(copy.deepcopy(DEFAULT_STATE), {"car": car["id"], "u": {"tem": False}, "p": {"cash": 2_000_000}})
+    rates.apply_effective(st, car)
+    L = pricing.subscribe_break_even(car, st, 0)
+    assert .015 < L / car["price"] < .035
+    assert abs(pricing.buy_vs_subscribe(car, st, 0, L)["ganho_assinando"]) < 1
+    assert pricing.buy_vs_subscribe(car, st, 0, L - 100)["ganho_assinando"] > 0 > pricing.buy_vs_subscribe(car, st, 0, L + 100)["ganho_assinando"]
+    r = simulate({"car": car["id"], "u": {"tem": False}, "p": {"cash": 2_000_000}, "c": {"assinatura": 5186}})
+    s = r["subscribe"]
+    assert s["origem"] == "cotacao" and s["mensalidade"] == 5186 and s["recomenda_assinar"] == (5186 < s["limite_mensal"])
+    assert r["limite_assinatura"][car["id"]] == s["limite_mensal"] and len(r["limite_assinatura"]) >= 6

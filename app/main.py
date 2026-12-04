@@ -26,7 +26,7 @@ DEFAULT_STATE = {
     # None = use live data (Banco Central averages, active automaker campaign or captive bank rate); see rates.py
     "f": {"desc": None, "descVista": 0, "taxa": None, "prazo": 48, "promo": None, "promoPrazo": None, "promoEnt": None,
           "cdi": None, "tarifas": 1200, "escolha": None},
-    "c": {**DEFAULT_PRICES, "emplac": 950, "anos": 4, "ipva": None, "seg": 0},
+    "c": {**DEFAULT_PRICES, "emplac": 950, "anos": 4, "ipva": None, "seg": 0, "assinatura": 0},
     "q": None,
 }
 
@@ -276,10 +276,13 @@ def simulate(state: dict):
     quotes = st["q"] or _seed_quotes(car, st, used)
     rec_car = next(r for r in recs if r["id"] == car["id"])
     sub = subscribe.options(car, st, trade_net, P)
+    limits = {r["id"]: _sub_limit(pricing.car_by_id(r["id"]), st, f_user, trade_net) for r in recs[:6]}
+    limits[car["id"]] = sub["limite_mensal"]
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"]),
+        "limite_assinatura": limits,
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
@@ -290,6 +293,14 @@ def simulate(state: dict):
         "subscribe": sub,
         "energy": energy.charging_options(car, st),
     }
+
+
+def _sub_limit(c, st, f_user, trade_net):
+    """Break-even subscription fee for another car, financed on its own brand's conditions."""
+    s = copy.deepcopy(st)
+    s["car"], s["f"] = c["id"], copy.deepcopy(f_user)
+    rates.apply_effective(s, c)
+    return pricing.subscribe_break_even(c, s, trade_net)
 
 
 def _tco_for(c, st, f_user, trade_net):

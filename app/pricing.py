@@ -308,6 +308,15 @@ def buy_vs_subscribe(c, st, trade_net, fee):
             "resale": resale, "ganho_assinando": fv(own) - fv(sub), "payment": o["name"]}
 
 
+def subscribe_break_even(c, st, trade_net):
+    """Highest monthly subscription fee at which subscribing still leaves the buyer no poorer than buying with the chosen
+    payment, over the same horizon. The comparison is linear in the fee, so two evaluations give the exact point."""
+    g1 = buy_vs_subscribe(c, st, trade_net, 1000.0)["ganho_assinando"]
+    g2 = buy_vs_subscribe(c, st, trade_net, 2000.0)["ganho_assinando"]
+    slope = (g2 - g1) / 1000.0
+    return max(0.0, 1000.0 - g1 / slope) if slope else None
+
+
 # ---------------- recommendation ----------------
 ATTR_NAMES = {"economia": "Custo mensal", "seguranca": "Segurança", "espaco": "Espaço",
               "tecnologia": "Tecnologia e conforto", "desempenho": "Desempenho", "revenda": "Revenda",

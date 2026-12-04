@@ -53,9 +53,19 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
                       "mensalidade": f["mensalidade"] if f else None, "prazo_meses": f["prazo_meses"] if f else None,
                       "condicoes": f["condicoes"] if f else None, "fonte_preco": f["fonte"] if f else None})
     progs.sort(key=lambda x: (x["mensalidade"] is None, x["mensalidade"] or 0, x["tipo"] != "montadora"))
-    fee = fees[0]["mensalidade"] if fees else P * ESTIMATE_RATE
+    quote = float(st["c"].get("assinatura") or 0)
+    if quote > 0:  # a quote the buyer got (rental companies such as Localiza only price after name, CPF and CEP)
+        fee, origem = quote, "cotacao"
+    elif fees:
+        fee, origem = fees[0]["mensalidade"], "oficial"
+    else:
+        fee, origem = P * ESTIMATE_RATE, "estimativa"
     cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee)
-    return {"programas": progs, "mensalidade": fee, "oficial": bool(fees),
-            "programa_do_preco": next((p["nome"] for p in progs if fees and p["id"] == fees[0]["programa"]), None),
+    limit = pricing.subscribe_break_even(car, st, trade_net)
+    aviso = {"cotacao": None, "oficial": None,
+             "estimativa": "Mensalidade estimada (2,1% do preço ao mês): ainda não há preço oficial lido para esta versão. "
+                           "Informe a cotação que você receber para comparar com o valor real."}[origem]
+    return {"programas": progs, "mensalidade": fee, "oficial": origem == "oficial", "origem": origem,
+            "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
             "comparacao": cmp, "recomenda_assinar": cmp["ganho_assinando"] > 0, "investimento": d.get("investimento"),
-            "aviso": None if fees else "Mensalidade estimada (2,1% do preço ao mês): ainda não há preço oficial de assinatura lido para esta versão."}
+            "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso}
