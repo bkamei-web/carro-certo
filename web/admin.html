@@ -115,6 +115,7 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
     <section class="card">
       <header><div class="grow"><h2>Pedidos e concessionárias parceiras</h2><p class="muted small">Pedidos pelo preço nacional da montadora. Cada pedido vai para a concessionária parceira da marca mais próxima do cliente; sem resposta no prazo, segue para a próxima.</p></div>
         <button class="btn sm" id="ordRefresh">Atualizar</button></header>
+      <p class="small" id="ntStatus"></p>
       <div style="overflow-x:auto"><table class="small" style="width:100%;border-collapse:collapse" id="ordTable"></table></div>
       <div class="imp" style="margin-top:12px">
         <h3 id="dlTitle">Cadastrar concessionária parceira</h3>
@@ -519,16 +520,25 @@ $$(".mkSend").forEach(b => b.onclick = async () => {
 $("#mkRefresh").onclick = loadMarket;
 async function loadOrders() {
   try {
-    const [os, ds] = await Promise.all([api("/api/admin/orders"), api("/api/admin/dealers")]);
+    const [os, ds, nt] = await Promise.all([api("/api/admin/orders"), api("/api/admin/dealers"), api("/api/admin/notify")]);
+    const tpl = nt.whatsapp_templates.concessionaria;
+    $("#ntStatus").innerHTML = `<b>Avisos:</b> e-mail ${nt.email ? "ligado" : "<b>desligado</b> (configure SMTP_HOST, SMTP_USER, SMTP_PASSWORD e EMAIL_FROM na Railway)"} · ` +
+      `WhatsApp ${!nt.whatsapp ? "<b>desligado</b> (configure WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID)" : tpl ? `ligado, modelo ${esc(tpl)}` : "<b>ligado sem modelo aprovado</b>: a Meta só entrega para quem escreveu ao número nas últimas 24 h (configure WHATSAPP_TEMPLATE_DEALER)"} · ` +
+      `links ${nt.link_base ? esc(nt.link_base) : "<b>sem endereço</b> (configure CARROCERTO_PUBLIC_URL)"}`;
     const th = "padding:6px;border-bottom:1px solid var(--line);text-align:left";
-    $("#ordTable").innerHTML = `<tr><th style="${th}">Data</th><th style="${th}">Carro</th><th style="${th}">Cliente em</th><th style="${th}">Situação</th><th style="${th}">Concessionária</th><th style="${th}"></th></tr>` +
-      (os.length ? os.map(o => `<tr><td style="padding:6px">${dt(o.created_at)}</td><td style="padding:6px">${esc(o.car_label)}</td><td style="padding:6px">${esc(o.cidade)}/${esc(o.uf)}</td><td style="padding:6px">${esc(o.status_texto)}</td><td style="padding:6px">${esc(o.concessionaria || "—")}</td><td style="padding:6px"><a href="/pedido/${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Abrir</a></td></tr>`).join("")
-        : `<tr><td colspan="6" style="padding:6px" class="muted">Nenhum pedido ainda.</td></tr>`);
+    $("#ordTable").innerHTML = `<tr><th style="${th}">Data</th><th style="${th}">Carro</th><th style="${th}">Cliente em</th><th style="${th}">Situação</th><th style="${th}">Concessionária</th><th style="${th}">Último aviso</th><th style="${th}"></th></tr>` +
+      (os.length ? os.map(o => `<tr><td style="padding:6px">${dt(o.created_at)}</td><td style="padding:6px">${esc(o.car_label)}</td><td style="padding:6px">${esc(o.cidade)}/${esc(o.uf)}</td><td style="padding:6px">${esc(o.status_texto)}</td><td style="padding:6px">${esc(o.concessionaria || "—")}</td><td style="padding:6px" class="muted">${o.ultimo_aviso ? esc(o.ultimo_aviso.what) : "—"}</td><td style="padding:6px;white-space:nowrap"><a href="/pedido/${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Abrir</a>${o.status === "aguardando_concessionaria" ? ` <button class="btn sm ordResend" data-id="${esc(o.id)}">Reenviar aviso</button>` : ""}</td></tr>`).join("")
+        : `<tr><td colspan="7" style="padding:6px" class="muted">Nenhum pedido ainda.</td></tr>`);
     $("#dlTable").innerHTML = `<tr><th style="${th}">Concessionária</th><th style="${th}">Marcas</th><th style="${th}">Cidade</th><th style="${th}">Contato</th><th style="${th}">Situação</th><th style="${th}"></th></tr>` +
-      (ds.length ? ds.map(d => `<tr${d.ativo ? "" : ' class="muted"'}><td style="padding:6px">${esc(d.nome)}${d.grupo ? ` <span class="muted">(${esc(d.grupo)})</span>` : ""}</td><td style="padding:6px">${esc(d.marcas)}</td><td style="padding:6px">${esc(d.cidade)}/${esc(d.uf)}</td><td style="padding:6px">${esc([d.whatsapp, d.email].filter(Boolean).join(" · ") || "—")}</td><td style="padding:6px">${d.ativo ? "Ativa" : "Desativada"}</td><td style="padding:6px"><button class="btn sm dlEdit" data-id="${esc(d.id)}">Editar</button></td></tr>`).join("")
+      (ds.length ? ds.map(d => `<tr${d.ativo ? "" : ' class="muted"'}><td style="padding:6px">${esc(d.nome)}${d.grupo ? ` <span class="muted">(${esc(d.grupo)})</span>` : ""}</td><td style="padding:6px">${esc(d.marcas)}</td><td style="padding:6px">${esc(d.cidade)}/${esc(d.uf)}</td><td style="padding:6px">${esc([d.whatsapp, d.email].filter(Boolean).join(" · ") || "—")}</td><td style="padding:6px">${d.ativo ? "Ativa" : "Desativada"}</td><td style="padding:6px;white-space:nowrap"><button class="btn sm dlEdit" data-id="${esc(d.id)}">Editar</button> <button class="btn sm dlTest" data-id="${esc(d.id)}">Testar aviso</button></td></tr>`).join("")
         : `<tr><td colspan="6" style="padding:6px" class="muted">Nenhuma concessionária cadastrada: os pedidos ficam com a equipe até a primeira parceria.</td></tr>`);
     DEALERS = Object.fromEntries(ds.map(d => [d.id, d]));
     $$(".dlEdit").forEach(b => b.onclick = () => editDealer(b.dataset.id));
+    $$(".dlTest").forEach(b => b.onclick = async () => { b.disabled = true;
+      try { const r = await api(`/api/admin/dealers/${encodeURIComponent(b.dataset.id)}/test`, {method: "POST"}); alert(r.resultado); } catch (e) { toast(e.message); }
+      b.disabled = false; });
+    $$(".ordResend").forEach(b => b.onclick = async () => { b.disabled = true;
+      try { const r = await api(`/api/admin/orders/${encodeURIComponent(b.dataset.id)}/notify`, {method: "POST"}); alert(r.resultado); loadOrders(); } catch (e) { toast(e.message); b.disabled = false; } });
   } catch (e) { $("#ordTable").innerHTML = `<tr><td>${esc(e.message)}</td></tr>`; }
 }
 let DEALERS = {}, EDITING = null;

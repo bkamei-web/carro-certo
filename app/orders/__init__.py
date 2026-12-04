@@ -136,25 +136,62 @@ def candidates(brand: str, uf: str, cidade: str, exclude: set[str]) -> list[dict
 
 
 # ---------------- notifications ----------------
+def public_url() -> str:
+    """CARROCERTO_PUBLIC_URL, or the domain Railway gives the service, so links in messages always work."""
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    dom = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")
+    return f"https://{dom}" if dom else ""
+
+
 def _link(path: str) -> str:
-    return f"{PUBLIC_URL}{path}"
+    return f"{public_url()}{path}"
 
 
-def _notify(to: str | None, text: str):
-    """WhatsApp when configured. Messages outside a 24 h conversation need an approved template in Meta;
-    until it exists, the message is logged and the dealer is reached by the admin team."""
-    if not to:
-        return False
-    if not (os.environ.get("WHATSAPP_TOKEN") and os.environ.get("WHATSAPP_PHONE_NUMBER_ID")):
-        log.info("notify (WhatsApp off) %s: %s", to[:4] + "…", text[:80])
-        return False
-    try:
-        from ..whatsapp import send_text
-        send_text(to, text)
-        return True
-    except Exception as e:  # never block the order on a notification
-        log.warning("notify failed: %s", e)
-        return False
+def notify_dealer(con, oid: str, d: dict, car_label: str, token: str):
+    from .. import notify
+    link = _link("/concessionaria/" + token)
+    text = (f"Carro Certo: novo pedido de {car_label} pelo preço nacional da montadora, sem negociação.\n"
+            f"Aceite ou recuse o preço e a troca em até {SLA_HOURS:g} h: {link}\n"
+            f"Sem resposta no prazo, o pedido segue para outra concessionária.")
+    res = notify.notify([d.get("whatsapp"), d.get("email")], f"Novo pedido Carro Certo: {car_label}", text,
+                        os.environ.get("WHATSAPP_TEMPLATE_DEALER") or None, [car_label, f"{SLA_HOURS:g}", link])
+    _event(con, oid, f"Aviso à {d['nome']}: {notify.describe(res)}")
+    return res
+
+
+def notify_customer(con, o: dict, dealer_name: str):
+    from .. import notify
+    link = _link("/pedido/" + o["id"])
+    text = f"Carro Certo: a {dealer_name} aceitou o seu pedido do {o['car_label']}. Veja os próximos passos: {link}"
+    res = notify.notify([privacy.decrypt(o["cliente_contato"])], f"Pedido aceito: {o['car_label']}", text,
+                        os.environ.get("WHATSAPP_TEMPLATE_CUSTOMER") or None, [dealer_name, o["car_label"], link])
+    _event(con, o["id"], f"Aviso ao cliente: {notify.describe(res)}")
+    return res
+
+
+def resend(oid: str) -> list:
+    """Sends the pending dealer notice again (admin button)."""
+    with db.session() as con:
+        off = con.execute("SELECT * FROM order_offers WHERE order_id=? AND decision IS NULL", (oid,)).fetchone()
+        if not off:
+            raise ValueError("Este pedido não está esperando resposta de concessionária")
+        d = dict(con.execute("SELECT * FROM dealers WHERE id=?", (off["dealer_id"],)).fetchone())
+        o = _row(con, oid)
+        return notify_dealer(con, oid, d, o["car_label"], off["token"])
+
+
+def test_dealer(did: str) -> list:
+    from .. import notify
+    with db.session() as con:
+        r = con.execute("SELECT * FROM dealers WHERE id=?", (did,)).fetchone()
+    if not r:
+        raise LookupError("Concessionária não encontrada")
+    d = dict(r)
+    text = "Carro Certo: mensagem de teste. Se você recebeu, os avisos de novos pedidos vão chegar por aqui."
+    return notify.notify([d.get("whatsapp"), d.get("email")], "Teste de aviso Carro Certo", text,
+                         os.environ.get("WHATSAPP_TEMPLATE_DEALER") or None,
+                         ["carro de teste", f"{SLA_HOURS:g}", _link("/admin")])
 
 
 # ---------------- orders ----------------
@@ -201,8 +238,8 @@ def route(oid: str) -> str | None:
                     (token, oid, d["id"], _iso(now), _iso(now + timedelta(hours=SLA_HOURS))))
         con.execute("UPDATE orders SET status='aguardando_concessionaria', dealer_id=?, updated_at=? WHERE id=?", (d["id"], _iso(now), oid))
         _event(con, oid, f"Enviado para {d['nome']} ({d['cidade']}/{d['uf']}), prazo de {SLA_HOURS:g} h")
-    _notify(d.get("whatsapp"), f"Carro Certo: novo pedido de {o['car_label']} pelo preço nacional. "
-                               f"Aceite ou recuse em até {SLA_HOURS:g} h: {_link('/concessionaria/' + token)}")
+    with db.session() as con:
+        notify_dealer(con, oid, d, o["car_label"], token)
     return token
 
 
@@ -239,8 +276,8 @@ def decide(token: str, aceito: bool, motivo: str | None = None) -> dict:
             _event(con, off["order_id"], f"{dealer['nome']} recusou" + (f": {motivo[:120]}" if motivo else ""))
         o = _row(con, off["order_id"])
     if aceito:
-        _notify(privacy.decrypt(o["cliente_contato"]), f"Carro Certo: a {dealer['nome']} aceitou o seu pedido do {o['car_label']}. "
-                                                       f"Veja os próximos passos: {_link('/pedido/' + o['id'])}")
+        with db.session() as con:
+            notify_customer(con, o, dealer["nome"])
     else:
         route(off["order_id"])
     return dealer_view(token)
@@ -282,7 +319,7 @@ def view(oid: str) -> dict:
         o = _row(con, oid)
         if not o:
             raise LookupError("Pedido não encontrado")
-        ev = [dict(r) for r in con.execute("SELECT at, what FROM order_events WHERE order_id=? ORDER BY id", (oid,))]
+        ev = [dict(r) for r in con.execute("SELECT at, what FROM order_events WHERE order_id=? AND what NOT LIKE 'Aviso %' ORDER BY id", (oid,))]
         off = con.execute("SELECT deadline FROM order_offers WHERE order_id=? AND decision IS NULL", (oid,)).fetchone()
         d = con.execute("SELECT nome, cidade, uf FROM dealers WHERE id=?", (o["dealer_id"],)).fetchone() if o["dealer_id"] else None
     troca = json.loads(o["troca"]) if o["troca"] else None
@@ -340,8 +377,11 @@ def admin_list(limit: int = 200) -> list[dict]:
         rows = [dict(r) for r in con.execute(
             """SELECT o.id, o.created_at, o.status, o.car_label, o.preco, o.uf, o.cidade, d.nome AS concessionaria
                FROM orders o LEFT JOIN dealers d ON d.id = o.dealer_id ORDER BY o.created_at DESC LIMIT ?""", (limit,))]
-    for r in rows:
-        r["status_texto"] = STATUS.get(r["status"], r["status"])
+        for r in rows:
+            r["status_texto"] = STATUS.get(r["status"], r["status"])
+            last = con.execute("SELECT at, what FROM order_events WHERE order_id=? AND what LIKE 'Aviso %' ORDER BY id DESC LIMIT 1",
+                               (r["id"],)).fetchone()
+            r["ultimo_aviso"] = dict(last) if last else None
     return rows
 
 

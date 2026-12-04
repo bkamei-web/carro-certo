@@ -20,6 +20,8 @@ The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the 
    - `ANTHROPIC_API_KEY`: the agent (chat/WhatsApp) and the offer/review collectors.
    - `CARROCERTO_ADMIN_TOKEN`: a long random password of your own; enables `/api/admin/*` (imports, review queues).
    - `CARROCERTO_PUBLIC_URL`: the app's address (e.g. `https://carrocerto.up.railway.app`), used in the order links sent to dealers and customers.
+   - E-mail notices (any SMTP provider: Gmail app password, Resend, Brevo, SES): `SMTP_HOST`, `SMTP_PORT` (587 or 465), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`.
+   - WhatsApp notices outside a 24 h conversation need approved utility templates in Meta: `WHATSAPP_TEMPLATE_DEALER` (body variables: car, hours, link) and `WHATSAPP_TEMPLATE_CUSTOMER` (dealer, car, link); `WHATSAPP_TEMPLATE_LANG` defaults to `pt_BR`.
    - `CARROCERTO_DEALER_SLA_HOURS` (optional, default 4): how long a partner dealer has to accept an order before it moves to the next one.
    - `YOUTUBE_API_KEY`: optional; review videos are then refreshed weekly inside the app.
    - Leave `CARROCERTO_SYNTHETIC` unset while there are no licensed market feeds: the used-car valuation runs on a synthetic market and the site says so.

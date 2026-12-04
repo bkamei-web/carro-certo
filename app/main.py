@@ -725,6 +725,35 @@ def admin_edit_dealer(dealer_id: str, d: DealerIn, x_admin_token: str = Header("
         raise HTTPException(404, str(e))
 
 
+@app.get("/api/admin/notify")
+def admin_notify_status(x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from . import notify
+    return {**notify.status(), "link_base": orders.public_url() or None}
+
+
+@app.post("/api/admin/dealers/{dealer_id}/test")
+def admin_test_dealer(dealer_id: str, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from . import notify
+    try:
+        res = orders.test_dealer(dealer_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    return {"resultado": notify.describe(res), "ok": any(ok for _, ok, _ in res)}
+
+
+@app.post("/api/admin/orders/{order_id}/notify")
+def admin_resend(order_id: str, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    from . import notify
+    try:
+        res = orders.resend(order_id)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return {"resultado": notify.describe(res), "ok": any(ok for _, ok, _ in res)}
+
+
 @app.get("/api/admin/orders")
 def admin_orders(x_admin_token: str = Header("")):
     _auth(x_admin_token)
