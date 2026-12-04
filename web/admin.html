@@ -497,7 +497,10 @@ async function loadMarket() {
   try {
     const m = await api("/api/admin/market");
     const line = (t, n) => `<b>${n}:</b> ${m[t].reais.toLocaleString("pt-BR")} reais e ${m[t].simulados.toLocaleString("pt-BR")} simulados · ${m[t].familias_com_dado_real} de ${m.familias} modelos com dado real${m[t].fontes.length ? " · fontes: " + m[t].fontes.map(f => esc(f.source) + " (" + f.n + ")").join(", ") : ""}`;
-    $("#mkCov").innerHTML = line("listings", "Anúncios") + "<br>" + line("transactions", "Vendas");
+    const dm = m.depreciacao_medida || [];
+    $("#mkCov").innerHTML = line("listings", "Anúncios") + "<br>" + line("transactions", "Vendas") + "<br>" +
+      (dm.length ? `<b>Revenda medida nos anúncios:</b> ${dm.map(d => `${esc(d.modelo)} ${nf(d.perda_ano * 100, 0)}%/ano (${d.anuncios})`).join(", ")}`
+                 : "<b>Revenda:</b> ainda estimada em todos os modelos; cada modelo passa a ser medido com 20 anúncios reais de pelo menos 9 meses de uso.");
   } catch (e) { $("#mkCov").textContent = e.message; }
 }
 $$(".mkTpl").forEach(a => a.onclick = ev => {

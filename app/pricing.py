@@ -30,7 +30,19 @@ def catalog() -> tuple:
         specs = specs_for_all()
     except Exception:
         specs = {}
+    try:  # resale measured in real used-car listings replaces the catalog estimate
+        from .valuation import depreciation
+        from .valuation.ingest import FamilyResolver
+        dep = depreciation.measured()
+        with db.session() as con:
+            res = FamilyResolver(con)
+    except Exception:
+        dep, res = {}, None
     for c in rows:
+        c["dep_source"], c["dep_n"] = "estimativa", 0
+        fid = res.resolve(c["brand"], c["model"]) if (res and dep) else None
+        if fid in dep:
+            c["dep_rate"], c["dep_source"], c["dep_n"] = dep[fid]["dep_rate"], "anuncios", dep[fid]["n"]
         sp = specs.get(c["id"], {})
         c["spec"] = sp
         c["spec_fields_official"] = sorted(sp)
@@ -368,7 +380,7 @@ def recommend(st):
         ge = groups[gk]["economia"]
         lo, hi = min(ge), max(ge)
         resale = max(0, 1 - (c["dep_rate"] - .07) / .15)
-        newcomer = c["brand"] in NEWCOMERS
+        newcomer = c["brand"] in NEWCOMERS and c["dep_source"] != "anuncios"
         if newcomer:  # resale of a brand new to Brazil is a guess: half weight until real resale data exists
             resale = .5 * resale + .5 * max(0, 1 - (median(groups[gk]["revenda"]) - .07) / .15)
         n = {"economia": 1 - (o - lo) / (hi - lo) if hi > lo else .5, "seguranca": c["safety"] / 5,
@@ -454,7 +466,8 @@ def recommend(st):
         if c["fuel"] == "ev" and p["kmMes"] > 2500:
             warn.append("Rodagem alta: planeje paradas de recarga em viagens")
         if c["brand"] in NEWCOMERS:
-            warn.append("Marca recente no Brasil: rede de concessionárias e revenda ainda em formação")
+            warn.append("Marca recente no Brasil: rede de concessionárias ainda em formação"
+                        + ("" if c["dep_source"] == "anuncios" else " e revenda ainda sem histórico"))
         elif c["dep_rate"] >= .17:
             warn.append("Desvaloriza mais rápido que a média ao revender")
         if c["ins_factor"] >= 1.2:
@@ -495,8 +508,9 @@ def recommend(st):
                                 {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples")
                                 + " (estimativa)",
                   "desempenho": f"{c['hp']} cv{perf_txt} (típico {peers}: {typ['desempenho']:.0f} cv)",
-                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; estimativa"
-                             + ("; marca recente, conta pela metade até haver dados de revenda)" if newcomer else ")"),
+                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; "
+                             + (f"medido em {c['dep_n']} anúncios de seminovos)" if c["dep_source"] == "anuncios" else
+                                "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)"),
                   "avaliacoes": reviews.describe(rep) if rep else None}
         attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
                   "comparado_com": PEER_NAME[gk][4:] if k in RELATIVE_ATTRS else "escala absoluta"}

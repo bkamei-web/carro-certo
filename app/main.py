@@ -377,7 +377,9 @@ async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFi
     _auth(x_admin_token)
     rows = ingest.read_csv((await file.read()).decode("utf-8-sig"))
     # a partner feed replaces the simulated rows of every family it covers
-    return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows, replace_synthetic=True)
+    out = (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows, replace_synthetic=True)
+    pricing.catalog.cache_clear()  # resale measured from the new listings enters the ranking and costs
+    return out
 
 
 @app.get("/api/buy/{car_id}")
