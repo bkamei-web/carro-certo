@@ -6,7 +6,7 @@ from functools import lru_cache
 from statistics import median
 from datetime import date
 from . import db
-from .config import IPVA, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR, DEFAULT_FINANCE, DATA_DIR
+from .config import IPVA, IPVA_TIERS, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR, DEFAULT_FINANCE, DATA_DIR
 
 NEWCOMERS = {"Leapmotor", "GAC", "Zeekr", "Geely", "Omoda", "Jaecoo", "JAC"}
 BODY = {"hatch": "Hatch", "sedan": "Sedã", "suv": "SUV compacto", "suvm": "SUV médio", "suvg": "SUV grande / 7 lugares",
@@ -138,6 +138,13 @@ def ipva_info(st, c=None) -> dict:
     if st["c"].get("ipva") is not None and (c is None or c["id"] == st.get("car")):
         return {"aliquota": st["c"]["ipva"], "regra": "informada por você"}
     base = {"aliquota": IPVA[uf], "regra": "alíquota normal do estado"}
+    if c and uf in IPVA_TIERS:
+        val = {"hp": c["hp"], "price": c["price"]}
+        for what, upto, rate in IPVA_TIERS[uf]:
+            if what is None or val[what] <= upto:
+                base = {"aliquota": rate, "regra": f"{uf}: {rate:g}% para carros ".replace(".", ",")
+                        + ("acima da última faixa" if what is None else f"até {upto} cv" if what == "hp" else f"até R$ {upto:,.0f}".replace(",", "."))}
+                break
     if not c or c["fuel"] not in ("ev", "hev", "phev"):
         return base
     kind = "ev" if c["fuel"] == "ev" else "hibrido"
