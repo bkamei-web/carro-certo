@@ -1,0 +1,92 @@
+{
+ "_doc": "Canais oficiais para comprar um 0 km pela internet, sem negociar. Só entra canal com fonte que confirma que existe. tipo: compra_online (pedido, financiamento e pagamento no site; retirada na concessionária), pedido_online (pedido/reserva no site da marca), reserva_marketplace (loja oficial da marca num marketplace: reserva com sinal, a concessionária conclui).",
+ "checked_on": "2026-12-03",
+ "stores": [
+  {
+   "brand": "Renault",
+   "tipo": "compra_online",
+   "nome": "Loja Renault",
+   "url": "https://loja.renault.com.br",
+   "como": "Configura, aprova o financiamento pelo Banco Renault, pré-avalia o usado e emite o boleto no site; retira na concessionária escolhida.",
+   "fonte": "https://www.car.blog.br/2020/02/renault-passa-vender-todos-os-veiculos.html"
+  },
+  {
+   "brand": "Mitsubishi",
+   "tipo": "compra_online",
+   "nome": "E-commerce Mitsubishi",
+   "url": "https://www.mitsubishimotors.com.br",
+   "como": "Na página do modelo, 'Compre seu MIT online': preço e estoque oficiais, avaliação do usado e crédito digital; fecha com a concessionária.",
+   "fonte": "https://garagem360.com.br/?p=294794"
+  },
+  {
+   "brand": "BYD",
+   "tipo": "pedido_online",
+   "nome": "Pedido online BYD",
+   "url": "https://www.byd.com/br",
+   "modelos": {
+    "Seal": "https://www.byd.com/br/order-seal",
+    "Han": "https://www.byd.com/br/order-han-ev",
+    "Tan": "https://www.byd.com/br/order-tan",
+    "Atto 2": "https://www.byd.com/br/order-atto-2"
+   },
+   "como": "Pedido do modelo no site da BYD; a concessionária conclui a entrega.",
+   "fonte": "https://www.byd.com/br/order-seal"
+  },
+  {
+   "brand": "Volkswagen",
+   "tipo": "reserva_marketplace",
+   "nome": "Loja oficial Volkswagen no Mercado Livre",
+   "url": "https://www.mercadolivre.com.br/loja/volkswagen",
+   "como": "Ofertas 0 km da loja oficial; em alguns modelos dá para reservar com sinal pelo Mercado Pago, e a concessionária conclui a compra.",
+   "fonte": "https://www.mercadolivre.com.br/loja/volkswagen"
+  },
+  {
+   "brand": "GWM",
+   "tipo": "reserva_marketplace",
+   "nome": "Loja oficial GWM no Mercado Livre",
+   "url": "https://lista.mercadolivre.com.br/veiculos/carros-caminhonetes/gwm/",
+   "como": "Anúncios 'Loja oficial 0 km'; reserva com sinal quando oferecida, e a concessionária conclui a compra.",
+   "fonte": "https://www.folhavitoria.com.br/folha-motor/carros-no-mercado-livre-vendas-online/"
+  },
+  {
+   "brand": "Toyota",
+   "tipo": "reserva_marketplace",
+   "nome": "Toyota no Mercado Livre (0 km)",
+   "url": "https://lista.mercadolivre.com.br/veiculos/carros-caminhonetes/toyota/",
+   "como": "Anúncios 'Loja oficial 0 km'; reserva com sinal quando oferecida, e a concessionária conclui a compra.",
+   "fonte": "https://www.folhavitoria.com.br/folha-motor/carros-no-mercado-livre-vendas-online/"
+  },
+  {
+   "brand": "Chevrolet",
+   "tipo": "reserva_marketplace",
+   "nome": "Chevrolet no Mercado Livre (0 km)",
+   "url": "https://lista.mercadolivre.com.br/veiculos/carros-caminhonetes/chevrolet/",
+   "como": "Anúncios 'Loja oficial 0 km'; reserva com sinal quando oferecida, e a concessionária conclui a compra.",
+   "fonte": "https://www.folhavitoria.com.br/folha-motor/carros-no-mercado-livre-vendas-online/"
+  },
+  {
+   "brand": "Hyundai",
+   "tipo": "reserva_marketplace",
+   "nome": "Hyundai no Mercado Livre (0 km)",
+   "url": "https://lista.mercadolivre.com.br/veiculos/carros-caminhonetes/hyundai/",
+   "como": "Anúncios 'Loja oficial 0 km'; reserva com sinal quando oferecida, e a concessionária conclui a compra.",
+   "fonte": "https://www.folhavitoria.com.br/folha-motor/carros-no-mercado-livre-vendas-online/"
+  },
+  {
+   "brand": "Geely",
+   "tipo": "reserva_marketplace",
+   "nome": "Geely no Mercado Livre (0 km)",
+   "url": "https://lista.mercadolivre.com.br/veiculos/carros-caminhonetes/geely/",
+   "como": "Anúncios 'Loja oficial 0 km'; reserva com sinal quando oferecida, e a concessionária conclui a compra.",
+   "fonte": "https://www.folhavitoria.com.br/folha-motor/carros-no-mercado-livre-vendas-online/"
+  },
+  {
+   "brand": "Omoda",
+   "tipo": "reserva_marketplace",
+   "nome": "Omoda no Mercado Livre (0 km)",
+   "url": "https://lista.mercadolivre.com.br/veiculos/carros-caminhonetes/omoda/",
+   "como": "Anúncios 'Loja oficial 0 km'; reserva com sinal quando oferecida, e a concessionária conclui a compra.",
+   "fonte": "https://www.folhavitoria.com.br/folha-motor/carros-no-mercado-livre-vendas-online/"
+  }
+ ]
+}
