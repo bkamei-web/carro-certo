@@ -46,8 +46,10 @@ def _num_variants(x, pct=False):
     if pct:
         v = {f"{x:.2f}".replace(".", ","), f"{x:.2f}", f"{x:g}".replace(".", ","), f"{x:g}"}
         return [s + "%" for s in v] + [s + " %" for s in v]
-    v = int(round(x))
-    return [f"{v:,}".replace(",", "."), str(v)]
+    out = []
+    for v in dict.fromkeys((int(x), int(round(x)))):  # 1.866,90 is shown as "1.866", not "1.867"
+        out += [f"{v:,}".replace(",", "."), str(v)]
+    return out
 
 
 def _found(text, variants):
@@ -73,8 +75,10 @@ def validate_offer(o: dict, src: dict, page_text: str | None, today: date | None
     reasons = []
     if not any(_norm(b) in _norm(o["brand"]) or _norm(o["brand"]) in _norm(b) for b in src["brands"]):
         return None, None, ["marca diferente da fonte"]
+    sub = o["offer_type"] == "assinatura"
     for k, lo, hi in [("rate_month_pct", 0, 5), ("down_min_pct", 0, 100), ("term_max", 1, 96),
-                      ("list_price", 20000, 3000000), ("offer_price", 20000, 3000000), ("bonus_value", 0, 200000)]:
+                      ("list_price", 20000, 3000000), ("offer_price", 300, 60000) if sub else ("offer_price", 20000, 3000000),
+                      ("bonus_value", 0, 200000)]:
         if o.get(k) is not None and not lo <= o[k] <= hi:
             return None, None, [f"{k} fora da faixa plausível"]
     for k in ("valid_until", "valid_from"):
@@ -88,7 +92,7 @@ def validate_offer(o: dict, src: dict, page_text: str | None, today: date | None
         return None, None, ["oferta já vencida"]
     if o["offer_type"] == "taxa_financiamento" and o.get("rate_month_pct") is None:
         return None, None, ["taxa sem valor"]
-    if o["offer_type"] == "preco_promocional" and o.get("offer_price") is None:
+    if o["offer_type"] in ("preco_promocional", "assinatura") and o.get("offer_price") is None:
         return None, None, ["preço sem valor"]
     o["model_ids"] = match_models(o["brand"], o.get("model"))
     if not o["model_ids"]:
@@ -98,10 +102,11 @@ def validate_offer(o: dict, src: dict, page_text: str | None, today: date | None
     else:
         key = {"taxa_financiamento": _num_variants(o.get("rate_month_pct"), pct=True),
                "preco_promocional": _num_variants(o.get("offer_price")),
+               "assinatura": _num_variants(o.get("offer_price")),
                "bonus_usado": _num_variants(o.get("bonus_value"))}.get(o["offer_type"], [])
         if not key or not _found(page_text, key):
             reasons.append("número lido só na imagem; conferir")
-    if not o.get("valid_until"):
+    if not o.get("valid_until") and not sub:  # subscription prices are standing list prices; a weekly re-read keeps them fresh
         reasons.append("sem validade informada")
     if o["offer_type"] == "taxa_financiamento" and o.get("down_min_pct") is None:
         reasons.append("entrada mínima não informada")

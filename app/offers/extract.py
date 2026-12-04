@@ -25,7 +25,7 @@ OFFER = {"type": "object", "additionalProperties": False, "required": [
     "bonus_value", "valid_from", "valid_until", "audience", "conditions", "evidence", "evidence_in", "confidence", "source_url"],
     "properties": {
         "brand": {"type": "string"}, "model": E, "version": E,
-        "offer_type": {"type": "string", "enum": ["taxa_financiamento", "preco_promocional", "bonus_usado", "outro"]},
+        "offer_type": {"type": "string", "enum": ["taxa_financiamento", "preco_promocional", "bonus_usado", "assinatura", "outro"]},
         "rate_month_pct": N("number"), "down_min_pct": N("number"), "term_max": N("integer"),
         "list_price": N("number"), "offer_price": N("number"), "bonus_value": N("number"),
         "valid_from": E, "valid_until": E, "audience": E,
@@ -53,6 +53,7 @@ Regras
 - evidence: copie literalmente o trecho que comprova os números (taxa, entrada, prazo, preço, validade). evidence_in: onde o trecho aparece (texto da página, só na imagem, ou ambos).
 - confidence: alta só se taxa/preço, condições e validade estão legíveis e explícitos; media se falta algum; baixa se a leitura é incerta.
 - Uma oferta por combinação de modelo/versão e condição. model "" = vale para a linha toda da marca. Texto que a página não mostra: "".
+- Carro por assinatura (locação mensal de carro 0 km): offer_type = assinatura, offer_price = mensalidade em R$ por mês (a menor mostrada para o modelo/versão, "a partir de"), term_max = prazo do plano em meses quando a mensalidade depender dele, e em conditions a franquia de km por mês, a cidade/UF e o que a mensalidade inclui. Não confunda mensalidade de assinatura com parcela de financiamento.
 - bank_rates: só para páginas de banco. rate_from = "a partir de"; rate_example = taxa do exemplo de financiamento ou de CET publicado. product = 0km, usado ou ambos, conforme a página.
 - Se a página não tem ofertas, devolva listas vazias e page_has_offers=false."""
 
@@ -101,14 +102,17 @@ def search_source(src: dict, client=None) -> tuple[dict, str]:
     """Fallback for blocked or unverified sites: research with web search, then structured extraction of the findings."""
     client = client or _client()
     who = " / ".join(src["brands"])
-    if src["kind"] == "bank":
+    if src["kind"] == "subscription":
+        task = (f"Encontre as mensalidades publicadas hoje ({date.today():%d/%m/%Y}) no programa de carro por assinatura {src.get('name') or who} "
+                f"para cada modelo 0 km, com prazo do plano e franquia de km por mês. Use só o site oficial do programa. Cite a URL de cada valor.")
+    elif src["kind"] == "bank":
         task = (f"Encontre a página oficial de financiamento de veículos do {who} e as taxas publicadas hoje para carro 0 km "
                 f"(taxa 'a partir de' e exemplo de financiamento/CET). Cite a URL de cada número.")
     else:
         task = (f"Encontre as ofertas vigentes hoje ({date.today():%d/%m/%Y}) da {who} para carros 0 km no Brasil: taxa de financiamento "
                 f"(com entrada mínima, prazo e validade), preço promocional e bônus no usado. Prefira o site oficial; use notícias só se o "
                 f"site oficial não mostrar. Cite a URL e a data de cada oferta. Ignore ofertas já encerradas.")
-    domains = list(dict.fromkeys((src.get("domains") or []) + ([] if src["kind"] == "bank" else NEWS_DOMAINS)))
+    domains = list(dict.fromkeys((src.get("domains") or []) + ([] if src["kind"] in ("bank", "subscription") else NEWS_DOMAINS)))
     research = client.beta.messages.create(
         model=MODEL, max_tokens=16000, output_config={"effort": EFFORT},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",

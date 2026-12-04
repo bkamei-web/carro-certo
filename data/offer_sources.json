@@ -26,5 +26,10 @@
   {"id": "itau", "kind": "bank", "brands": ["Itaú"], "start_urls": [], "domains": ["itau.com.br"]},
   {"id": "santander", "kind": "bank", "brands": ["Santander"], "start_urls": [], "domains": ["santander.com.br"]},
   {"id": "bradesco", "kind": "bank", "brands": ["Bradesco"], "start_urls": [], "domains": ["bradesco.com.br"]},
-  {"id": "bv", "kind": "bank", "brands": ["BV"], "start_urls": [], "domains": ["bv.com.br"]}
+  {"id": "bv", "kind": "bank", "brands": ["BV"], "start_urls": [], "domains": ["bv.com.br"]},
+  {"id": "fiat_assinatura", "kind": "subscription", "name": "Fiat por Assinatura", "brands": ["Fiat"], "start_urls": ["https://www.fiatporassinatura.com.br/"], "domains": ["fiatporassinatura.com.br"], "verified": "2026-12-04"},
+  {"id": "vw_signdrive", "kind": "subscription", "name": "VW Sign&Drive", "brands": ["Volkswagen"], "start_urls": ["https://vwsignanddrive.com.br/"], "domains": ["vwsignanddrive.com.br"], "verified": "2026-12-04"},
+  {"id": "renault_ondemand", "kind": "subscription", "name": "Renault On Demand", "brands": ["Renault"], "start_urls": ["https://ondemand.renault.com.br/"], "domains": ["ondemand.renault.com.br"], "verified": "2026-12-04"},
+  {"id": "porto_carrofacil", "kind": "subscription", "name": "Porto Carro Fácil", "brands": ["BYD", "Caoa Chery", "Chevrolet", "Citroën", "Fiat", "Ford", "GAC", "GWM", "Geely", "Honda", "Hyundai", "JAC", "Jaecoo", "Jeep", "Leapmotor", "Mitsubishi", "Nissan", "Omoda", "Peugeot", "Ram", "Renault", "Toyota", "Volkswagen", "Zeekr"], "start_urls": ["https://www.portoseguro.com.br/carro-facil"], "domains": ["portoseguro.com.br"], "verified": "2026-12-04"},
+  {"id": "localiza_assinatura", "kind": "subscription", "name": "Localiza Assinatura", "brands": ["BYD", "Caoa Chery", "Chevrolet", "Citroën", "Fiat", "Ford", "GAC", "GWM", "Geely", "Honda", "Hyundai", "JAC", "Jaecoo", "Jeep", "Leapmotor", "Mitsubishi", "Nissan", "Omoda", "Peugeot", "Ram", "Renault", "Toyota", "Volkswagen", "Zeekr"], "start_urls": [], "domains": ["assinatura.localiza.com"], "verified": "2026-12-04"}
 ]
