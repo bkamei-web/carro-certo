@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, UploadFile, Form
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from . import db, pricing, rates
+from . import db, pricing, rates, rental
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
 from .valuation import engine, ingest
 from . import buy, energy, orders, subscribe
@@ -290,6 +290,7 @@ def simulate(state: dict):
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
         "limite_assinatura": limits,
         "cnpj": _pj_summary(car, st, sub),
+        "aluguel_app": rental.compare(car, st),
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),

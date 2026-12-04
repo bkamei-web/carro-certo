@@ -25,7 +25,7 @@ def test_installment_limit_counts_in_the_ranking(client):
 
 
 def test_order_with_trade_in_recomputes_payment(client):
-    st = {"car": "hy-hb20-sense", "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 60000, "estado": "bom"}}
+    st = {"car": "hy-hb20-comfort", "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 60000, "estado": "bom"}}
     plan = simulate(st)
     assert plan["used"]["chosen"] != "dealer_tradein"
     orders.add_dealer({"nome": "Hyundai Teste", "marcas": "Hyundai", "uf": "SP", "cidade": "Campinas"})
@@ -105,3 +105,11 @@ def test_first_buyer_has_no_insurance_bonus():
     a = simulate({"car": "tyt-corolla-xei", "u": {"tem": False}})
     b = simulate({"car": "tyt-corolla-xei", "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 60000}})
     assert a["costs"]["insurance"]["annual"] > b["costs"]["insurance"]["annual"]
+
+
+def test_app_driver_sees_rental_comparison():
+    assert simulate({"car": "gm-onix-turbo-at", "u": {"tem": False}})["aluguel_app"] is None
+    r = simulate({"car": "gm-onix-turbo-at", "u": {"tem": False}, "p": {"app": True, "kmMes": 5500}})["aluguel_app"]
+    b = next(p for p in r["planos"] if p["id"] == "unidas99_b")
+    assert b["mensal"] == pytest.approx(929.90 * 52 / 12) and b["passa_km"]
+    assert r["carro_mes_sem_combustivel"] > 0 and r["combustivel_mes"] > 0

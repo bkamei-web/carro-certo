@@ -544,6 +544,11 @@ function subTexto(s){const k=s.comparacao,g=k.ganho_assinando,fq=s.franquia;
 const VEREDITO={assinar:['verdict good','Assinar compensa'],comprar:['verdict','Comprar compensa'],empate:['verdict','Empate'],sem_cotacao:['verdict','Falta a cotação']};
 function limAssinar(s){if(!s||!s.limite_mensal)return'';const L=s.limite_mensal;
  return`<p><b>Assinar compensa com mensalidade até ${brl(L)}/mês</b> (${pc(s.limite_pct)} do preço), com franquia que cubra os seus ~${nf(S.p.kmMes)} km por mês. ${s.origem==='estimativa'?'Informe a cotação da locadora em "Ajustar preços e cotações" para ter o veredito.':`A mensalidade considerada (${brl(s.mensalidade)}) está ${s.mensalidade<=L?`${brl(L-s.mensalidade)} abaixo`:`${brl(s.mensalidade-L)} acima`} do limite.`}</p>`;}
+function oAluguel(){const a=R.aluguel_app;if(!a)return'';const c=R.car;
+ return`<section class="card"><header><h2>Alugar para rodar no aplicativo</h2><p>Comparação sem combustível, que você paga nos dois casos. Atualizado em ${a.atualizado.split('-').reverse().join('/')}.</p></header>
+ <dl class="kv"><dt>Ter o ${esc(nome(c))} (perda de valor, dinheiro parado, seguro, IPVA e revisões)</dt><dd><b>${brl(a.carro_mes_sem_combustivel)}/mês</b></dd>
+ ${a.planos.map(p=>`<dt>${esc(p.nome)}<br><span class="hint">${esc(p.carros)}; ${esc(p.inclui)}${p.km_mes?`; até ${nf(p.km_mes,0)} km/mês`:''}${p.caucao?`; caução ${brl(p.caucao)}`:''}${p.oficial?'':' (preço da imprensa)'}</span></dt><dd>${brl(p.mensal)}/mês<br><span class="hint">${brl(p.semanal)}/semana</span>${p.passa_km?'<br><span class="hint">você roda mais que a franquia</span>':''}</dd>`).join('')}</dl>
+ <p class="hint">${a.alugar_compensa?'Alugar sai mais barato que ter o carro, sem contar que o carro comprado fica com você no fim.':'Ter o carro sai mais barato que alugar, se você roda no aplicativo por todo o período de posse.'} Na locação, a semana é cobrada cheia e a caução fica presa. ${esc(a.aviso)}</p></section>`;}
 function oCnpj(){const j=R.cnpj;if(!j)return'';const t=j.impostos,sb=R.subscribe,k=sb&&sb.comparacao;
  return`<section class="card"><header><h2>${j.rural?'Comprando como produtor rural':`Comprando pelo CNPJ (${esc(j.regime_nome)})`}</h2></header>
  ${dl([['Desconto de venda direta',j.desconto_pct>0?`${nf(j.desconto_pct,1)}% = ${brl(j.desconto_valor)}`:'ainda não informado'],
@@ -568,7 +573,7 @@ function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen)
   <div class="opt"><span class="lbl">Seguro e IPVA (1º ano)</span><div class="big">${brl((m.ins+m.ipva)*12)}</div>${dl([['Seguro',brl(m.ins*12)],['IPVA '+S.p.uf,brl(m.ipva*12)],['Franquia estimada',brl(R.costs.insurance.deductible)]])}</div>
  </div>
  ${altCard()}
- ${oCnpj()}
+ ${oCnpj()}${oAluguel()}
  ${R.subscribe&&R.subscribe.veredito==='assinar'?oAssinar(c)+oBuy(c):oBuy(c)+oAssinar(c)}
  ${R.energy?(()=>{const e=R.energy,b=e.opcoes.find(o=>o.id===e.melhor),r=e.opcoes.find(o=>o.id==='rede');return`<section class="callout"><b>Energia do carro: ${esc(b.nome.toLowerCase())}, ${brl(b.mensal)}/mês</b><p>${b.id==='rede'?'Carregar na tomada de casa é o mais barato para o seu uso.':`Contra ${brl(r.mensal)}/mês na conta de luz${b.investimento?`, com investimento de ${brl(b.investimento)} que se paga em ${nf(b.payback_anos,1)} anos`:''}.`} Compare todas as opções no passo Seguro e custos.</p></section>`;})():''}
  <section class="card"><header><h2>Checklist</h2></header><div class="phase">

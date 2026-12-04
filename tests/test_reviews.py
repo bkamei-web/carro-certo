@@ -68,7 +68,7 @@ def test_expert_matching_by_version_and_model():
     ids = json.loads(row["model_ids"])
     assert ids and all(i.startswith("hy-hb20-") for i in ids) and "hy-hb20s-comfortplus" not in ids and row["version_match"] == 0
     # versions match on whole words: 'AT' is the gearbox of the Platinum, not the 'at' inside 'Platinum'
-    assert store.match_catalog("Hyundai", "HB20", "AT") == (["hy-hb20-platinum"], 1)
+    assert store.match_catalog("Hyundai", "HB20", "AT") == (["hy-hb20-limited-tgdi", "hy-hb20-platinum"], 1)
     assert store.match_catalog("Hyundai", "Creta", "Limited") == (["hy-creta-limited"], 1)
     assert store.match_catalog("Hyundai", "Creta", "Ultimate")[1] == 0  # unknown version: whole model
     assert store.validate_expert(expert(score_raw=None, position=None), TODAY)[0] is None  # no score, no place
