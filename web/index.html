@@ -272,7 +272,7 @@ const UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA'
 const BODY={hatch:'Hatch',sedan:'Sedã',suv:'SUV compacto',suvm:'SUV médio',suvg:'SUV grande / 7 lugares',picape:'Picape compacta',picapem:'Picape média',minivan:'Minivan / 7 lugares'};
 const ANO=2026;
 const DEF={step:0,
-  p:{uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
+  p:{comprador:'pf',regime:'simples',vd:0,uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3,avaliacoes:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:3},
   car:null,
   u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:true,rev:true,hist:'nenhum',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
@@ -332,6 +332,12 @@ const STEPS=[
 ];
 
 function fPerfil(){const p=S.p;return`
+<section class="card"><header><h2>Em nome de quem</h2><p>Profissionais liberais e donos de empresa podem comprar pelo CNPJ, com desconto de venda direta da montadora.</p></header>
+${chips('p.comprador',[['pf','No meu CPF'],['cnpj','No CNPJ da minha empresa']],{label:'Comprar ou assinar'})}
+${p.comprador==='cnpj'?`${chips('p.regime',[['mei','MEI'],['simples','Simples Nacional'],['presumido','Lucro Presumido'],['real','Lucro Real']],{label:'Regime de impostos da empresa'})}
+<div class="fields">${numIn('p.vd','Desconto de venda direta que a concessionária cotou para esta versão',{suf:'%',step:.5,hint:'Varia de 2,5% a 30% conforme montadora e modelo. Deixe 0 se ainda não cotou'})}</div>
+<p class="hint">${p.regime==='real'?'No Lucro Real, a empresa abate do lucro a depreciação do carro (20% ao ano), IPVA, seguro, revisões, energia, juros ou a mensalidade da assinatura: até 34% de IR e CSLL. O app já desconta isso na comparação.':'No '+({mei:'MEI',simples:'Simples Nacional',presumido:'Lucro Presumido'}[p.regime])+', o carro não reduz impostos: o ganho do CNPJ é o desconto de venda direta. Confirme com o seu contador.'}</p>`:''}
+</section>
 <section class="card"><header><h2>Onde e como você roda</h2><p>Define consumo, IPVA e o risco que a seguradora enxerga.</p></header>
 <div class="fields">${sel('p.uf','Estado (UF)',UFS.map(u=>[u,u]))}${numIn('p.kmMes','Quanto você roda por mês',{suf:'km',step:100,hint:'Média no Brasil: 1.000 a 1.300 km'})}</div>
 ${chips('p.reg',[['capital','Capital ou região metropolitana'],['interior','Interior']],{label:'Região'})}
@@ -519,6 +525,13 @@ function oBuy(c){const b=R.buy;if(!b)return'';const po=b.preco_oficial;
  <div class="opts">${b.opcoes.map(o=>`<div class="opt"><span class="lbl">${esc(o.rotulo)}</span><div><b>${esc(o.canal)}</b></div><p class="note">${esc(o.como||'')}</p><a class="btn acc" href="${esc(o.url)}" target="_blank" rel="noopener">Ir para a compra</a></div>`).join('')}</div></section>`;}
 function limAssinar(s){if(!s||!s.limite_mensal)return'';const L=s.limite_mensal;
  return`<p><b>Assinar compensa com mensalidade até ${brl(L)}/mês</b> (${pc(s.limite_pct)} do preço), com franquia que cubra os seus ~${nf(S.p.kmMes)} km por mês. ${s.origem==='cotacao'?`A sua cotação de ${brl(s.mensalidade)} está ${s.mensalidade<=L?`${brl(L-s.mensalidade)} abaixo do limite: assinar compensa.`:`${brl(s.mensalidade-L)} acima do limite: comprar compensa.`}`:'Compare esse valor com a cotação que você receber.'}</p>`;}
+function oCnpj(){const j=R.cnpj;if(!j)return'';const t=j.impostos,sb=R.subscribe,k=sb&&sb.comparacao;
+ return`<section class="card"><header><h2>Comprando pelo CNPJ (${esc(j.regime_nome)})</h2></header>
+ ${dl([['Desconto de venda direta',j.desconto_pct>0?`${nf(j.desconto_pct,1)}% = ${brl(j.desconto_valor)}`:'ainda não informado'],
+   ...(t?[['Impostos que a empresa deixa de pagar comprando',`${brl(t.economia_compra)} em ${k.years} anos`],['Imposto sobre o ganho na venda do carro','− '+brl(t.imposto_ganho_venda)],['Impostos que deixa de pagar assinando',`${brl(t.economia_assinatura)} em ${k.years} anos`]]:[])])}
+ <p class="note">${t?`No Lucro Real, a depreciação para imposto é de 20% ao ano: em ${k.years} anos o carro fica com valor contábil de ${brl(t.valor_contabil_final)}, e a venda acima disso paga ${nf(t.aliquota*100,0)}% sobre o ganho. A comparação com a assinatura já considera tudo isso.`:`No ${esc(j.regime_nome)}, comprar ou assinar não muda os impostos da empresa. O que pesa é o desconto de venda direta, que só existe na compra.`}</p>
+ ${j.desconto_pct>0?'':'<p class="note">Peça à concessionária a cotação de venda direta desta versão e informe em Seu perfil: o desconto entra no preço, na parcela e na comparação com a assinatura.</p>'}
+ <ul class="why">${j.avisos.map(a=>`<li class="w">${esc(a)}</li>`).join('')}</ul></section>`;}
 function oAssinar(c){const s=R.subscribe;if(!s)return'';const k=s.comparacao,g=k.ganho_assinando,inv=s.investimento;
  const head=g>0?`Assinar e aplicar o dinheiro deixa você com ${brl(g)} a mais em ${k.years} anos`:`Comprar sai ${brl(-g)} melhor que assinar em ${k.years} anos`;
  return`<section class="callout${g>0?' good':''}"><b>${head}</b><p>Assinatura de ${brl(s.mensalidade)}/mês${s.oficial?` (${esc(s.programa_do_preco)}, preço oficial)`:s.origem==='cotacao'?' (sua cotação)':' (estimada)'} contra ${brl(k.own_month)}/mês para ter o carro (${esc(k.payment)}, seguro, IPVA e revisões, já descontada a revenda). Sem comprar, ${brl(k.kept_today)} ficam aplicados hoje e chegam a ${brl(k.kept_balance)} em ${k.years} anos a ${pc(k.cdi_net_year)} ao ano (CDI líquido de IR). O combustível é seu nos dois casos.</p>${limAssinar(s)}</section>
@@ -536,6 +549,7 @@ function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen)
   <div class="opt"><span class="lbl">Seguro e IPVA (1º ano)</span><div class="big">${brl((m.ins+m.ipva)*12)}</div>${dl([['Seguro',brl(m.ins*12)],['IPVA '+S.p.uf,brl(m.ipva*12)],['Franquia estimada',brl(R.costs.insurance.deductible)]])}</div>
  </div>
  ${altCard()}
+ ${oCnpj()}
  ${R.subscribe&&R.subscribe.recomenda_assinar?oAssinar(c)+oBuy(c):oBuy(c)+oAssinar(c)}
  ${R.energy?(()=>{const e=R.energy,b=e.opcoes.find(o=>o.id===e.melhor),r=e.opcoes.find(o=>o.id==='rede');return`<section class="callout"><b>Energia do carro: ${esc(b.nome.toLowerCase())}, ${brl(b.mensal)}/mês</b><p>${b.id==='rede'?'Carregar na tomada de casa é o mais barato para o seu uso.':`Contra ${brl(r.mensal)}/mês na conta de luz${b.investimento?`, com investimento de ${brl(b.investimento)} que se paga em ${nf(b.payback_anos,1)} anos`:''}.`} Compare todas as opções no passo Seguro e custos.</p></section>`;})():''}
  <section class="card"><header><h2>Checklist</h2></header><div class="phase">
@@ -557,13 +571,13 @@ function renderAside(){if(!R){$('#aside').innerHTML='';$('#mbar').innerHTML='';r
  const sbTxt=sb?(sb.origem==='cotacao'?'sua cotação':sb.origem==='oficial'?esc(sb.programa_do_preco||'preço oficial'):'estimada'):'';
  const verdict=sb?(sb.recomenda_assinar?'<span class="verdict good">Assinar compensa</span>':'<span class="verdict">Comprar compensa</span>'):'';
  $('#aside').innerHTML=`<div class="sheet"><span class="eyebrow">Seu pedido</span>
- <div><h2>${esc(nome(c))}</h2><div class="sub">${esc(c.version)} · ${c.fuel_label}</div></div>
+ <div><h2>${esc(nome(c))}</h2><div class="sub">${esc(c.version)} · ${c.fuel_label}${R.cnpj?` · CNPJ, ${esc(R.cnpj.regime_nome)}`:''}</div></div>
  <div class="total"><span>Sai do seu bolso por mês no 1º ano</span><b>${brl(m.total)}</b></div>
- <dl><dt>Preço nacional</dt><dd>${brl(F.P)}</dd><dt>Emplacamento</dt><dd>${brl(S.c.emplac)}</dd>
+ <dl>${R.cnpj&&R.cnpj.desconto_pct>0?`<dt>Preço nacional</dt><dd>${brl(R.cnpj.preco_base)}</dd><dt>Venda direta CNPJ (−${nf(R.cnpj.desconto_pct,1)}%)</dt><dd>${brl(F.P)}</dd>`:`<dt>Preço nacional${R.cnpj?' (sem venda direta)':''}</dt><dd>${brl(F.P)}</dd>`}<dt>Emplacamento</dt><dd>${brl(S.c.emplac)}</dd>
  <dt>${ch?(e.chosen==='dealer_tradein'?'Seu usado na troca':'Venda do seu usado'):'Seu usado'}</dt><dd>${ch?brl(ch.net):'—'}</dd><dt>Entrada em dinheiro</dt><dd>${brl(S.p.cash)}</dd>
- <dt>Pagamento</dt><dd>${o.n?`${o.n}× ${brl(o.parc)}`:'À vista'}</dd><dt>Seguro e IPVA</dt><dd>${brl(m.ins+m.ipva)}/mês</dd><dt>Energia e revisões</dt><dd>${brl(m.fuel+m.service)}/mês</dd></dl>
+ <dt>Pagamento</dt><dd>${o.n?`${o.n}× ${brl(o.parc)}`:'À vista'}</dd><dt>Seguro e IPVA</dt><dd>${brl(m.ins+m.ipva)}/mês</dd><dt>Energia e revisões</dt><dd>${brl(m.fuel+m.service)}/mês</dd>${R.cnpj&&R.cnpj.impostos?`<dt>Impostos que a empresa deixa de pagar</dt><dd>${brl((R.cnpj.impostos.economia_compra-R.cnpj.impostos.imposto_ganho_venda)/(12*sb.comparacao.years))}/mês</dd>`:''}</dl>
  ${sb?`<div class="subs"><div class="subs-h"><span>Se assinar em vez de comprar</span>${verdict}</div>
- <dl><dt>Mensalidade (${sbTxt})</dt><dd>${brl(fee)}/mês</dd><dt>Compensa até</dt><dd>${L?brl(L)+'/mês':'—'}</dd></dl>
+ <dl><dt>Mensalidade (${sbTxt})</dt><dd>${brl(fee)}/mês</dd>${R.cnpj&&R.cnpj.impostos?`<dt>Depois de IR e CSLL</dt><dd>${brl(fee*(1-R.cnpj.impostos.aliquota))}/mês</dd>`:''}<dt>Compensa até</dt><dd>${L?brl(L)+'/mês':'—'}</dd></dl>
  <p>${sb.recomenda_assinar?`Você termina ${sb.comparacao.years} anos com ${brl(sb.comparacao.ganho_assinando)} a mais.`:`Comprar deixa você ${brl(-sb.comparacao.ganho_assinando)} melhor em ${sb.comparacao.years} anos.`}${sb.origem==='estimativa'?' Informe uma cotação em Seguro e custos.':''}</p></div>`:''}
  </div>
  <p class="disc">Preços, taxas e alíquotas são referências de nov/2026. O pedido usa o preço nacional da montadora; taxa e seguro são confirmados pelo banco e pela seguradora.</p>`;

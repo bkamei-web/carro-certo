@@ -121,12 +121,33 @@ def ipva_rate(st):
     return st["c"].get("ipva") if st["c"].get("ipva") is not None else IPVA[st["p"]["uf"]]
 
 
+# ---------------- buying through a company (CNPJ) ----------------
+PJ_TAX = .34          # IRPJ 15% + 10% surcharge + CSLL 9%: the marginal rate of a profitable company in Lucro Real
+PJ_TAX_DEP_YEARS = 5  # vehicles are depreciated for tax at 20% a year
+PJ_REGIMES = {"mei": "MEI", "simples": "Simples Nacional", "presumido": "Lucro Presumido", "real": "Lucro Real"}
+
+
+def is_pj(st) -> bool:
+    return (st.get("p") or {}).get("comprador") == "cnpj"
+
+
+def lucro_real(st) -> bool:
+    """Only Lucro Real deducts the car's depreciation, running costs, interest and a subscription fee from taxable profit.
+    MEI, Simples and Lucro Presumido are taxed on revenue or presumed margins, so the car changes no tax."""
+    return is_pj(st) and st["p"].get("regime") == "real"
+
+
 def neg_price(c, st):
     d = st["f"].get("desc")
     if d is None:  # no haggling: the automaker's national price (official offer when live, else list price)
         from .buy import national_price
-        return national_price(c)["preco"]
-    return c["price"] * (1 - d / 100)
+        p = national_price(c)["preco"]
+    else:
+        p = c["price"] * (1 - d / 100)
+    vd = (st.get("p") or {}).get("vd") or 0
+    if is_pj(st) and vd > 0 and st.get("_vd_car") == c["id"]:
+        p *= 1 - vd / 100  # direct-sale (venda direta) discount the company was quoted for this version
+    return p
 
 
 def annual_costs(c, st, value=None, use_quote=True):
@@ -297,15 +318,37 @@ def buy_vs_subscribe(c, st, trade_net, fee):
         for k in range(12 * (y - 1) + 1, 12 * y + 1):
             own[k] += per + (o["parc"] if o.get("n") and k <= o["n"] else 0)
         v = P * (1 - c["dep_rate"] * 1.4) if y == 1 else v * (1 - c["dep_rate"])
+    run = [0.0] + [own[k] - (o["parc"] if o.get("n") and k <= o["n"] else 0) for k in range(1, m + 1)]  # IPVA, insurance, service, energy
     own[m] += balance_after(o.get("loan"), m)
     resale = v * .95
     own[m] -= resale
     sub = [0.0] + [fee + fuel_m] * m
-    fv = lambda fl: sum(x * (1 + r) ** (m - k) for k, x in enumerate(fl))  # noqa: E731
     kept = own[0]
+    tax = None
+    if lucro_real(st):
+        # what each path takes off the company's taxable profit, month by month
+        own_tax, sub_tax = [0.0] * (m + 1), [0.0] * (m + 1)
+        l = o.get("loan")
+        for k in range(1, m + 1):
+            ded = run[k]
+            if k <= 12 * PJ_TAX_DEP_YEARS:
+                ded += P / (12 * PJ_TAX_DEP_YEARS)
+            if l and k <= l["n"]:
+                ded += balance_after(l, k - 1) * l["i"]
+            own_tax[k] = PJ_TAX * ded
+            sub_tax[k] = PJ_TAX * (fee + fuel_m)
+        book = P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
+        gain_tax = PJ_TAX * max(0.0, resale - book)
+        own_tax[m] -= gain_tax
+        for k in range(m + 1):
+            own[k] -= own_tax[k]
+            sub[k] -= sub_tax[k]
+        tax = {"aliquota": PJ_TAX, "economia_compra": sum(own_tax[1:]) + gain_tax, "imposto_ganho_venda": gain_tax,
+               "economia_assinatura": sum(sub_tax), "valor_contabil_final": book}
+    fv = lambda fl: sum(x * (1 + r) ** (m - k) for k, x in enumerate(fl))  # noqa: E731
     return {"years": N, "fee": fee, "fuel_month": fuel_m, "own_month": sum(own) / m - fuel_m,  # entrada, parcelas, seguro, IPVA, revisões, menos a revenda
             "kept_today": kept, "kept_balance": kept * (1 + r) ** m, "cdi_net_year": (1 + r) ** 12 - 1,
-            "resale": resale, "ganho_assinando": fv(own) - fv(sub), "payment": o["name"]}
+            "resale": resale, "ganho_assinando": fv(own) - fv(sub), "payment": o["name"], "impostos": tax}
 
 
 def subscribe_break_even(c, st, trade_net):

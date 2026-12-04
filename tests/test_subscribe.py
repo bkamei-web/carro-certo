@@ -107,3 +107,20 @@ def test_break_even_fee_and_customer_quote():
     s = r["subscribe"]
     assert s["origem"] == "cotacao" and s["mensalidade"] == 5186 and s["recomenda_assinar"] == (5186 < s["limite_mensal"])
     assert r["limite_assinatura"][car["id"]] == s["limite_mensal"] and len(r["limite_assinatura"]) >= 6
+
+
+def test_company_purchase_direct_sale_and_lucro_real():
+    from app.main import simulate
+    base = {"car": "tyt-ccross-xre", "u": {"tem": False}, "p": {"cash": 2_000_000}}
+    pf = simulate(base)
+    assert pf["cnpj"] is None
+    simples = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "simples", "vd": 10}})
+    assert simples["finance"]["P"] == pytest.approx(pf["finance"]["P"] * .9)
+    assert simples["cnpj"]["impostos"] is None and simples["cnpj"]["desconto_valor"] == pytest.approx(pf["finance"]["P"] * .1)
+    # the discount belongs to the quoted version only: the ranking and other cars keep the national price
+    assert [r["id"] for r in simples["recs"]][:5] == [r["id"] for r in pf["recs"]][:5]
+    real = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "real"}})
+    t = real["cnpj"]["impostos"]
+    assert t and t["economia_compra"] > 0 and t["economia_assinatura"] > 0 and t["imposto_ganho_venda"] >= 0
+    # in Lucro Real the fee is deductible, so subscribing tolerates a higher fee relative to the price
+    assert real["subscribe"]["limite_pct"] > pf["subscribe"]["limite_pct"]
