@@ -43,7 +43,7 @@ function render(o){const t=o.troca,p=o.pagamento;
   :`<section class="callout"><b>Responda até ${dt(o.prazo)}.</b><p class="small">Sem negociação: o cliente fechou pelo preço nacional da montadora. Você só confirma o preço do carro novo e o valor do usado.</p></section>`;
  document.getElementById('app').innerHTML=`<div class="wrap" style="padding:0">${head}
  <section class="card"><h2>${esc(o.carro)}</h2><dl>
-  <dt>Preço nacional${o.preco_origem==='oferta_oficial'?' (oferta oficial)':' (tabela)'}</dt><dd class="big">${brl(o.preco)}</dd>
+  <dt>${({oferta_oficial:'Oferta oficial da montadora',tabela:'Preço de tabela divulgado',estimativa:'Preço de referência: confirme a tabela oficial',venda_direta_informada:'Venda direta CNPJ: desconto informado pelo cliente, confirme'})[o.preco_origem]||'Preço'}</dt><dd class="big">${brl(o.preco)}</dd>
   <dt>Emplacamento e documentos</dt><dd>${brl(o.emplacamento)}</dd>
   <dt>Pagamento</dt><dd>${esc(p.modalidade||'')}${p.parcelas?` · ${p.parcelas}× ${brl(p.parcela)}`:''}</dd>
   <dt>Cliente em</dt><dd>${esc(o.cidade)}/${esc(o.uf)}</dd></dl>

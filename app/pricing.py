@@ -469,6 +469,18 @@ def recommend(st):
         if p["uso"] == "cidade" and elet:
             bonus.append((.05, "Eletrificado economiza mais no trânsito da cidade", "ser eletrificado na cidade"))
         cuts = []
+        a_run = annual_costs(c, st, P, use_quote=False)
+        run_m = (a_run["ins"] + a_run["ipva"] + a_run["fuel"] + a_run["service"]) / 12
+        down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
+        fin = max(0.0, P + st["c"].get("emplac", 0) - down)
+        i_m = (st["f"].get("taxa") if st["f"].get("taxa") is not None else DEFAULT_FINANCE["cdc_rate"]) / 100
+        parc_est = pmt(i_m, int(st["f"].get("prazo") or 48), fin * 1.03) if fin > 0 else 0.0  # +3% for IOF and fees
+        parc_max = p.get("parcMax") or 0
+        if parc_max and parc_est > parc_max:
+            over_p = parc_est - parc_max
+            f = .4 if parc_est > parc_max * 1.3 else 1 - .5 * over_p / (parc_max * .3)
+            cuts.append((f, f"Parcela estimada de {_brl(parc_est)} em {int(st['f'].get('prazo') or 48)}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}",
+                         "passar da parcela que cabe"))
         if P > p["orc"]:
             over = P - p["orc"]
             f = .25 if P > p["orc"] * 1.15 else 1 - .5 * over / (p["orc"] * .15)
@@ -597,6 +609,7 @@ def recommend(st):
                     "safety_test": {"source": "Latin NCAP", "score": sr["score"], "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
                                     "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
+                    "parc_est": parc_est, "bolso_mes": parc_est + run_m, "dentro_do_perfil": not any(a["pontos"] < 0 for a in adj),
                     "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
                     "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
                                 "attributes": attrs}})

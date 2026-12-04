@@ -280,8 +280,17 @@ def t_atualizar_dados(st, args):
                                                                      ("kmMes", "km/mês"), ("pessoas", "pessoas")] if k not in st["_set"]]}
 
 
+def _with_trade(st):
+    """Rankings estimate each car's installment with the used car's value in the down payment, as the app does."""
+    from .main import _used_from_state
+    s = copy.deepcopy(st)
+    u = _used_from_state(s)
+    s["_trade_net"] = u["channels"][s["u"].get("canal") or u["recommended"]]["net"] if u else 0.0
+    return s
+
+
 def t_recomendar_carros(st, args):
-    recs = pricing.recommend(st)
+    recs = pricing.recommend(_with_trade(st))
     if args.get("somente_chinesas"):
         recs = [r for r in recs if r["brand_origin"] == "cn"]
     if args.get("excluir_chinesas"):
@@ -336,7 +345,7 @@ def t_ranking_avaliacoes(st, args):
 
 
 def t_explicar_nota(st, args):
-    recs = pricing.recommend(st)
+    recs = pricing.recommend(_with_trade(st))
     pos = next((i for i, r in enumerate(recs) if r["id"] == args["car_id"]), None)
     if pos is None:
         return {"erro": f"car_id '{args['car_id']}' não existe no catálogo. Use buscar_catalogo para achar o id."}

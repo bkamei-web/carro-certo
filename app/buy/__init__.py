@@ -53,7 +53,8 @@ def national_price(car: dict) -> dict:
     o = official_price(car)
     if o and o["preco"] < car["price"]:
         return {"preco": o["preco"], "origem": "oferta_oficial", "valido_ate": o.get("valido_ate"), "fonte": o.get("fonte")}
-    return {"preco": car["price"], "origem": "tabela", "valido_ate": None, "fonte": car.get("price_source")}
+    est = (car.get("price_source") or "estimate") == "estimate"
+    return {"preco": car["price"], "origem": "estimativa" if est else "tabela", "valido_ate": None, "fonte": car.get("price_source")}
 
 
 def options(car: dict) -> dict:

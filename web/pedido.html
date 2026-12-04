@@ -44,7 +44,7 @@ async function load(){
  document.getElementById('app').innerHTML=`<div class="wrap" style="padding:0">
  <section class="callout ${cls}"><b>${esc(o.status_texto)}</b><p class="small">${o.status==='aguardando_concessionaria'&&c?`Enviado para ${esc(c.nome)} (${esc(c.cidade)}/${esc(c.uf)}). Resposta até ${dt(o.prazo_resposta)}; sem resposta, seguimos para a próxima concessionária.`:o.status==='aceito'&&c?`${esc(c.nome)} (${esc(c.cidade)}/${esc(c.uf)}) vai falar com você para os próximos passos.`:o.status==='sem_concessionaria'?'Ainda não há concessionária parceira disponível para esse carro na sua região. Nossa equipe foi avisada e retorna em breve.':''}</p></section>
  <section class="card"><h2>${esc(o.carro)}</h2><dl>
-  <dt>Preço nacional${o.preco_origem==='oferta_oficial'?' (oferta oficial da montadora)':' (tabela da montadora)'}</dt><dd>${brl(o.preco)}</dd>
+  <dt>${({oferta_oficial:'Oferta oficial da montadora',tabela:'Preço de tabela divulgado',estimativa:'Preço de referência (a confirmar no aceite)',venda_direta_informada:'Venda direta CNPJ (desconto informado pelo cliente)'})[o.preco_origem]||'Preço'}</dt><dd>${brl(o.preco)}</dd>
   <dt>Emplacamento e documentos</dt><dd>${brl(o.emplacamento)}</dd>
   ${t?`<dt>Seu ${esc(t.descricao)} na troca</dt><dd>− ${brl(t.valor_liquido)}</dd>`:''}
   <dt>A pagar</dt><dd class="big">${brl(o.a_pagar)}</dd>

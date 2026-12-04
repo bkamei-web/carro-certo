@@ -16,6 +16,7 @@ from .. import pricing
 
 FRESH_DAYS = 21
 ESTIMATE_RATE = .021
+MARKET_LOW, MARKET_HIGH = .020, .028  # monthly fee as a share of the price in public offers (Pulse ~2.0%, Dolphin Mini 2.35-2.7%, Corolla Cross 2.8%)
 
 
 def _data() -> dict:
@@ -63,10 +64,21 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
         fee, origem = national_price(car)["preco"] * ESTIMATE_RATE, "estimativa"
     cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee)
     limit = pricing.subscribe_break_even(car, st, trade_net)
+    # A verdict needs a real fee: with only an estimate the buyer gets the limit to compare a quote against.
+    # Within 5% of the limit the two paths are a tie: fees, km franchise and resale move more than that.
+    if origem == "estimativa":
+        veredito = "sem_cotacao"
+    elif limit and abs(limit - fee) < .05 * limit:
+        veredito = "empate"
+    else:
+        veredito = "assinar" if cmp["ganho_assinando"] > 0 else "comprar"
+    from ..buy import national_price as _np
+    base_price = _np(car)["preco"]
     aviso = {"cotacao": None, "oficial": None,
-             "estimativa": "Mensalidade estimada (2,1% do preço ao mês): ainda não há preço oficial lido para esta versão. "
-                           "Informe a cotação que você receber para comparar com o valor real."}[origem]
+             "estimativa": "Ainda não há preço oficial de assinatura lido para esta versão. Ofertas de mercado ficam entre 2,0% e 2,8% "
+                           "do preço do carro por mês; informe a cotação que você receber para ter o veredito."}[origem]
     return {"programas": progs, "mensalidade": fee, "oficial": origem == "oficial", "origem": origem,
             "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
-            "comparacao": cmp, "recomenda_assinar": cmp["ganho_assinando"] > 0, "investimento": d.get("investimento"),
+            "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito,
+            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": d.get("investimento"),
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso}

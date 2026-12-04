@@ -253,6 +253,8 @@ def simulate(state: dict):
     st = _merge(copy.deepcopy(DEFAULT_STATE), state)
     if st["p"]["uf"] not in IPVA:
         raise HTTPException(422, "UF inválida")
+    pre_used = _used_from_state(st)  # the used car's value goes into the down payment that every car's installment is estimated with
+    st["_trade_net"] = pre_used["channels"][st["u"].get("canal") or pre_used["recommended"]]["net"] if pre_used else 0.0
     recs = pricing.recommend(st)
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
@@ -651,9 +653,13 @@ def create_order(x: OrderIn):
         raise HTTPException(422, "Informe um WhatsApp com DDD ou um e-mail válido")
     st = copy.deepcopy(x.state or {})
     st.setdefault("f", {}).update(desc=None, descVista=0)
+    if x.com_troca:  # the used car goes to the dealer: down payment and installment are recomputed with the trade-in value
+        st.setdefault("u", {})["canal"] = "dealer_tradein"
     r = simulate(st)
     car = pricing.car_by_id(r["car"]["id"])
-    preco = buy.national_price(car)
+    preco = dict(buy.national_price(car))
+    if r.get("cnpj") and r["cnpj"]["desconto_pct"] > 0:  # the discount the customer typed, not an official price
+        preco.update(preco=r["finance"]["P"], origem="venda_direta_informada")
     u, troca = r["used"], None
     if x.com_troca and u:
         ch = u["channels"]["dealer_tradein"]
