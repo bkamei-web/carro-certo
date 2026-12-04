@@ -145,3 +145,12 @@ gac-aion-v,GAC,Aion V,Elétrico,suvm,219990,ev,0,auto,5,535,204,0,0,15.5,382,5,5
 gac-hyptec-ht,GAC,Hyptec HT,Elétrico,suvg,299990,ev,0,auto,5,600,340,0,0,18.0,410,5,5,0.22,1.20,900,cn,press_2026
 zeekr-x,Zeekr,X,Privilege AWD,suv,298000,ev,0,auto,5,362,428,0,0,17.0,330,5,5,0.22,1.25,900,cn,press_2026
 jac-ejs1,JAC,E-JS1,Elétrico,hatch,119900,ev,0,auto,4,200,62,0,0,11.0,180,2,3,0.22,1.10,600,cn,estimate
+tyt-corolla-xei,Toyota,Corolla,XEi 2.0 CVT,sedan,178990,ice,1,auto,5,470,175,11.6,14.0,0,0,5,4,0.09,1.10,1100,jp,press_2026
+tyt-corolla-gli-hev,Toyota,Corolla,GLi Hybrid 1.8,sedan,196990,hev,1,auto,5,470,122,17.5,15.2,0,0,5,4,0.09,1.10,1100,jp,press_2026
+nis-sentra-advance,Nissan,Sentra,Advance 2.0 CVT,sedan,174490,ice,0,auto,5,466,151,10.5,13.5,0,0,4,4,0.13,1.10,1400,jp,press_2026
+hnd-civic-advanced-hev,Honda,Civic,Advanced Hybrid e:HEV 2.0,sedan,266500,hev,0,auto,5,495,184,20.0,17.5,0,0,5,5,0.09,1.10,1300,jp,press_2026
+vw-jetta-gli,Volkswagen,Jetta,GLI 2.0 TSI,sedan,258490,ice,0,auto,5,510,231,9.9,12.2,0,0,5,5,0.11,1.20,1800,de,press_2026
+vw-tiguan-rline,Volkswagen,Tiguan,R-Line 350 TSI 4Motion,suvm,309590,ice,0,auto,5,423,272,9.0,13.4,0,0,5,5,0.12,1.15,2000,de,press_2026
+hy-tucson-gls,Hyundai,Tucson,1.6 T-GDI (geracao atual),suvm,199490,ice,0,auto,5,513,177,9.5,11.5,0,0,4,4,0.12,1.10,1500,kr,estimate
+kia-sportage-ex-mhev,Kia,Sportage,EX Prestige 1.6 T-GDI MHEV,suvm,267190,mhev,0,auto,5,587,178,12.5,13.2,0,0,5,5,0.13,1.10,1600,kr,press_2026
+gm-s10-ltz,Chevrolet,S10,LTZ 2.8 Diesel 4x4 AT,picapem,333690,diesel,0,auto,5,1061,207,8.5,10.8,0,0,4,4,0.11,1.20,1800,us,press_2026

@@ -24,6 +24,51 @@ def _data() -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"programs": [], "investimento": None}
 
 
+def km_terms(conditions: str | None) -> tuple[int | None, float | None]:
+    """Monthly km allowance and price per extra km read from an offer's conditions ("franquia 1.500 km/mês; km excedente R$ 0,85")."""
+    import re
+    t = (conditions or "").lower()
+    m = re.search(r"franquia[^0-9]{0,20}(\d{1,2}(?:\.\d{3})|\d{3,5})\s*km", t)
+    k = re.search(r"excedente[^0-9]{0,20}r?\$?\s*(\d+(?:,\d{1,2})?)", t)
+    return (int(m.group(1).replace(".", "")) if m else None, float(k.group(1).replace(",", ".")) if k else None)
+
+
+def import_quotes(rows: list[dict], today: date | None = None) -> dict:
+    """Admin CSV of real subscription prices (partner tables, quotes received): programa, marca, modelo, versao, mensalidade,
+    prazo_meses, km_mes, km_excedente, uf, inclui, fonte_url, valido_ate. Stored as approved offers of the program."""
+    from ..offers import store as offers
+    progs = {p["id"]: p for p in _data().get("programs", [])}
+    items, errors = {}, []
+    for i, r in enumerate(rows, start=2):
+        r = {k.strip().lower(): (v or "").strip() for k, v in r.items() if k}
+        pid = r.get("programa")
+        try:
+            fee = float(r.get("mensalidade", "").replace(".", "").replace(",", ".")) if "," in r.get("mensalidade", "") else float(r.get("mensalidade") or 0)
+        except ValueError:
+            fee = 0
+        if pid not in progs:
+            errors.append(f"linha {i}: programa '{pid}' não cadastrado ({', '.join(progs)})"); continue
+        if not 300 <= fee <= 60000:
+            errors.append(f"linha {i}: mensalidade inválida"); continue
+        ids = offers.match_models(r.get("marca"), " ".join(x for x in (r.get("modelo"), r.get("versao")) if x) or None)
+        if not ids:
+            errors.append(f"linha {i}: {r.get('marca')} {r.get('modelo')} não está no catálogo"); continue
+        cond = "; ".join(x for x in [f"franquia {int(float(r['km_mes']))} km/mês" if r.get("km_mes") else None,
+                                     f"km excedente R$ {r['km_excedente'].replace('.', ',')}" if r.get("km_excedente") else None,
+                                     r.get("uf"), r.get("inclui")] if x)
+        o = {"brand": r.get("marca"), "model": r.get("modelo"), "version": r.get("versao") or None, "offer_type": "assinatura",
+             "rate_month_pct": None, "down_min_pct": None, "term_max": int(float(r["prazo_meses"])) if r.get("prazo_meses") else None,
+             "list_price": None, "offer_price": fee, "bonus_value": None, "valid_from": (today or date.today()).isoformat(),
+             "valid_until": r.get("valido_ate") or None, "audience": "pf", "conditions": cond, "evidence": "importado pelo admin",
+             "evidence_in": "planilha", "confidence": "alta", "source_url": r.get("fonte_url") or progs[pid]["url"], "model_ids": ids}
+        items.setdefault(pid, []).append((o, "approved", []))
+    n = 0
+    for pid, its in items.items():
+        offers.save_offers({"id": pid, "kind": "assinatura", "name": progs[pid]["nome"], "url": progs[pid]["url"]}, its, "admin_csv")
+        n += len(its)
+    return {"importadas": n, "erros": errors}
+
+
 def official_fees(car: dict, today: date | None = None) -> list[dict]:
     """Official monthly fees for this catalog version, lowest per program."""
     try:
@@ -36,7 +81,9 @@ def official_fees(car: dict, today: date | None = None) -> list[dict]:
             if o["source_id"] not in best or o["offer_price"] < best[o["source_id"]]["offer_price"]:
                 best[o["source_id"]] = o
         return sorted(({"programa": s, "mensalidade": o["offer_price"], "prazo_meses": o.get("term_max"), "condicoes": o.get("conditions"),
-                        "versao": o.get("version"), "fonte": o.get("source_url")} for s, o in best.items()), key=lambda x: x["mensalidade"])
+                        "versao": o.get("version"), "fonte": o.get("source_url"),
+                        "km_mes": km_terms(o.get("conditions"))[0], "km_excedente": km_terms(o.get("conditions"))[1]}
+                       for s, o in best.items()), key=lambda x: x["mensalidade"])
     except Exception:
         return []
 
@@ -62,6 +109,15 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     else:
         from ..buy import national_price  # rental companies price on the market price, not on a company's direct-sale discount
         fee, origem = national_price(car)["preco"] * ESTIMATE_RATE, "estimativa"
+    km_user = float(st["p"].get("kmMes") or 0)
+    franquia = None
+    if origem == "oficial" and fees[0].get("km_mes"):
+        extra_km = max(0.0, km_user - fees[0]["km_mes"])
+        # driving past the plan's allowance is charged per km; without a published price, assume a higher plan costs ~R$ 0,60/km more
+        extra_rs = extra_km * (fees[0].get("km_excedente") or .6)
+        franquia = {"km_mes": fees[0]["km_mes"], "seu_km": km_user, "km_a_mais": extra_km, "custo_extra": extra_rs,
+                    "preco_km": fees[0].get("km_excedente"), "mensalidade_base": fee}
+        fee += extra_rs
     cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee)
     limit = pricing.subscribe_break_even(car, st, trade_net)
     # A verdict needs a real fee: with only an estimate the buyer gets the limit to compare a quote against.
@@ -81,4 +137,4 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
             "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
             "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito,
             "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": d.get("investimento"),
-            "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso}
+            "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso, "franquia": franquia}

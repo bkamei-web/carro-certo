@@ -136,7 +136,8 @@ def test_recommendation_uses_reviews_only_when_they_exist():
     st = _state()
     before = {r["id"]: r for r in pricing.recommend(st)}
     assert all(r["reputation"] is None for r in before.values())
-    assert not any(a["nome"].startswith("Avaliações") for a in before["gm-tracker-lt"]["explain"]["attributes"])
+    rev = [a for a in before["gm-tracker-lt"]["explain"]["attributes"] if a["nome"].startswith("Avaliações")]
+    assert len(rev) == 1 and rev[0]["nivel"] == "sem dados"  # the buyer's weight is shown as unused, not silently dropped
     store.upsert("consumer", consumer(brand="Chevrolet", consumer_score=3, solved_pct=40, would_return_pct=30, evaluated=3000), "feed")
     store.upsert("expert", expert(brand="Chevrolet", model="Tracker", score_raw=4), "feed")
     after = {r["id"]: r for r in pricing.recommend(st)}

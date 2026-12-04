@@ -129,6 +129,11 @@ def snapshot() -> dict:
     return {**snap, "fetched_at": at.isoformat(timespec="minutes")}
 
 
+def captive_label(brand: str):
+    """The automaker's own bank, known even when today's rates could not be read."""
+    return next((label for _, label, brands in CAPTIVE if brand in brands), None)
+
+
 def captive_for(brand: str, snap: dict | None = None):
     snap = snap or snapshot()
     return next((b for b in snap["banks"] if brand in b["brands"]), None)
@@ -224,4 +229,4 @@ def apply_effective(st: dict, car: dict) -> dict:
     used["montadora"] = f["_promo"]["name"] if f["_promo"] else "sem banco próprio nem campanha ativa"
     return {"used": used, "market_avg": snap["market_avg"], "selic_pct": snap["selic_pct"], "cdi_pct": f["cdi"],
             "week": snap["week"], "source": snap["source"], "fetched_at": snap.get("fetched_at"),
-            "captive": cap, "campaign": promo, "best_retail": best_retail(snap), "retail_0km": ref0}
+            "captive": cap, "captive_label": captive_label(car["brand"]), "campaign": promo, "best_retail": best_retail(snap), "retail_0km": ref0}

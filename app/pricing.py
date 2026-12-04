@@ -1,11 +1,12 @@
 """New-car side: recommendation, fuel, insurance, credit, total cost of ownership, dealer quotes."""
 from __future__ import annotations
+import json
 import math
 from functools import lru_cache
 from statistics import median
 from datetime import date
 from . import db
-from .config import IPVA, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR, DEFAULT_FINANCE
+from .config import IPVA, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR, DEFAULT_FINANCE, DATA_DIR
 
 NEWCOMERS = {"Leapmotor", "GAC", "Zeekr", "Geely", "Omoda", "Jaecoo", "JAC"}
 BODY = {"hatch": "Hatch", "sedan": "Sedã", "suv": "SUV compacto", "suvm": "SUV médio", "suvg": "SUV grande / 7 lugares",
@@ -84,12 +85,12 @@ def fuel_cost(c, p, prices):
     w = {"cidade": .8, "misto": .5, "estrada": .2, "terra": .5}[p["uso"]]
     kml = 1 / (w / c["kml_city"] + (1 - w) / c["kml_hwy"]) if c["kml_city"] else 0
     if c["fuel"] == "ev":
-        pr = prices["kwh"] if p["recarga"] else prices["kwh_pub"] * .7 + prices["kwh"] * .3
+        pr = prices["kwh"] if p["recarga"] else prices["kwh_pub"]  # no home charging: every kWh at public chargers
         return {"rs_km": c["kwh_100km"] / 100 * pr, "label": f"{c['kwh_100km']:.1f} kWh/100 km".replace(".", ","),
                 "source": "recarga em casa" if p["recarga"] else "recarga majoritariamente pública"}
     if c["fuel"] == "phev":
         share = min(.85, c["ev_range_km"] * 22 * .8 / max(1, p["kmMes"])) if p["recarga"] else .1
-        rs = share * c["kwh_100km"] / 100 * prices["kwh"] + (1 - share) * prices["gas"] / kml
+        rs = share * c["kwh_100km"] / 100 * (prices["kwh"] if p["recarga"] else prices["kwh_pub"]) + (1 - share) * prices["gas"] / kml
         return {"rs_km": rs, "label": f"{kml:.1f} km/l + {int(c['ev_range_km'])} km elétricos".replace(".", ","),
                 "source": f"{round(share * 100)}% dos km na tomada"}
     if c["fuel"] == "diesel":
@@ -108,7 +109,7 @@ def insurance(c, value, p):
     uf = INS_UF[p["uf"]] * (1.1 if p["reg"] == "capital" else .88)
     g = .9 if p["garagem"] else 1.15
     a = 1.45 if p["app"] else 1
-    b = 1 - min(10, p["bonus"]) * .03
+    b = 1 - min(10, p.get("bonus") or 0) * .03
     ev = 1.08 if c["fuel"] in ("ev", "phev") else 1.0  # battery/parts repair cost
     v = max(1500, value * .031 * ag * uf * g * a * b * c["ins_factor"] * ev)
     return {"annual": v, "low": v * .8, "high": v * 1.25, "deductible": value * .055,
@@ -117,8 +118,46 @@ def insurance(c, value, p):
                         ["Risco do modelo (roubo/peças)", c["ins_factor"]], ["Bateria e reparo de eletrificado", ev]]}
 
 
-def ipva_rate(st):
-    return st["c"].get("ipva") if st["c"].get("ipva") is not None else IPVA[st["p"]["uf"]]
+_IPVA_ELET = None
+
+
+def _ipva_elet():
+    global _IPVA_ELET
+    if _IPVA_ELET is None:
+        try:
+            _IPVA_ELET = json.loads((DATA_DIR / "ipva_eletrificados.json").read_text())
+        except Exception:
+            _IPVA_ELET = {}
+    return _IPVA_ELET
+
+
+def ipva_info(st, c=None) -> dict:
+    """IPVA rate for this car in the buyer's state: electric and hybrid rules differ by state (data/ipva_eletrificados.json)."""
+    uf = st["p"]["uf"]
+    if st["c"].get("ipva") is not None and (c is None or c["id"] == st.get("car")):
+        return {"aliquota": st["c"]["ipva"], "regra": "informada por você"}
+    base = {"aliquota": IPVA[uf], "regra": "alíquota normal do estado"}
+    if not c or c["fuel"] not in ("ev", "hev", "phev"):
+        return base
+    kind = "ev" if c["fuel"] == "ev" else "hibrido"
+    r = (_ipva_elet().get(uf) or {}).get(kind)
+    if not r or r.get("aliquota") is None:
+        return base
+    rate = float(r["aliquota"])
+    # exemptions that only some cars get: fall back to the normal rate when this car does not qualify
+    if uf == "SP" and kind == "hibrido" and not (c.get("flex") and neg_price(c, st) <= 261154.45):
+        return {**base, "regra": "híbrido sem isenção em SP (só híbrido flex até R$ 261 mil)"}
+    if uf == "SP" and kind == "hibrido":  # 2026 exemption is phased out: 1% in 2027, 2% in 2028, 3% in 2029
+        return {"aliquota": 1.0, "regra": "híbrido flex em SP: 1% em 2027, subindo até 3% em 2029"}
+    if uf == "RN" and kind == "ev":
+        return {"aliquota": 1.5, "regra": "elétrico no RN: 1,5% em 2027 e sobe 0,5 ponto por ano (Lei 12.026/2024)"}
+    if uf == "MG":
+        return {**base, "regra": "sem isenção: em MG vale só para 0 km fabricado no estado"}
+    return {"aliquota": rate, "regra": r.get("condicoes") or ("elétrico" if kind == "ev" else "híbrido")}
+
+
+def ipva_rate(st, c=None):
+    return ipva_info(st, c)["aliquota"]
 
 
 # ---------------- buying through a company (CNPJ) ----------------
@@ -129,6 +168,11 @@ PJ_REGIMES = {"mei": "MEI", "simples": "Simples Nacional", "presumido": "Lucro P
 
 def is_pj(st) -> bool:
     return (st.get("p") or {}).get("comprador") == "cnpj"
+
+
+def venda_direta(st) -> bool:
+    """Companies (CNPJ) and rural producers (CPF with state registration) buy through the automaker's direct sale."""
+    return (st.get("p") or {}).get("comprador") in ("cnpj", "rural")
 
 
 def lucro_real(st) -> bool:
@@ -145,8 +189,8 @@ def neg_price(c, st):
     else:
         p = c["price"] * (1 - d / 100)
     vd = (st.get("p") or {}).get("vd") or 0
-    if is_pj(st) and vd > 0 and st.get("_vd_car") == c["id"]:
-        p *= 1 - vd / 100  # direct-sale (venda direta) discount the company was quoted for this version
+    if venda_direta(st) and vd > 0 and (st.get("_vd_car") == c["id"] or st.get("_vd_all")):
+        p *= 1 - vd / 100  # direct-sale discount: quoted for the chosen version; in the ranking, the same % as an estimate
     return p
 
 
@@ -154,7 +198,19 @@ def annual_costs(c, st, value=None, use_quote=True):
     v = value if value is not None else neg_price(c, st)
     seg = st["c"]["seg"] if (use_quote and st["c"].get("seg", 0) > 0 and c["id"] == st["car"]) else insurance(c, v, st["p"])["annual"]
     return {"fuel": fuel_cost(c, st["p"], st["c"])["rs_km"] * st["p"]["kmMes"] * 12, "ins": seg,
-            "ipva": ipva_rate(st) / 100 * v, "service": c["service_year"]}
+            "ipva": ipva_rate(st, c) / 100 * v, "service": c["service_year"]}
+
+
+KM_NORMAL_YEAR = 13000   # the mileage the depreciation curves assume (the valuation engine's default too)
+KM_LOG_PER_10K = -0.035  # resale lost per 10,000 km above (or kept below) normal, in log terms; prior from listing fits
+
+
+def km_resale_factor(st, years):
+    """Resale after `years` adjusted for the buyer's own mileage: a car driven 6,000 km a month resells for much less
+    than the curve's 13,000 km a year assume. Kept within 55%-110% of the curve."""
+    km = (st["p"].get("kmMes") or KM_NORMAL_YEAR / 12) * 12 * years
+    f = math.exp(KM_LOG_PER_10K * (km - KM_NORMAL_YEAR * years) / 10000)
+    return max(.55, min(1.10, f))
 
 
 def own_cost_month(c, st):
@@ -166,13 +222,18 @@ def own_cost_month(c, st):
     cdi = st["f"].get("cdi") if st["f"].get("cdi") is not None else DEFAULT_FINANCE["cdi"]
     r = cdi / 100 * (1 - DEFAULT_FINANCE["ir_on_cdi"])
     a0 = annual_costs(c, st, P, use_quote=False)
-    rate = ipva_rate(st) / 100
+    rate = ipva_rate(st, c) / 100
     v, run, cap = P, 0.0, 0.0
     for t in range(1, N + 1):
         run += rate * v + insurance(c, v, st["p"])["annual"] + a0["fuel"] + c["service_year"] * 1.08 ** (t - 1)
         cap += v * r
         v = P * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
-    return (P - v * .95 + cap + run + st["c"].get("emplac", 0)) / (12 * N)
+    v *= km_resale_factor(st, N)
+    shield = 0.0
+    if lucro_real(st):  # depreciation for tax (20% a year) and running costs come off taxable profit; a gain on the sale is taxed
+        book = P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
+        shield = PJ_TAX * (P * min(N, PJ_TAX_DEP_YEARS) / PJ_TAX_DEP_YEARS + run) - PJ_TAX * max(0.0, v * .95 - book)
+    return (P - v * .95 + cap + run + st["c"].get("emplac", 0) - shield) / (12 * N)
 
 
 # ---------------- credit ----------------
@@ -281,7 +342,7 @@ def tco(c, st, trade_net):
     o = fo["_chosen"]
     P = fo["P"]
     a0 = annual_costs(c, st)
-    rate = ipva_rate(st) / 100
+    rate = ipva_rate(st, c) / 100
     v, ipva, ins, fu, man = P, 0.0, 0.0, 0.0, 0.0
     for t in range(1, N + 1):
         ipva += rate * v
@@ -292,7 +353,7 @@ def tco(c, st, trade_net):
     m = 12 * N
     acq = o["down"] if o["id"] == "vista" else o["down"] + o["parc"] * min(o["n"], m) + balance_after(o.get("loan"), m)
     interest = max(0.0, acq - (o["down"] if o["id"] == "vista" else P))
-    resale = v * .95
+    resale = v * .95 * km_resale_factor(st, N)
     total = acq + st["c"]["emplac"] + ipva + ins + fu + man - resale
     return {"years": N, "acquisition": acq, "interest": interest, "resale": resale, "depreciation": P - resale, "ipva": ipva,
             "insurance": ins, "fuel": fu, "service": man, "registration": st["c"]["emplac"], "total": total, "monthly": total / m}
@@ -308,7 +369,7 @@ def buy_vs_subscribe(c, st, trade_net, fee):
     fo = fin_options(c, st, trade_net)
     o, P = fo["_chosen"], fo["P"]
     fuel_m = annual_costs(c, st)["fuel"] / 12
-    rate = ipva_rate(st) / 100
+    rate = ipva_rate(st, c) / 100
     own = [0.0] * (m + 1)
     own[0] = o["down"] + st["c"]["emplac"]
     v = P
@@ -320,7 +381,7 @@ def buy_vs_subscribe(c, st, trade_net, fee):
         v = P * (1 - c["dep_rate"] * 1.4) if y == 1 else v * (1 - c["dep_rate"])
     run = [0.0] + [own[k] - (o["parc"] if o.get("n") and k <= o["n"] else 0) for k in range(1, m + 1)]  # IPVA, insurance, service, energy
     own[m] += balance_after(o.get("loan"), m)
-    resale = v * .95
+    resale = v * .95 * km_resale_factor(st, N)
     own[m] -= resale
     sub = [0.0] + [fee + fuel_m] * m
     kept = own[0]
@@ -579,6 +640,9 @@ def recommend(st):
         attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
                   "comparado_com": PEER_NAME[gk][4:] if k in RELATIVE_ATTRS else "escala absoluta"}
                  for k in sorted(n, key=lambda k: -pr[k]) if pr[k] > 0]
+        if pr.get("avaliacoes", 0) > 0 and "avaliacoes" not in n:  # say so instead of silently dropping the buyer's weight
+            attrs.append({"nome": ATTR_NAMES["avaliacoes"], "nivel": "sem dados", "peso": pr["avaliacoes"], "comparado_com": "",
+                          "detalhe": "ainda não há avaliações de consumidores nem de imprensa para este modelo; o peso foi dividido entre as outras prioridades"})
         rank = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
         why = [f"{ATTR_NAMES[k]} ({level[k]}): {detail[k]}"
                for k in sorted([k for k in n if pr[k] > 0 and rank[level[k]] >= 2],

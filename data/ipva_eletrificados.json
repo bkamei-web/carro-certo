@@ -1,0 +1,299 @@
+{
+ "AC": {
+  "ev": {
+   "aliquota": 2,
+   "condicoes": "sem benefício específico (LC 483/2024). Lei 4.819/2026: isenção temporária p/ qualquer 0 km comprado por PF entre 1-30/ago/2026"
+  },
+  "hibrido": {
+   "aliquota": 2,
+   "condicoes": "sem benefício específico; mesma isenção temporária de ago/2026"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 | CONFLITO: vrum (nov/2026) diz isenção total"
+ },
+ "AL": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento no ano da compra se 0 km; 0,5% no ano seguinte; 1% depois (Lei 9.093/2023)"
+  },
+  "hibrido": {
+   "aliquota": 0,
+   "condicoes": "isento no ano da compra se 0 km; 0,75% no ano seguinte; 1,5% depois"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "AP": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento, novo ou usado, sem teto de preço (Lei 3.152/2024)"
+  },
+  "hibrido": {
+   "aliquota": 0,
+   "condicoes": "isento (híbridos c/ ao menos 1 motor elétrico); vrum: só 0 km no 1º ano, até 31/12/2026"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "AM": {
+  "ev": {
+   "aliquota": 1.5,
+   "condicoes": "sem teto de preço (LC 280/2025)"
+  },
+  "hibrido": {
+   "aliquota": 1.5,
+   "condicoes": "LC 280/2025"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "BA": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento até R$ 300 mil (NF ou valor de referência); acima, tributa o excedente; requer pedido em ba.gov.br"
+  },
+  "hibrido": {
+   "aliquota": 2.5,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "CE": {
+  "ev": {
+   "aliquota": 2.5,
+   "condicoes": "2,5% até 100 cv; 3% acima (Lei 12.023/1992 art. 6º-A) - fontes divergem (2-3%)"
+  },
+  "hibrido": {
+   "aliquota": 3,
+   "condicoes": "sem benefício; faixas normais 2,5-3,5% por potência"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "DF": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento até 31/12/2027, condicionado a compra/regularidade fiscal (Lei 6.466/2019; Decreto 46.799/2025); regras de origem da compra divergem"
+  },
+  "hibrido": {
+   "aliquota": 0,
+   "condicoes": "isento, mesmas condições, até 31/12/2027"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "ES": {
+  "ev": {
+   "aliquota": 2,
+   "condicoes": "sem benefício"
+  },
+  "hibrido": {
+   "aliquota": 2,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "GO": {
+  "ev": {
+   "aliquota": 3.75,
+   "condicoes": "sem benefício (3% até 100 cv; 3,75% acima). 0 km de concessionária goiana pode ser isento no ano da compra, qualquer motorização"
+  },
+  "hibrido": {
+   "aliquota": 3.75,
+   "condicoes": "sem benefício; idem regra 0 km"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "MA": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento, sem teto (Lei 5.594/1992) - sem confirmação da Sefaz"
+  },
+  "hibrido": {
+   "aliquota": 2.5,
+   "condicoes": "sem benefício (não confirmado)"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "MT": {
+  "ev": {
+   "aliquota": 3,
+   "condicoes": "sem benefício (Lei 7.301/2000)"
+  },
+  "hibrido": {
+   "aliquota": 3,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "MS": {
+  "ev": {
+   "aliquota": 3,
+   "condicoes": "sem benefício aplicado; Lei 6.074/2023 prevê redução de 70% da base para elétricos mas depende de regulamentação"
+  },
+  "hibrido": {
+   "aliquota": 3,
+   "condicoes": "sem benefício aplicado"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 | CONFLITO: vrum (nov/2026) diz isenção 0 km no 1º ano e depois base reduzida 70% (efetivo ~1,5%)"
+ },
+ "MG": {
+  "ev": {
+   "aliquota": 4,
+   "condicoes": "sem benefício, exceto se 0 km fabricado em MG até 36 mil Ufemgs (Lei 14.937/2003)"
+  },
+  "hibrido": {
+   "aliquota": 0,
+   "condicoes": "isento no ano da compra só se 0 km fabricado em MG (vrum: híbrido flex) até 36 mil Ufemgs; demais 4%"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "PA": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento, novo ou usado, se valor da 1ª NF até R$ 150 mil (Lei 6.017/1996)"
+  },
+  "hibrido": {
+   "aliquota": 2.5,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "PB": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento, sem teto, sem requerimento (Lei 13.347/2024)"
+  },
+  "hibrido": {
+   "aliquota": 2.5,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "PR": {
+  "ev": {
+   "aliquota": 1.9,
+   "condicoes": "sem benefício (isenção encerrada em 2023)"
+  },
+  "hibrido": {
+   "aliquota": 1.9,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "PE": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento, sem teto, sem prazo (Lei 10.849/1992)"
+  },
+  "hibrido": {
+   "aliquota": 2.4,
+   "condicoes": "sem benefício (fonte indica 2,4%; referência do app = 3%, verificar)"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "PI": {
+  "ev": {
+   "aliquota": 1,
+   "condicoes": "alíquota reduzida (Lei 4.548/1992)"
+  },
+  "hibrido": {
+   "aliquota": 2.5,
+   "condicoes": "sem benefício: 2,5% até R$ 150 mil de valor venal, 3% acima"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "RJ": {
+  "ev": {
+   "aliquota": 0.5,
+   "condicoes": "alíquota reduzida sobre valor venal (Lei 2.877/1997)"
+  },
+  "hibrido": {
+   "aliquota": 1.5,
+   "condicoes": "alíquota reduzida"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "RN": {
+  "ev": {
+   "aliquota": 1,
+   "condicoes": "alíquota reduzida em 2026 (0,5% +0,5 p.p./ano), 1,5% em 2027 (Lei 12.026/2024 art. 4º-A); isenção anterior encerrada"
+  },
+  "hibrido": {
+   "aliquota": 3,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://www.normasbrasil.com.br/norma/lei-12026-2024-rn_471399.html ; https://recarregados.com/blog/ipva-carro-eletrico-2026 | vrum diz 0%, contradiz a lei"
+ },
+ "RS": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento, só propulsão exclusivamente elétrica, sem teto (desde 1996)"
+  },
+  "hibrido": {
+   "aliquota": 3,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "RO": {
+  "ev": {
+   "aliquota": 3,
+   "condicoes": "sem benefício (não confirmado pela Sefaz)"
+  },
+  "hibrido": {
+   "aliquota": 3,
+   "condicoes": "sem benefício (não confirmado)"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "RR": {
+  "ev": {
+   "aliquota": 3,
+   "condicoes": "sem benefício (não confirmado); isenção da Lei 1.983/2024 derrubada pelo STF (ADI 7728, fev/2025)"
+  },
+  "hibrido": {
+   "aliquota": 3,
+   "condicoes": "sem benefício (idem)"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "SC": {
+  "ev": {
+   "aliquota": 2,
+   "condicoes": "sem benefício (Lei 7.543/1988)"
+  },
+  "hibrido": {
+   "aliquota": 2,
+   "condicoes": "sem benefício"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "SE": {
+  "ev": {
+   "aliquota": 2.5,
+   "condicoes": "sem benefício: 2,5% abaixo de R$ 120 mil; 3% a partir de R$ 120 mil"
+  },
+  "hibrido": {
+   "aliquota": 2.5,
+   "condicoes": "sem benefício: idem (3% >= R$ 120 mil)"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026"
+ },
+ "SP": {
+  "ev": {
+   "aliquota": 4,
+   "condicoes": "sem benefício estadual"
+  },
+  "hibrido": {
+   "aliquota": 0,
+   "condicoes": "isento em 2026 só se híbrido flex/etanol, motor elétrico >= 40 kW e valor até R$ 261.154,45 (Lei 18.065/2024); depois 1% 2027, 2% 2028, 3% 2029; demais híbridos 4%"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ },
+ "TO": {
+  "ev": {
+   "aliquota": 0,
+   "condicoes": "isento em 2026 e 2027 se comprado em concessionária do TO, mediante pedido (Lei 5.061/2026)"
+  },
+  "hibrido": {
+   "aliquota": 0,
+   "condicoes": "idem (ao menos 1 motor elétrico)"
+  },
+  "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
+ }
+}
