@@ -182,6 +182,19 @@ def promotion_for(car: dict, today: date | None = None):
 
 
 # ---------------- effective assumptions for a simulation ----------------
+def base_rate(st: dict) -> float:
+    """The bank rate the plan uses when the buyer set none, before any brand campaign: the same for every car, so the
+    installment on a car's card is the one the plan shows."""
+    if st["f"].get("taxa") is not None:
+        return st["f"]["taxa"]
+    pre = st.get("pre_best")
+    if pre and pre.get("valid_until", "") >= date.today().isoformat():
+        return pre["rate_month_pct"]
+    from .offers.store import retail_0km_reference
+    ref0 = retail_0km_reference()
+    return ref0["month_pct"] if ref0 else snapshot()["market_avg"]["month_pct"]
+
+
 def apply_effective(st: dict, car: dict) -> dict:
     """Fill the finance assumptions the buyer did not set with live data. Mutates st['f']; returns what was used."""
     f, snap = st["f"], snapshot()

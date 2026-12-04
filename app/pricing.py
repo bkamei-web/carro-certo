@@ -114,7 +114,7 @@ def insurance(c, value, p):
     v = max(1500, value * .031 * ag * uf * g * a * b * c["ins_factor"] * ev)
     return {"annual": v, "low": v * .8, "high": v * 1.25, "deductible": value * .055,
             "factors": [["Idade do condutor", ag], [f"Região ({p['uf']}, {'capital/RM' if p['reg'] == 'capital' else 'interior'})", uf],
-                        ["Garagem em casa e no trabalho", g], ["Uso para aplicativo", a], [f"Classe de bônus {p['bonus']}", b],
+                        ["Garagem em casa e no trabalho" if p["garagem"] else "Sem garagem (carro na rua)", g], ["Uso para aplicativo", a], [f"Classe de bônus {p['bonus']}", b],
                         ["Risco do modelo (roubo/peças)", c["ins_factor"]], ["Bateria e reparo de eletrificado", ev]]}
 
 
@@ -750,7 +750,8 @@ def recommend(st):
                     "safety_test": {"source": "Latin NCAP", "score": sr["score"], "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
                                     "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
-                    "parc_est": parc_est, "bolso_mes": parc_est + run_m, "dentro_do_perfil": not any(a["pontos"] < 0 for a in adj),
+                    "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "ev_range_km": c.get("ev_range_km") or 0,
+                    "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": not any(a["pontos"] < 0 for a in adj),
                     "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
                     "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
                                 "attributes": attrs}})

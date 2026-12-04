@@ -266,7 +266,7 @@ def simulate(state: dict):
         st["p"]["bonus"] = 3 if st["u"].get("tem") else 0
     pre_used = _used_from_state(st)  # the used car's value goes into the down payment that every car's installment is estimated with
     st["_trade_net"] = pre_used["channels"][st["u"].get("canal") or pre_used["recommended"]]["net"] if pre_used else 0.0
-    recs = pricing.recommend({**st, "_vd_all": True})
+    recs = pricing.recommend({**st, "_vd_all": True, "f": {**st["f"], "taxa": rates.base_rate(st)}})
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
     st["_vd_car"] = car["id"]  # a direct-sale discount the company was quoted applies to this version only, never to the ranking

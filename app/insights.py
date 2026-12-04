@@ -44,11 +44,19 @@ def unlock(recs, st, trade_net):
     only_money = [r for r in recs if all(a["pontos"] >= 0 or a["motivo"].startswith(pay) for a in r["explain"]["adjustments"])]
     if not only_money:
         return {"texto": "Nenhum carro do catálogo atende a todas as suas escolhas. Reveja tipo de carroceria, câmbio ou lugares.", "opcoes": []}
-    best = max(only_money, key=lambda r: (r["explain"]["priority_score"], -r["own_month"]))
-    car = pricing.car_by_id(best["id"])
-    P = pricing.neg_price(car, {**st, "_vd_all": True}) + (st["c"].get("emplac") or 0)
     down = max(0.0, st["p"]["cash"] + trade_net)
     lim, i, cur_n = st["p"].get("parcMax") or 0, _rate(st), int(st["f"].get("prazo") or 48)
+    s_all = {**st, "_vd_all": True}
+    emp = st["c"].get("emplac") or 0
+    need = lambda r: pricing.neg_price(pricing.car_by_id(r["id"]), s_all) + emp - down  # noqa: E731
+    fits72 = [r for r in only_money if need(r) <= 0 or not lim or pricing.loan(need(r), i, 72, _fees(st))["parc"] <= lim]
+    if fits72:  # the best match that a longer term alone makes possible
+        best = max(fits72, key=lambda r: (r["explain"]["priority_score"], -r["own_month"]))
+    else:  # otherwise the closest to fitting among the good matches
+        top_p = max(r["explain"]["priority_score"] for r in only_money)
+        best = min([r for r in only_money if r["explain"]["priority_score"] >= top_p - 12], key=need)
+    car = pricing.car_by_id(best["id"])
+    P = pricing.neg_price(car, s_all) + emp
     opts = []
     if P > (st["p"].get("orc") or 0):
         opts.append({"tipo": "orcamento", "texto": f"Subir o teto de preço para {pricing._brl(P - (st['c'].get('emplac') or 0))}"})

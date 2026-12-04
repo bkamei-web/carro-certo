@@ -43,7 +43,7 @@ function render(o){const t=o.troca,p=o.pagamento;
   :`<section class="callout"><b>Responda até ${dt(o.prazo)}.</b><p class="small">Sem negociação: o cliente fechou pelo preço nacional da montadora. Você só confirma o preço do carro novo e o valor do usado.</p></section>`;
  document.getElementById('app').innerHTML=`<div class="wrap" style="padding:0">${head}
  <section class="card"><h2>${esc(o.carro)}</h2><dl>
-  <dt>${({oferta_oficial:'Oferta oficial da montadora',tabela:'Preço de tabela divulgado',estimativa:'Preço de referência: confirme a tabela oficial',venda_direta_informada:'Venda direta CNPJ: desconto informado pelo cliente, confirme'})[o.preco_origem]||'Preço'}</dt><dd class="big">${brl(o.preco)}</dd>
+  <dt>${({oferta_oficial:'Oferta oficial da montadora',tabela:'Preço de tabela divulgado',estimativa:'Preço de referência: confirme a tabela oficial',venda_direta_informada:(o.comprador?o.comprador.tipo+': desconto informado pelo cliente, confirme':'Venda direta: desconto informado pelo cliente, confirme')})[o.preco_origem]||'Preço'}</dt><dd class="big">${brl(o.preco)}</dd>
   <dt>Emplacamento e documentos</dt><dd>${brl(o.emplacamento)}</dd>
   <dt>Pagamento</dt><dd>${esc(p.modalidade||'')}${p.parcelas?` · ${p.parcelas}× ${brl(p.parcela)}`:''}</dd>
   <dt>Cliente em</dt><dd>${esc(o.cidade)}/${esc(o.uf)}</dd></dl>
@@ -55,6 +55,7 @@ function render(o){const t=o.troca,p=o.pagamento;
   <dt>Histórico consultado pela placa</dt><dd>${t.verificado?'Sim':'Não'}</dd>
   ${t.saldo_devedor?`<dt>Saldo devedor a quitar</dt><dd>${brl(t.saldo_devedor)}</dd>`:''}</dl>
   <p class="muted small">${esc(t.condicao)}</p></section>`:'<section class="card"><p>Sem usado na troca.</p></section>'}
+  ${o.comprador?`<section class="card"><h2>${esc(o.comprador.tipo)}</h2><dl><dt>Regime</dt><dd>${esc(o.comprador.regime)}</dd>${o.comprador.razao_social?`<dt>Razão social</dt><dd>${esc(o.comprador.razao_social)}</dd>`:''}${o.comprador.documento?`<dt>Documento</dt><dd>${esc(o.comprador.documento)}</dd>`:''}</dl><p class="muted small">Documentos a levar:</p><ul class="hist">${o.comprador.documentos.map(d=>`<li>${esc(d)}</li>`).join('')}</ul></section>`:''}
  ${o.cliente?`<section class="card"><h2>Cliente</h2><dl><dt>Nome</dt><dd>${esc(o.cliente.nome)}</dd><dt>Contato</dt><dd>${esc(o.cliente.contato)}</dd></dl>
   <div class="row">${Object.entries(TASKS).filter(([k])=>k!=='vistoria'||t).map(([k,l])=>`<button class="btn sm" data-task="${k}">${l}</button>`).join('')}</div><p class="muted small" id="tmsg"></p></section>`:''}
  ${o.decisao?'':`<section class="card"><h2>Sua resposta</h2><div class="row"><button class="btn acc" id="ok">Aceitar preço e troca</button><button class="btn" id="no">Recusar</button></div>
