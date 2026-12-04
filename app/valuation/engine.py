@@ -21,6 +21,9 @@ from ..config import (REGION, REF_YEAR, CHANNEL_PRIORS, CHANNEL_PRIOR_WEIGHT,
 from .. import db
 
 HALF_LIFE_DAYS = 45
+# Entry versions sell below the model average and top versions above it (typically 15-25% between entry and top of a line)
+VERSION_ADJ = {"entrada": -0.08, "intermediaria": 0.0, "topo": 0.10}
+VERSION_LABEL = {"entrada": "de entrada", "intermediaria": "intermediária", "topo": "topo de linha"}
 WINDOW_DAYS = 120
 MIN_FAMILY_N = 40
 REGIONS = ["N", "NE", "CO", "S"]  # SE is the base level
@@ -163,7 +166,7 @@ def channel_ratios(family_id: str):
 
 def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
                dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
-               private_sale_costs=450.0, debts=0.0, history_verified=False):
+               private_sale_costs=450.0, debts=0.0, history_verified=False, version_level=None):
     """history_verified: history came from a plate lookup (auction/accident records), not from the buyer's word.
     debts: IPVA, licensing and fines found on the plate; paid at the sale, so they come off what the buyer receives."""
     with db.session() as con:
@@ -181,6 +184,8 @@ def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom
     adj = [("Estado de conservação", CONDITION_ADJ[condition]),
            ("Histórico (verificado pela placa)" if history_verified else "Histórico (informado pelo cliente)", HISTORY_ADJ[history]),
            ("Único dono", 0.02 if single_owner else 0.0), ("Revisões em concessionária", 0.02 if dealer_service else 0.0)]
+    if version_level in VERSION_ADJ:  # the model average mixes entry and top versions
+        adj.append((f"Versão ({VERSION_LABEL[version_level]})", VERSION_ADJ[version_level]))
     adj_factor = 1 + sum(a for _, a in adj)
     ratios = channel_ratios(family_id)
     z = 1.2816  # 80% interval

@@ -62,7 +62,7 @@ honda-city-exl,Honda,City Sedan,EXL 1.5 CVT,sedan,145800,ice,1,auto,5,519,126,12
 honda-hrv-ex,Honda,HR-V,EX 1.5 CVT,suv,166400,ice,1,auto,5,354,126,11.6,13.6,0,0,5,4,0.10,1.00,1400,jp,press_2026
 honda-hrv-advance,Honda,HR-V,Advance 1.5 Turbo,suv,203300,ice,0,auto,5,354,177,10.9,13.0,0,0,5,5,0.10,1.00,1400,jp,press_2026
 honda-zrv-touring,Honda,ZR-V,Touring 2.0,suvm,215100,ice,0,auto,5,380,161,10.2,12.3,0,0,5,5,0.12,1.00,1500,jp,press_2026
-rn-kwid-zen,Renault,Kwid,Evolution 1.0,hatch,82790,ice,1,manual,5,290,71,14.9,15.6,0,0,2,2,0.13,0.90,900,eu,press_2026
+rn-kwid-zen,Renault,Kwid,Evolution 1.0,hatch,71090,ice,1,manual,5,290,71,14.9,15.6,0,0,2,2,0.13,0.90,900,eu,press_2026
 rn-kwid-etech,Renault,Kwid E-Tech,Elétrico,hatch,99990,ev,0,auto,4,290,65,0,0,11.5,180,2,3,0.20,1.00,500,cn,estimate
 rn-kardian-evolution,Renault,Kardian,Evolution 1.0 Turbo,suv,126590,ice,1,auto,5,410,125,11.7,14.0,0,0,4,3,0.14,0.95,1100,eu,press_2026
 rn-kardian-techno,Renault,Kardian,Techno 1.0 Turbo,suv,128990,ice,1,auto,5,410,125,11.7,14.0,0,0,4,4,0.14,0.95,1100,eu,press_2026

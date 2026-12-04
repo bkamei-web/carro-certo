@@ -136,7 +136,8 @@ def test_levels_compare_with_same_type_rivals(client):
     from app.main import DEFAULT_STATE
     recs = {r["id"]: r for r in pricing.recommend(copy.deepcopy(DEFAULT_STATE))}
     tera = {a["nome"]: a for a in recs["vw-tera-high"]["explain"]["attributes"]}
-    assert tera["Custo mensal"]["comparado_com"] == "SUVs compactos" and "típico dos SUVs compactos" in tera["Custo mensal"]["detalhe"]
+    # cost is compared with every body type the buyer marked (hatches and compact SUVs in the default profile)
+    assert tera["Custo mensal"]["comparado_com"] == "hatches e SUVs compactos" and "dos SUVs compactos" in tera["Custo mensal"]["detalhe"]
     assert tera["Segurança"]["comparado_com"] == "escala absoluta"
     hilux = {a["nome"]: a for a in recs["tyt-hilux-sr"]["explain"]["attributes"]}
     assert "típico das picapes médias" in hilux["Revenda"]["detalhe"] and hilux["Revenda"]["nivel"] == "ótimo"

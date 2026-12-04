@@ -57,8 +57,15 @@ def test_price_origin_labels(client):
     orders.add_dealer({"nome": "Toyota Teste", "marcas": "Toyota", "uf": "SP", "cidade": "Campinas"})
     o = client.post("/api/orders", json={"state": {"car": "tyt-ccross-xre", "u": {"tem": False},
                                                    "p": {"comprador": "cnpj", "regime": "simples", "vd": 10}},
-                                         "nome": "Fe", "contato": "fe@exemplo.com.br", "cidade": "Campinas", "consent": True}).json()
+                                         "nome": "Fe", "contato": "fe@exemplo.com.br", "cidade": "Campinas", "consent": True,
+                                         "documento": "11.222.333/0001-81", "razao_social": "Clinica Fe Ltda"}).json()
     assert o["preco_origem"] == "venda_direta_informada"
+    assert o["comprador"]["tipo"] == "Venda direta ao CNPJ" and o["comprador"]["documento"] == "11222333000181"
+    assert any("Contrato social" in d for d in o["comprador"]["documentos"])
+    bad = client.post("/api/orders", json={"state": {"car": "tyt-ccross-xre", "u": {"tem": False}, "p": {"comprador": "cnpj", "vd": 10}},
+                                           "nome": "Fe", "contato": "fe@exemplo.com.br", "cidade": "Campinas", "consent": True,
+                                           "documento": "11.222.333/0001-82", "razao_social": "X"})
+    assert bad.status_code == 422
 
 
 def test_ipva_follows_fuel_and_state():
@@ -113,3 +120,46 @@ def test_app_driver_sees_rental_comparison():
     b = next(p for p in r["planos"] if p["id"] == "unidas99_b")
     assert b["mensal"] == pytest.approx(929.90 * 52 / 12) and b["passa_km"]
     assert r["carro_mes_sem_combustivel"] > 0 and r["combustivel_mes"] > 0
+
+
+
+def test_small_balance_and_registration_in_payment():
+    from app import pricing
+    r = simulate({"car": "byd-songpro-gl", "u": {"tem": False}, "p": {"cash": 160000}})
+    F = r["finance"]
+    vista = next(o for o in F["options"] if o["id"] == "vista")
+    assert vista["down"] == pytest.approx(F["P"] + F["emplacamento"])  # registration is paid with the car
+    assert F["saldo_pequeno"] and F["saldo_pequeno"]["falta"] < 10000 and F["consorcio"] is None
+
+
+def test_terms_unlock_used_and_versions():
+    r = simulate({"car": "fiat-toro-freedom", "u": {"tem": False}, "p": {"parcMax": 1200, "cash": 15000}})
+    assert [o["prazo"] for o in r["prazos"]["opcoes"]] == [24, 36, 48, 60, 72]
+    assert r["destravar"] and r["destravar"]["opcoes"]
+    assert r["seminovo"]["preco"] < r["finance"]["P"] and r["versoes"]["opcoes"]
+
+
+def test_resale_and_insurance_follow_market_value_not_the_discount():
+    base = {"car": "honda-city-exl", "u": {"tem": False}, "p": {"cash": 200000}}
+    pf = simulate(base)
+    pj = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "simples", "vd": 8}})
+    assert pj["costs"]["tco"]["resale"] == pytest.approx(pf["costs"]["tco"]["resale"])
+    assert pj["costs"]["insurance"]["annual"] == pytest.approx(pf["costs"]["insurance"]["annual"])
+    assert pj["costs"]["tco"]["total"] < pf["costs"]["tco"]["total"]
+
+
+def test_used_condition_alias_and_invalid():
+    from fastapi import HTTPException
+    r = simulate({"u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 60000, "estado": "otimo"}})
+    assert r["used"] is not None
+    with pytest.raises(HTTPException):
+        simulate({"u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 60000, "estado": "zzz"}})
+
+
+def test_company_gets_leasing_option():
+    r = simulate({"car": "honda-city-exl", "u": {"tem": False}, "p": {"comprador": "cnpj", "regime": "real", "vd": 8, "cash": 20000}})
+    ids = [o["id"] for o in r["finance"]["options"]]
+    assert "leasing" in ids
+    le = next(o for o in r["finance"]["options"] if o["id"] == "leasing")
+    cdc = next(o for o in r["finance"]["options"] if o["id"] == "cdc")
+    assert le["parc"] < cdc["parc"] and le["iof"] == 0

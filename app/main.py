@@ -9,8 +9,8 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, UploadFile, Form
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from . import db, pricing, rates, rental
-from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
+from . import db, pricing, rates, rental, insights
+from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR, CONDITION_ADJ
 from .valuation import engine, ingest
 from . import buy, energy, orders, subscribe
 
@@ -222,15 +222,24 @@ def report_deal(d: DealReport):
 
 
 # ---------------- simulation ----------------
+ESTADO_ALIAS = {"otimo": "excelente", "ótimo": "excelente", "novo": "excelente", "pessimo": "ruim", "péssimo": "ruim", "medio": "regular",
+                "médio": "regular"}
+
+
 def _used_from_state(st):
     u = st["u"]
     if not u.get("tem") or not u.get("family_id") or u.get("roubo"):
         return None
+    estado = ESTADO_ALIAS.get(str(u.get("estado") or "bom").strip().lower(), str(u.get("estado") or "bom").strip().lower())
+    if estado not in CONDITION_ADJ:
+        raise HTTPException(422, f"Estado do usado inválido: use {', '.join(CONDITION_ADJ)}")
+    u["estado"] = estado
     try:
-        return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], u["estado"], bool(u["dono"]),
+        return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], estado, bool(u["dono"]),
                                  bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
-                                 debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")))
-    except (KeyError, LookupError):
+                                 debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")),
+                                 version_level=u.get("versao"))
+    except LookupError:
         return None
 
 
@@ -271,22 +280,30 @@ def simulate(state: dict):
     chosen = fo.pop("_chosen")
     a = pricing.annual_costs(car, st)
     P = fo["P"]
-    ins = pricing.insurance(car, P, st["p"])
+    ins = pricing.insurance(car, pricing.market_price(car, st), st["p"])  # insurers price on FIPE, not on the invoice
     monthly = {"parc": chosen["parc"] if chosen["n"] else 0, "ins": a["ins"] / 12, "ipva": a["ipva"] / 12,
                "fuel": a["fuel"] / 12, "service": a["service"] / 12}
     monthly["total"] = sum(monthly.values())
     t = pricing.tco(car, st, trade_net)
-    compare = [car["id"]] + [r["id"] for r in recs if r["id"] != car["id"]][:3]
+    pick = [x for x in (st.get("comparar") or []) if pricing.car_by_id(x) and x != car["id"]][:3]
+    compare = [car["id"]] + (pick or [r["id"] for r in recs if r["id"] != car["id"]][:3])
     tco_cmp = [_tco_for(pricing.car_by_id(cid), st, f_user, trade_net) for cid in compare]
     quotes = st["q"] or _seed_quotes(car, st, used)
     rec_car = next(r for r in recs if r["id"] == car["id"])
     sub = subscribe.options(car, st, trade_net, P)
+    if st["p"].get("app"):  # subscription contracts usually forbid paid passenger transport: rental for drivers is the path
+        sub["aviso_app"] = ("Contratos de carro por assinatura costumam proibir uso em aplicativo. Para rodar no app, "
+                            "compare com o aluguel para motorista logo abaixo.")
     limits = {r["id"]: _sub_limit(pricing.car_by_id(r["id"]), st, f_user, trade_net) for r in recs[:6]}
     limits[car["id"]] = sub["limite_mensal"]
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"]),
+        "destravar": insights.unlock(recs, st, st["_trade_net"]),
+        "prazos": insights.terms(car, st, trade_net),
+        "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
+        "versoes": insights.versions(car, st, recs),
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
         "limite_assinatura": limits,
         "cnpj": _pj_summary(car, st, sub),
@@ -301,6 +318,18 @@ def simulate(state: dict):
         "subscribe": sub,
         "energy": energy.charging_options(car, st),
     }
+
+
+DOCS_VD = {
+    "cnpj": ["Cartão CNPJ (situação ativa)", "Contrato social ou última alteração consolidada", "RG/CNH e CPF do sócio que assina",
+             "Comprovante de endereço da empresa", "Algumas montadoras pedem CNPJ aberto há 6 a 12 meses e atividade (CNAE) compatível",
+             "A nota fiscal sai da montadora em nome da empresa; o pagamento vai para a montadora, não para a loja"],
+    "mei": ["Certificado do MEI (CCMEI) e cartão CNPJ ativos", "RG/CNH e CPF do titular", "Comprovante de endereço",
+            "Muitas montadoras pedem MEI aberto há pelo menos 12 meses", "No financiamento, o banco olha o faturamento do MEI e costuma pedir o CPF como garantia",
+            "O carro vira patrimônio do MEI, que responde pelas dívidas do negócio"],
+    "rural": ["Inscrição estadual de produtor rural ativa (ou cadastro de produtor do seu estado)", "Notas fiscais de produtor recentes",
+              "RG/CNH e CPF", "Comprovante de endereço da propriedade", "A nota fiscal sai da montadora em nome do produtor"],
+}
 
 
 def _pj_summary(car, st, sub):
@@ -325,7 +354,13 @@ def _pj_summary(car, st, sub):
                       "No leasing não há IOF, e no Lucro Real as parcelas do leasing abatem do lucro; peça as duas cotações ao banco.")
     if rural:
         avisos.append("Na pessoa física, o produtor pode lançar o veículo usado na atividade no livro-caixa da atividade rural; o app não calcula esse efeito.")
-    return {"regime": reg, "regime_nome": "Produtor rural" if rural else pricing.PJ_REGIMES.get(reg, reg), "rural": rural, "desconto_pct": vd,
+    if not rural:
+        avisos.append("Uso pessoal: o carro da empresa pode ser usado pelo sócio fora do expediente, mas o que for pessoal não abate "
+                      "imposto e multas vão para o CNPJ, que indica quem dirigia. Combine as regras com o contador.")
+        avisos.append("Se o seu carro atual está no seu CPF, o dinheiro da venda entra na empresa como aporte do sócio; registre na contabilidade.")
+    return {"regime": reg, "regime_nome": "Produtor rural" if rural else pricing.PJ_REGIMES.get(reg, reg), "rural": rural,
+            "rotulo": "Venda direta ao produtor rural" if rural else ("Venda direta ao MEI" if reg == "mei" else "Venda direta ao CNPJ"),
+            "documentos": DOCS_VD["rural" if rural else ("mei" if reg == "mei" else "cnpj")], "desconto_pct": vd,
             "desconto_valor": base * vd / 100, "preco_base": base, "lucro_real": reg == "real", "impostos": tax,
             "avisos": avisos}
 
@@ -339,11 +374,13 @@ def _sub_limit(c, st, f_user, trade_net):
 
 
 def _tco_for(c, st, f_user, trade_net):
-    """Each compared car is financed on its own brand's conditions (campaign or captive bank)."""
+    """Each compared car is financed on its own brand's conditions (campaign or captive bank), with the same direct-sale
+    discount as the chosen one, so a company compares like with like."""
     s = copy.deepcopy(st)
-    s["car"], s["f"] = c["id"], copy.deepcopy(f_user)
+    s["car"], s["f"], s["_vd_all"] = c["id"], copy.deepcopy(f_user), True
     rates.apply_effective(s, c)
-    return {"id": c["id"], "name": f"{c['brand']} {c['model']}", "version": c["version"], **pricing.tco(c, s, trade_net)}
+    return {"id": c["id"], "name": f"{c['brand']} {c['model']}", "version": c["version"], **pricing.tco(c, s, trade_net),
+            "custo_ter_mes": pricing.own_cost_month(c, s), "preco": pricing.neg_price(c, s)}
 
 
 @app.get("/api/rates")
@@ -655,6 +692,20 @@ class OrderIn(BaseModel):
     consent: bool
     com_troca: bool = True
     interesses: list[Literal["recarga", "solar", "seguro", "assinatura"]] = []
+    documento: str | None = Field(None, max_length=30, description="CNPJ (empresa, MEI) ou inscrição estadual (produtor rural)")
+    razao_social: str | None = Field(None, max_length=120)
+
+
+def cnpj_ok(v: str) -> bool:
+    d = [int(ch) for ch in v if ch.isdigit()]
+    if len(d) != 14 or len(set(d)) == 1:
+        return False
+    for n in (12, 13):
+        w = list(range(n - 7, 1, -1)) + list(range(9, 1, -1))
+        s = sum(a * b for a, b in zip(d[:n], w))
+        if d[n] != (0 if s % 11 < 2 else 11 - s % 11):
+            return False
+    return True
 
 
 class DealerAnswer(BaseModel):
@@ -681,6 +732,19 @@ def create_order(x: OrderIn):
     r = simulate(st)
     car = pricing.car_by_id(r["car"]["id"])
     preco = dict(buy.national_price(car))
+    comprador = None
+    if r.get("cnpj"):
+        j = r["cnpj"]
+        doc = "".join(ch for ch in (x.documento or "") if ch.isdigit())
+        if j["rural"]:
+            if not 8 <= len(doc) <= 14:
+                raise HTTPException(422, "Informe a inscrição estadual de produtor rural (só números)")
+        elif not cnpj_ok(doc):
+            raise HTTPException(422, "Informe um CNPJ válido para a venda direta")
+        if not j["rural"] and not (x.razao_social or "").strip():
+            raise HTTPException(422, "Informe a razão social da empresa")
+        comprador = {"tipo": j["rotulo"], "regime": j["regime_nome"], "documento": doc, "razao_social": (x.razao_social or "").strip() or None,
+                     "documentos": j["documentos"], "desconto_pct": j["desconto_pct"]}
     if r.get("cnpj") and r["cnpj"]["desconto_pct"] > 0:  # the discount the customer typed, not an official price
         preco.update(preco=r["finance"]["P"], origem="venda_direta_informada")
     u, troca = r["used"], None
@@ -695,7 +759,7 @@ def create_order(x: OrderIn):
     pagamento = {"modalidade": o["name"], "entrada": o.get("down"), "parcelas": o.get("n"), "parcela": o.get("parc"), "cet": o.get("cet")}
     uf = (st.get("p") or {}).get("uf", "SP")
     emplac = float((st.get("c") or {}).get("emplac") or DEFAULT_STATE["c"]["emplac"])
-    return orders.create(car, preco, emplac, troca, pagamento, uf, x.cidade, x.nome, x.contato, x.interesses)
+    return orders.create(car, preco, emplac, troca, pagamento, uf, x.cidade, x.nome, x.contato, x.interesses, comprador)
 
 
 @app.get("/api/orders/{order_id}")

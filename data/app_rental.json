@@ -2,15 +2,41 @@
   "atualizado": "2026-12-04",
   "aviso": "Locadoras mudam preço por cidade, grupo e promoção. Confirme na locadora antes de decidir.",
   "planos": [
-    {"id": "unidas99_am", "nome": "Unidas pela 99, grupo AM", "carros": "Fiat Mobi, Renault Kwid ou similar", "semanal": 799.90,
-     "km_mes": null, "caucao": 600, "inclui": "proteção básica e proteção a terceiros",
-     "fonte": "https://99app.com/motorista/aluguel-carros-unidas/", "oficial": true},
-    {"id": "unidas99_b", "nome": "Unidas pela 99, grupo B", "carros": "VW Polo, Chevrolet Onix ou similar", "semanal": 929.90,
-     "km_mes": 5000, "caucao": null, "inclui": "proteção básica e proteção a terceiros",
-     "fonte": "https://99app.com/motorista/aluguel-carros-unidas/", "oficial": true},
-    {"id": "localiza_zarp", "nome": "Localiza Zarp (Uber)", "carros": "modelos elegíveis ao Uber Comfort", "semanal": 800,
-     "km_mes": null, "caucao": null, "inclui": "manutenção e suporte; desconto de R$ 80 a R$ 250 por semana no Zarp Super",
-     "fonte": "https://www.vrum.com.br/bom-negocio/2026/03/7386964-localiza-e-uber-prometem-ate-rs-13-mil-de-economia-para-motoristas.html",
-     "oficial": false}
+    {
+      "id": "unidas99_am",
+      "nome": "Unidas pela 99, grupo AM",
+      "carros": "Fiat Mobi, Renault Kwid ou similar",
+      "semanal": 799.9,
+      "km_mes": null,
+      "caucao": 600,
+      "inclui": "proteção básica e proteção a terceiros",
+      "fonte": "https://99app.com/motorista/aluguel-carros-unidas/",
+      "oficial": true,
+      "grupo": "AM"
+    },
+    {
+      "id": "unidas99_b",
+      "nome": "Unidas pela 99, grupo B",
+      "carros": "VW Polo, Chevrolet Onix ou similar",
+      "semanal": 929.9,
+      "km_mes": 5000,
+      "caucao": null,
+      "inclui": "proteção básica e proteção a terceiros",
+      "fonte": "https://99app.com/motorista/aluguel-carros-unidas/",
+      "oficial": true,
+      "grupo": "B"
+    },
+    {
+      "id": "localiza_zarp",
+      "nome": "Localiza Zarp (Uber)",
+      "carros": "modelos elegíveis ao Uber Comfort",
+      "semanal": 800,
+      "km_mes": null,
+      "caucao": null,
+      "inclui": "manutenção e suporte; desconto de R$ 80 a R$ 250 por semana no Zarp Super",
+      "fonte": "https://www.vrum.com.br/bom-negocio/2026/03/7386964-localiza-e-uber-prometem-ate-rs-13-mil-de-economia-para-motoristas.html",
+      "oficial": false,
+      "grupo": null
+    }
   ]
 }

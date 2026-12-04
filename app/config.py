@@ -35,7 +35,7 @@ REF_YEAR = 2026
 # IPVA, automobile (flex/gasoline), % a.a. Reference rates; confirm with each SEFAZ.
 # EV/hybrid exemptions differ by state and are not modelled.
 IPVA = {"AC": 2, "AL": 3, "AP": 3, "AM": 3, "BA": 2.5, "CE": 3, "DF": 3.5, "ES": 2, "GO": 3.75,
-        "MA": 2.5, "MT": 3, "MS": 3, "MG": 4, "PA": 2.5, "PB": 2.5, "PR": 1.9, "PE": 3, "PI": 2.5,
+        "MA": 2.5, "MT": 3, "MS": 3, "MG": 4, "PA": 2.5, "PB": 2.5, "PR": 1.9, "PE": 2.4, "PI": 2.5,
         "RJ": 4, "RN": 3, "RS": 3, "RO": 3, "RR": 3, "SC": 2, "SP": 4, "SE": 2.5, "TO": 2}
 # Relative insurance risk by state (theft/robbery and repair-cost proxy). Calibrate with insurer quotes.
 INS_UF = {"AC": .85, "AL": .95, "AP": .9, "AM": 1, "BA": 1.05, "CE": 1.05, "DF": 1, "ES": .95, "GO": 1.05,

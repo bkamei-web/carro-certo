@@ -194,23 +194,38 @@ def neg_price(c, st):
     return p
 
 
+def market_price(c, st):
+    """What the car is worth on the street the day it is bought: the national price without the direct-sale discount.
+    Resale, insurance and the IPVA of later years follow this value (FIPE), not the invoice a company got."""
+    return neg_price(c, {k: v for k, v in st.items() if k not in ("_vd_car", "_vd_all")})
+
+
+def service_cost(c, st, year=1):
+    """Scheduled service grows with mileage: a car driven 6,000 km a month needs several services a year, plus tyres and brakes.
+    The catalog's yearly figure assumes about 12,000 km a year."""
+    km_year = (st["p"].get("kmMes") or 1000) * 12
+    return c["service_year"] * 1.08 ** (year - 1) * max(1.0, km_year / 12000)
+
+
 def annual_costs(c, st, value=None, use_quote=True):
     v = value if value is not None else neg_price(c, st)
-    seg = st["c"]["seg"] if (use_quote and st["c"].get("seg", 0) > 0 and c["id"] == st["car"]) else insurance(c, v, st["p"])["annual"]
+    m = market_price(c, st) if value is None else max(v, market_price(c, st))
+    seg = st["c"]["seg"] if (use_quote and st["c"].get("seg", 0) > 0 and c["id"] == st["car"]) else insurance(c, m, st["p"])["annual"]
     return {"fuel": fuel_cost(c, st["p"], st["c"])["rs_km"] * st["p"]["kmMes"] * 12, "ins": seg,
-            "ipva": ipva_rate(st, c) / 100 * v, "service": c["service_year"]}
+            "ipva": ipva_rate(st, c) / 100 * v, "service": service_cost(c, st)}
 
 
 KM_NORMAL_YEAR = 13000   # the mileage the depreciation curves assume (the valuation engine's default too)
-KM_LOG_PER_10K = -0.035  # resale lost per 10,000 km above (or kept below) normal, in log terms; prior from listing fits
+KM_LOG_PER_10K = -0.025  # resale lost per 10,000 km above (or kept below) normal, in log terms (about -2.5% per 10,000 km)
 
 
 def km_resale_factor(st, years):
     """Resale after `years` adjusted for the buyer's own mileage: a car driven 6,000 km a month resells for much less
-    than the curve's 13,000 km a year assume. Kept within 55%-110% of the curve."""
+    than the curve's 13,000 km a year assume. Kept within 65%-110% of the curve: past ~150,000 km extra the market
+    prices condition more than mileage."""
     km = (st["p"].get("kmMes") or KM_NORMAL_YEAR / 12) * 12 * years
     f = math.exp(KM_LOG_PER_10K * (km - KM_NORMAL_YEAR * years) / 10000)
-    return max(.55, min(1.10, f))
+    return max(.65, min(1.10, f))
 
 
 def own_cost_month(c, st):
@@ -218,16 +233,16 @@ def own_cost_month(c, st):
     would earn in fixed income, insurance, IPVA, energy, service and registration, over the ownership horizon.
     The same yardstick for every car, so a cheaper car with similar qualities shows its real advantage."""
     N = int(st["c"].get("anos") or 4)
-    P = neg_price(c, st)
+    P, M = neg_price(c, st), market_price(c, st)
     cdi = st["f"].get("cdi") if st["f"].get("cdi") is not None else DEFAULT_FINANCE["cdi"]
-    r = cdi / 100 * (1 - DEFAULT_FINANCE["ir_on_cdi"])
+    r = cdi / 100 * (1 - cdi_tax(st))
     a0 = annual_costs(c, st, P, use_quote=False)
     rate = ipva_rate(st, c) / 100
-    v, run, cap = P, 0.0, 0.0
+    v, run, cap = M, 0.0, 0.0
     for t in range(1, N + 1):
-        run += rate * v + insurance(c, v, st["p"])["annual"] + a0["fuel"] + c["service_year"] * 1.08 ** (t - 1)
-        cap += v * r
-        v = P * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
+        run += rate * (P if t == 1 else v) + insurance(c, v, st["p"])["annual"] + a0["fuel"] + service_cost(c, st, t)
+        cap += (P if t == 1 else v) * r
+        v = M * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
     v *= km_resale_factor(st, N)
     shield = 0.0
     if lucro_real(st):  # depreciation for tax (20% a year) and running costs come off taxable profit; a gain on the sale is taxed
@@ -263,15 +278,24 @@ def ann_pv(r, n):
     return n if r == 0 else (1 - (1 + r) ** -n) / r
 
 
+def cdi_tax(st):
+    """Tax on the return of money kept invested. A company in Lucro Real or Presumido pays IRPJ/CSLL (34%) on it, after
+    PIS/Cofins on financial income (4.65%); an individual, MEI or Simples company pays the 15% income tax of long investments."""
+    if is_pj(st) and (st["p"].get("regime") in ("real", "presumido")):
+        return 1 - (1 - .0465) * (1 - PJ_TAX)
+    return DEFAULT_FINANCE["ir_on_cdi"]
+
+
 def opp_rate(st):
-    return (1 + st["f"]["cdi"] / 100 * .85) ** (1 / 12) - 1
+    cdi = st["f"]["cdi"] if st["f"].get("cdi") is not None else DEFAULT_FINANCE["cdi"]
+    return (1 + cdi / 100 * (1 - cdi_tax(st))) ** (1 / 12) - 1
 
 
-def loan(base, i, n, fees):
+def loan(base, i, n, fees, iof=True):
     if base <= 0 or n <= 0:
         return None
     b2 = base + fees
-    F = b2 / (1 - iof_ratio(i, n))
+    F = b2 / (1 - iof_ratio(i, n)) if iof else b2
     parc = pmt(i, n, F)
     return {"F": F, "i": i, "n": n, "parc": parc, "iof": F - b2, "cet": (1 + irr(base, parc, n)) ** 12 - 1, "total": parc * n}
 
@@ -285,21 +309,29 @@ def balance_after(l, m):
 
 def fin_options(c, st, trade_net):
     f = st["f"]
+    emp = st["c"].get("emplac", 0) or 0  # registration and plates are paid at the dealer with the car
     P, L, r = neg_price(c, st), c["price"], opp_rate(st)
     E = max(0.0, st["p"]["cash"] + trade_net)
     out = []
-    pv = P * (1 - f["descVista"] / 100)
+    pv = P * (1 - f["descVista"] / 100) + emp
     out.append({"id": "vista", "name": "À vista", "ok": E >= pv, "down": pv, "parc": 0, "n": 0, "total": pv, "pv": pv,
                 "cet": 0, "short": max(0, pv - E),
-                "note": (f"Sobram {_brl(E - pv)} entre usado e dinheiro." if E - pv > 500 else "Usa o usado e o dinheiro disponíveis.")
-                if E >= pv else f"Faltam {_brl(pv - E)} para pagar à vista."})
+                "note": (f"Sobram {_brl(E - pv)} entre usado e dinheiro, já com emplacamento." if E - pv > 500 else "Usa o usado e o dinheiro disponíveis, já com emplacamento.")
+                if E >= pv else f"Faltam {_brl(pv - E)} para pagar à vista, já com emplacamento."})
     i = f["taxa"] / 100
     d1 = min(E, max(trade_net, 0)) if i < r else E
-    l = loan(P - d1, i, int(f["prazo"]), f["tarifas"])
+    l = loan(P + emp - d1, i, int(f["prazo"]), f["tarifas"])
     if l:
         out.append({"id": "cdc", "name": "Financiamento bancário (CDC)", "ok": True, "down": d1, "parc": l["parc"], "n": l["n"],
                     "total": d1 + l["total"], "pv": d1 + l["parc"] * ann_pv(r, l["n"]), "cet": l["cet"], "iof": l["iof"], "loan": l,
-                    "note": f"Taxa {f['taxa']:.2f}".replace(".", ",") + f"% a.m. sobre {_brl(P - d1)}; IOF de {_brl(l['iof'])} e tarifas embutidos."})
+                    "note": f"Taxa {f['taxa']:.2f}".replace(".", ",") + f"% a.m. sobre {_brl(P + emp - d1)}; IOF de {_brl(l['iof'])} e tarifas embutidos."})
+    if is_pj(st) and l:  # leasing (arrendamento mercantil) for a company: no IOF; in Lucro Real the installments are deductible
+        ll = loan(P + emp - d1, i, int(f["prazo"]), f["tarifas"], iof=False)
+        out.append({"id": "leasing", "name": "Leasing no CNPJ (arrendamento)", "ok": True, "down": d1, "parc": ll["parc"], "n": ll["n"],
+                    "total": d1 + ll["total"], "pv": d1 + ll["parc"] * ann_pv(r, ll["n"]), "cet": ll["cet"], "iof": 0.0, "loan": ll,
+                    "note": "Sem IOF. O carro fica no nome do banco até a última parcela (o banco paga o IPVA e repassa); "
+                            + ("no Lucro Real as parcelas inteiras abatem do lucro. " if lucro_real(st) else "")
+                            + "Taxa estimada igual à do CDC: peça a cotação de leasing ao banco."})
     meta = f.get("_promo", {"name": "Taxa promocional da montadora", "on_list_price": True})
     if meta is not None and f.get("promo") is not None:
         ip = f["promo"] / 100
@@ -307,7 +339,7 @@ def fin_options(c, st, trade_net):
         dmin = base_price * (f.get("promoEnt") or 0) / 100
         okp = E >= dmin
         d2 = (max(dmin, min(E, trade_net)) if ip < r else E) if okp else dmin
-        lp = loan(base_price - d2, ip, int(f.get("promoPrazo") or f["prazo"]), f["tarifas"])
+        lp = loan(base_price + emp - d2, ip, int(f.get("promoPrazo") or f["prazo"]), f["tarifas"])
         if lp:
             terms = (f"Sobre o preço de tabela ({_brl(L)}), sem o desconto negociado." if meta.get("on_list_price", True)
                      else f"Taxa média do banco da montadora sobre o preço negociado; confirme a sua com o banco.")
@@ -320,7 +352,7 @@ def fin_options(c, st, trade_net):
     cap = f.get("_captive")
     if cap:
         d3 = min(E, max(trade_net, 0)) if cap["rate"] / 100 < r else E
-        lc = loan(P - d3, cap["rate"] / 100, int(f["prazo"]), f["tarifas"])
+        lc = loan(P + emp - d3, cap["rate"] / 100, int(f["prazo"]), f["tarifas"])
         if lc:
             out.append({"id": "captive", "name": cap["name"], "ok": True, "down": d3, "parc": lc["parc"], "n": lc["n"],
                         "total": d3 + lc["total"], "pv": d3 + lc["parc"] * ann_pv(r, lc["n"]), "cet": lc["cet"], "iof": lc["iof"],
@@ -329,34 +361,47 @@ def fin_options(c, st, trade_net):
     ok = [o for o in out if o["ok"]]
     best = min(ok, key=lambda o: o["pv"]) if ok else next((o for o in out if o["id"] == "cdc"), out[0])
     chosen = next((o for o in out if o["id"] == f.get("escolha") and o["ok"]), best)
-    carta = max(0.0, P - E)
+    carta = max(0.0, P + emp - E)
     for o in out:
         o["vs_best"] = o["pv"] - best["pv"] if o["ok"] else None
+    # a small balance financed carries the bank's fixed fees and IOF on a tiny base: the effective rate explodes
+    falta = out[0]["short"]
+    pequeno = None
+    if 0 < falta <= max(10000.0, .1 * P):
+        lo = next((o for o in out if o.get("loan")), None)
+        pequeno = {"falta": falta, "cet": lo["cet"] if lo else None,
+                   "texto": f"Faltam só {_brl(falta)} para pagar à vista. Financiar esse valor custa "
+                            + (f"{lo['cet']:.0%} ao ano (CET)".replace(".", ",") if lo else "caro")
+                            + " por causa das tarifas e do IOF. Vale mais juntar a diferença, vender o usado por conta própria "
+                              "ou escolher uma versão um pouco mais barata."}
     return {"options": out, "best": best["id"], "chosen": chosen["id"], "E": E, "trade_net": trade_net, "P": P,
-            "consorcio": {"carta": carta, "parc": carta * 1.18 / 80, "n": 80}, "_chosen": chosen}
+            "emplacamento": emp, "saldo_pequeno": pequeno,
+            "consorcio": {"carta": carta, "parc": carta * 1.18 / 80, "n": 80} if carta >= 30000 else None, "_chosen": chosen}
 
 
 def tco(c, st, trade_net):
     N = int(st["c"]["anos"])
     fo = fin_options(c, st, trade_net)
     o = fo["_chosen"]
-    P = fo["P"]
+    P, M, emp = fo["P"], market_price(c, st), fo["emplacamento"]
     a0 = annual_costs(c, st)
     rate = ipva_rate(st, c) / 100
-    v, ipva, ins, fu, man = P, 0.0, 0.0, 0.0, 0.0
+    v, ipva, ins, fu, man = M, 0.0, 0.0, 0.0, 0.0
     for t in range(1, N + 1):
-        ipva += rate * v
-        ins += (st["c"]["seg"] * v / P) if (c["id"] == st["car"] and st["c"].get("seg", 0) > 0) else insurance(c, v, st["p"])["annual"]
+        ipva += rate * (P if t == 1 else v)
+        ins += (st["c"]["seg"] * v / M) if (c["id"] == st["car"] and st["c"].get("seg", 0) > 0) else insurance(c, v, st["p"])["annual"]
         fu += a0["fuel"]
-        man += c["service_year"] * 1.08 ** (t - 1)
-        v = P * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
+        man += service_cost(c, st, t)
+        v = M * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
     m = 12 * N
     acq = o["down"] if o["id"] == "vista" else o["down"] + o["parc"] * min(o["n"], m) + balance_after(o.get("loan"), m)
-    interest = max(0.0, acq - (o["down"] if o["id"] == "vista" else P))
+    acq -= emp  # registration is shown on its own line
+    interest = max(0.0, acq - (o["down"] - emp if o["id"] == "vista" else P))
     resale = v * .95 * km_resale_factor(st, N)
-    total = acq + st["c"]["emplac"] + ipva + ins + fu + man - resale
+    total = acq + emp + ipva + ins + fu + man - resale
     return {"years": N, "acquisition": acq, "interest": interest, "resale": resale, "depreciation": P - resale, "ipva": ipva,
-            "insurance": ins, "fuel": fu, "service": man, "registration": st["c"]["emplac"], "total": total, "monthly": total / m}
+            "insurance": ins, "fuel": fu, "service": man, "registration": emp, "total": total, "monthly": total / m,
+            "ajuste_km": km_resale_factor(st, N), "valor_mercado": M}
 
 
 def buy_vs_subscribe(c, st, trade_net, fee):
@@ -367,18 +412,18 @@ def buy_vs_subscribe(c, st, trade_net, fee):
     N, r = int(st["c"]["anos"]), opp_rate(st)
     m = 12 * N
     fo = fin_options(c, st, trade_net)
-    o, P = fo["_chosen"], fo["P"]
+    o, P, M = fo["_chosen"], fo["P"], market_price(c, st)
     fuel_m = annual_costs(c, st)["fuel"] / 12
     rate = ipva_rate(st, c) / 100
     own = [0.0] * (m + 1)
-    own[0] = o["down"] + st["c"]["emplac"]
-    v = P
+    own[0] = o["down"] if o["id"] == "vista" or o.get("loan") else o["down"] + fo["emplacamento"]
+    v = M
     for y in range(1, N + 1):
-        ins = (st["c"]["seg"] * v / P) if (c["id"] == st["car"] and st["c"].get("seg", 0) > 0) else insurance(c, v, st["p"])["annual"]
-        per = (rate * v + ins + c["service_year"] * 1.08 ** (y - 1)) / 12 + fuel_m
+        ins = (st["c"]["seg"] * v / M) if (c["id"] == st["car"] and st["c"].get("seg", 0) > 0) else insurance(c, v, st["p"])["annual"]
+        per = (rate * (P if y == 1 else v) + ins + service_cost(c, st, y)) / 12 + fuel_m
         for k in range(12 * (y - 1) + 1, 12 * y + 1):
             own[k] += per + (o["parc"] if o.get("n") and k <= o["n"] else 0)
-        v = P * (1 - c["dep_rate"] * 1.4) if y == 1 else v * (1 - c["dep_rate"])
+        v = M * (1 - c["dep_rate"] * 1.4) if y == 1 else v * (1 - c["dep_rate"])
     run = [0.0] + [own[k] - (o["parc"] if o.get("n") and k <= o["n"] else 0) for k in range(1, m + 1)]  # IPVA, insurance, service, energy
     own[m] += balance_after(o.get("loan"), m)
     resale = v * .95 * km_resale_factor(st, N)
@@ -390,15 +435,19 @@ def buy_vs_subscribe(c, st, trade_net, fee):
         # what each path takes off the company's taxable profit, month by month
         own_tax, sub_tax = [0.0] * (m + 1), [0.0] * (m + 1)
         l = o.get("loan")
+        leasing = o["id"] == "leasing"
         for k in range(1, m + 1):
             ded = run[k]
-            if k <= 12 * PJ_TAX_DEP_YEARS:
-                ded += P / (12 * PJ_TAX_DEP_YEARS)
-            if l and k <= l["n"]:
-                ded += balance_after(l, k - 1) * l["i"]
+            if leasing:  # the whole lease installment is an expense; the company owns no asset to depreciate
+                ded += o["parc"] if k <= o["n"] else 0
+            else:
+                if k <= 12 * PJ_TAX_DEP_YEARS:
+                    ded += P / (12 * PJ_TAX_DEP_YEARS)
+                if l and k <= l["n"]:
+                    ded += balance_after(l, k - 1) * l["i"]
             own_tax[k] = PJ_TAX * ded
             sub_tax[k] = PJ_TAX * (fee + fuel_m)
-        book = P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
+        book = 0.0 if leasing else P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
         gain_tax = PJ_TAX * max(0.0, resale - book)
         own_tax[m] -= gain_tax
         for k in range(m + 1):
@@ -467,6 +516,14 @@ def _brl(v):
     return f"R$ {v:,.0f}".replace(",", ".")
 
 
+def charge_hours(c, p):
+    """Hours a month spent at public chargers when there is no home charging: energy at ~30 kW average (fast and slow
+    chargers mixed), plus about 25 minutes per stop to reach the charger and wait for a free post."""
+    kwh = (p.get("kmMes") or 1000) * c["kwh_100km"] / 100
+    stops = (p.get("kmMes") or 1000) / max(80.0, (c.get("ev_range_km") or 250) * .6)
+    return kwh / 30 + stops * .42
+
+
 def recommend(st):
     """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
 
@@ -487,10 +544,15 @@ def recommend(st):
     for c, o in zip(cat, own):
         g = groups.setdefault(PEER_GROUP.get(c["body"], c["body"]), {"economia": [], "espaco": [], "desempenho": [], "revenda": []})
         g["economia"].append(round(o, 2)); g["espaco"].append(c["trunk_l"]); g["desempenho"].append(c["hp"]); g["revenda"].append(c["dep_rate"])
+    # cost is compared across every body type the buyer marked: a compact pickup and a mid-size one compete for the same money
+    marked = set(p.get("corp") or [])
+    pool_own = [round(o, 2) for c, o in zip(cat, own) if c["body"] in marked] if marked else []
+    pool_med = median(pool_own) if pool_own else None
+    pool_txt = " e ".join(dict.fromkeys(PEER_NAME[PEER_GROUP.get(b, b)] for b in sorted(marked))) if marked else None
     out = []
     for c, u, o in zip(cat, use, own):
         gk = PEER_GROUP.get(c["body"], c["body"])
-        ge = groups[gk]["economia"]
+        ge = pool_own if (pool_own and c["body"] in marked) else groups[gk]["economia"]
         lo, hi = min(ge), max(ge)
         resale = max(0, 1 - (c["dep_rate"] - .07) / .15)
         newcomer = c["brand"] in NEWCOMERS and c["dep_source"] != "anuncios"
@@ -527,7 +589,8 @@ def recommend(st):
         bonus = []
         if p["uso"] == "terra" and c["body"] in ("picape", "picapem"):
             bonus.append((.08, "Picape ajuda no uso em estrada de terra", "ser picape no uso rural"))
-        if p["uso"] == "cidade" and elet:
+        cheap_enough = o <= median(ge)  # the electrified bonus only when it does not cost more to have than the typical rival
+        if p["uso"] == "cidade" and elet and cheap_enough and not (c["fuel"] == "phev" and not p["recarga"]):
             bonus.append((.05, "Eletrificado economiza mais no trânsito da cidade", "ser eletrificado na cidade"))
         cuts = []
         a_run = annual_costs(c, st, P, use_quote=False)
@@ -535,7 +598,8 @@ def recommend(st):
         down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
         fin = max(0.0, P + st["c"].get("emplac", 0) - down)
         i_m = (st["f"].get("taxa") if st["f"].get("taxa") is not None else DEFAULT_FINANCE["cdc_rate"]) / 100
-        parc_est = pmt(i_m, int(st["f"].get("prazo") or 48), fin * 1.03) if fin > 0 else 0.0  # +3% for IOF and fees
+        lo_est = loan(fin, i_m, int(st["f"].get("prazo") or 48), st["f"].get("tarifas") or DEFAULT_FINANCE["fees"]) if fin > 0 else None
+        parc_est = lo_est["parc"] if lo_est else 0.0  # the same loan the payment step builds: IOF and fees included
         parc_max = p.get("parcMax") or 0
         if parc_max and parc_est > parc_max:
             over_p = parc_est - parc_max
@@ -560,9 +624,15 @@ def recommend(st):
         if p["comb"] == "diesel" and c["fuel"] != "diesel":
             cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
         if c["fuel"] == "ev" and not p["recarga"]:
-            cuts.append((.7, "É elétrico e você não tem onde carregar em casa: recarga na rua custa mais e toma tempo", "não ter recarga em casa"))
+            h = charge_hours(c, p)
+            cost_h = f" (a R$ 30 por hora parada, {_brl(h * 30)} de corridas que deixam de acontecer)" if p.get("app") else ""
+            cuts.append((max(.55, 1 - h / 70), f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos{cost_h}",
+                         "não ter recarga em casa"))
+        if c["fuel"] == "phev" and not p["recarga"]:
+            cuts.append((.85, "Plug-in sem tomada em casa: roda quase sempre a gasolina, e você paga pela bateria sem usar",
+                         "plug-in sem tomada"))
         if p["cambio"] == "auto" and c["trans"] == "manual":
-            cuts.append((.5, "Câmbio manual, e você quer automático", "ter câmbio manual"))
+            cuts.append((.35, "Câmbio manual, e você quer automático", "ter câmbio manual"))
         if p["cambio"] == "manual" and c["trans"] == "auto":
             cuts.append((.9, "É automático, e você prefere manual", "ser automático"))
         if p["uso"] == "terra" and c["body"] not in ("picape", "picapem", "suv", "suvm", "suvg"):
@@ -611,7 +681,7 @@ def recommend(st):
         gk = PEER_GROUP.get(c["body"], c["body"])
         g, peers = groups[gk], PEER_NAME[gk]
         typ = {k: median(v) for k, v in g.items()}  # the typical rival of the same type
-        share = {"economia": _share_better(round(o, 2), g["economia"], False), "espaco": _share_better(c["trunk_l"], g["espaco"], True),
+        share = {"economia": _share_better(round(o, 2), ge, False), "espaco": _share_better(c["trunk_l"], g["espaco"], True),
                  "desempenho": _share_better(c["hp"], g["desempenho"], True), "revenda": _share_better(c["dep_rate"], g["revenda"], False)}
         level = {k: _peer_level(share[k]) if k in RELATIVE_ATTRS else _level(n[k]) for k in n}
         if rep:
@@ -619,8 +689,10 @@ def recommend(st):
         if sr:
             level["seguranca"] = "ótimo" if sr["score"] >= 85 else "bom" if sr["score"] >= 70 else "médio" if sr["score"] >= 50 else "fraco"
         cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
+        ecopeers = pool_txt if (pool_own and c["body"] in marked) else peers
         detail = {"economia": f"~{_brl(o)}/mês para ter o carro, somando perda de valor, rendimento do dinheiro, seguro, IPVA, "
-                              f"energia e revisões (típico {peers}: {_brl(typ['economia'])})",
+                              f"energia e revisões{', já descontado o IR/CSLL' if lucro_real(st) else ''} "
+                              f"(típico {ecopeers}: {_brl(median(ge))})",
                   "seguranca": (f"Latin NCAP: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
                                 f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)") if sr else
                                s_spec[1] if s_spec else
@@ -638,7 +710,8 @@ def recommend(st):
                                 "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)"),
                   "avaliacoes": reviews.describe(rep) if rep else None}
         attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
-                  "comparado_com": PEER_NAME[gk][4:] if k in RELATIVE_ATTRS else "escala absoluta"}
+                  "comparado_com": (ecopeers.replace("dos ", "").replace("das ", "") if k == "economia" else PEER_NAME[gk][4:])
+                                   if k in RELATIVE_ATTRS else "escala absoluta"}
                  for k in sorted(n, key=lambda k: -pr[k]) if pr[k] > 0]
         if pr.get("avaliacoes", 0) > 0 and "avaliacoes" not in n:  # say so instead of silently dropping the buyer's weight
             attrs.append({"nome": ATTR_NAMES["avaliacoes"], "nivel": "sem dados", "peso": pr["avaliacoes"], "comparado_com": "",
@@ -656,9 +729,13 @@ def recommend(st):
 
         losses = [a for a in adj if a["pontos"] < 0]
         gains = [a for a in adj if a["pontos"] > 0]
+        weak = [ATTR_NAMES[k].lower() for k in n if pr[k] >= 4 and level[k] == "fraco"]
         if not losses:
             summary = (f"Nota {score}: {fit_label(score).lower()} pelas suas prioridades"
-                       + (f", com bônus por {gains[0]['curto']}." if gains else ", sem nenhum ponto de conflito."))
+                       + (f", com bônus por {gains[0]['curto']}." if gains else
+                          "." if weak else ", sem nenhum ponto de conflito."))
+            if weak:
+                summary += f" Atenção: {' e '.join(weak)} fraco, e você marcou como importante."
         else:
             parts = [f"{abs(a['pontos'])} por {a['curto']}" for a in losses]
             summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "

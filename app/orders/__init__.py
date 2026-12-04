@@ -75,6 +75,9 @@ def _iso(d: datetime) -> str:
 def ensure_schema():
     with db.session() as con:
         con.executescript(SCHEMA)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(orders)")}
+        if "comprador" not in cols:  # direct sale: who buys (company, MEI, rural producer) and the documents the automaker asks for
+            con.execute("ALTER TABLE orders ADD COLUMN comprador TEXT")
 
 
 def _event(con, order_id: str, what: str):
@@ -196,19 +199,22 @@ def test_dealer(did: str) -> list:
 
 # ---------------- orders ----------------
 def create(car: dict, preco: dict, emplacamento: float, troca: dict | None, pagamento: dict, uf: str, cidade: str,
-           nome: str, contato: str, interesses: list[str] | None = None) -> dict:
+           nome: str, contato: str, interesses: list[str] | None = None, comprador: dict | None = None) -> dict:
     ensure_schema()
     oid = secrets.token_urlsafe(12)
     now = _iso(_now())
     with db.session() as con:
+        if comprador:  # the CNPJ or state registration is personal data for a rural producer: kept encrypted like the name
+            comprador = {**comprador, "documento": privacy.encrypt(comprador["documento"]),
+                         "razao_social": privacy.encrypt(comprador["razao_social"]) if comprador.get("razao_social") else None}
         con.execute("""INSERT INTO orders (id, created_at, updated_at, status, car_id, car_label, brand, preco, preco_origem, preco_fonte,
-                       emplacamento, troca, pagamento, interesses, uf, cidade, cliente_nome, cliente_contato)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       emplacamento, troca, pagamento, interesses, uf, cidade, cliente_nome, cliente_contato, comprador)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (oid, now, now, "sem_concessionaria", car["id"], f"{car['brand']} {car['model']} {car['version']}", car["brand"],
                      preco["preco"], preco.get("origem"), preco.get("fonte"), emplacamento, json.dumps(troca) if troca else None,
                      json.dumps(pagamento), json.dumps(interesses or []), uf, cidade.strip(),
-                     privacy.encrypt(nome.strip()), privacy.encrypt(contato.strip())))
-        _event(con, oid, "Pedido criado pelo preço nacional")
+                     privacy.encrypt(nome.strip()), privacy.encrypt(contato.strip()), json.dumps(comprador) if comprador else None))
+        _event(con, oid, f"Pedido criado: {comprador['tipo'].lower()}" if comprador else "Pedido criado pelo preço nacional")
     route(oid)
     return view(oid)
 
@@ -312,6 +318,18 @@ def _tasks(o: dict) -> list[dict]:
     return out
 
 
+def _buyer(o, reveal: bool):
+    """Who buys and the documents to bring. The CNPJ / state registration and company name show to the dealer only after acceptance."""
+    c = json.loads(o["comprador"]) if o.get("comprador") else None
+    if not c:
+        return None
+    out = {"tipo": c["tipo"], "regime": c["regime"], "documentos": c["documentos"], "desconto_pct": c.get("desconto_pct")}
+    if reveal:
+        out["documento"] = privacy.decrypt(c["documento"])
+        out["razao_social"] = privacy.decrypt(c["razao_social"]) if c.get("razao_social") else None
+    return out
+
+
 def view(oid: str) -> dict:
     """Customer view of the order (the order id is the customer's private link)."""
     expire_due()
@@ -331,7 +349,7 @@ def view(oid: str) -> dict:
             "a_pagar": total - (troca["valor_liquido"] if troca else 0), "pagamento": json.loads(o["pagamento"] or "{}"),
             "interesses": json.loads(o["interesses"] or "[]"), "cidade": o["cidade"], "uf": o["uf"],
             "concessionaria": dict(d) if d else None, "prazo_resposta": off["deadline"] if off else None,
-            "tarefas": _tasks(o), "historico": ev, "criado_em": o["created_at"],
+            "tarefas": _tasks(o), "historico": ev, "criado_em": o["created_at"], "comprador": _buyer(o, True),
             "arrependimento_ate": _iso(criado + timedelta(days=REGRET_DAYS)),
             "link": _link("/pedido/" + o["id"])}
 
@@ -349,7 +367,8 @@ def dealer_view(token: str) -> dict:
     out = {"concessionaria": dict(d), "carro": o["car_label"], "preco": o["preco"], "preco_origem": o["preco_origem"],
            "preco_fonte": o["preco_fonte"], "emplacamento": o["emplacamento"], "troca": troca,
            "pagamento": json.loads(o["pagamento"] or "{}"), "cidade": o["cidade"], "uf": o["uf"],
-           "prazo": off["deadline"], "decisao": off["decision"], "pedido_status": o["status"]}
+           "prazo": off["deadline"], "decisao": off["decision"], "pedido_status": o["status"],
+           "comprador": _buyer(o, off["decision"] == "aceito")}
     if off["decision"] == "aceito":
         out["cliente"] = {"nome": privacy.decrypt(o["cliente_nome"]), "contato": privacy.decrypt(o["cliente_contato"])}
     return out
