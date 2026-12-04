@@ -714,6 +714,17 @@ def admin_add_dealer(d: DealerIn, x_admin_token: str = Header("")):
     return orders.add_dealer(d.model_dump())
 
 
+@app.put("/api/admin/dealers/{dealer_id}")
+def admin_edit_dealer(dealer_id: str, d: DealerIn, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    if d.uf.upper() not in IPVA:
+        raise HTTPException(422, "UF inválida")
+    try:
+        return orders.update_dealer(dealer_id, d.model_dump())
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
 @app.get("/api/admin/orders")
 def admin_orders(x_admin_token: str = Header("")):
     _auth(x_admin_token)
