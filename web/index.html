@@ -184,6 +184,7 @@ aside{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex
 .copied{color:var(--good);font-size:.82rem}
 textarea.copyfall{width:100%;min-height:160px;font:12px/1.4 ui-monospace,monospace;background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
 @media (prefers-reduced-motion:no-preference){.car,.opt,.chip,.btn{transition:border-color .15s,background .15s,box-shadow .15s}}
+a.btn{text-decoration:none;display:inline-block;text-align:center}
 </style>
 
 <div class="wrap">
@@ -439,6 +440,10 @@ function oProp(){const ev=R.quotes;if(!ev.length)return'';const b=ev[0];
  ${ev.map(x=>`<tr${x===b?' class="best"':''}><td><b>${esc(x.loja)}</b>${x.example?' <span class="pill acc">exemplo</span>':''}</td><td class="r">${brl(x.troco)}</td><td class="r">${x.parc?`${x.prazo}× ${brl(x.parc)}`:'à vista'}</td><td class="r"><b>${brl(x.real_cost)}</b></td><td class="r">${x===b?'—':'+'+brl(x.vs_best)}</td></tr>`).join('')}
  </tbody></table></div><p class="note">Troco é o preço do 0 km menos a avaliação do usado. Leve a melhor proposta por escrito para as outras lojas cobrirem.</p></section>`;}
 
+function oBuy(c){const b=R.buy;if(!b)return'';const po=b.preco_oficial;
+ if(!b.opcoes.length)return`<section class="card"><header><h2>Comprar sem negociar</h2><p>${esc(b.aviso)}</p></header></section>`;
+ return`<section class="card"><header><h2>Comprar sem negociar</h2><p>Canais oficiais da ${esc(c.brand)} para fechar pela internet, com preço de tabela ou de oferta oficial${po?`: <b>${brl(po.preco)}</b>${po.valido_ate?` até ${esc(po.valido_ate)}`:''}`:''}. Confira o preço final no site antes de pagar.</p></header>
+ <div class="opts">${b.opcoes.map(o=>`<div class="opt"><span class="lbl">${esc(o.rotulo)}</span><div><b>${esc(o.canal)}</b></div><p class="note">${esc(o.como||'')}</p><a class="btn acc" href="${esc(o.url)}" target="_blank" rel="noopener">Ir para a compra</a></div>`).join('')}</div></section>`;}
 function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),e=R.used,m=R.costs.monthly,t=R.costs.tco,teto=c.price*.98,mes=new Date().getMonth();
  const ch=e?e.channels[e.chosen]:null;
  return`<section class="callout good"><b>Compre o ${esc(nome(c))} ${esc(c.version)} por até ${brl(F.P)}${e?`, ${e.chosen==='private_sale'?'venda o seu usado por conta própria':e.chosen==='instant_buyer'?'venda o seu usado para uma plataforma de compra instantânea':'use o seu usado na troca'}`:''} e pague com ${o.name.toLowerCase()}.</b>
@@ -449,6 +454,7 @@ function oPlano(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen)
   <div class="opt"><span class="lbl">Pagamento</span><div class="big">${o.n?`${o.n}× ${brl(o.parc)}`:brl(o.total)}</div>${dl([['Modalidade',o.name],['Entrada',brl(o.down)],['CET',o.n?pc(o.cet)+' a.a.':'—']])}</div>
   <div class="opt"><span class="lbl">Seguro e IPVA (1º ano)</span><div class="big">${brl((m.ins+m.ipva)*12)}</div>${dl([['Seguro',brl(m.ins*12)],['IPVA '+S.p.uf,brl(m.ipva*12)],['Franquia estimada',brl(R.costs.insurance.deductible)]])}</div>
  </div>
+ ${oBuy(c)}
  <section class="card"><header><h2>Checklist</h2></header><div class="phase">
   <div><h3>Antes de ir à loja</h3><ul class="check"><li>Peça uma cotação de compra instantânea do seu usado: é o seu piso real de negociação.</li><li>Faça simulação de crédito no seu banco e anote o CET.</li><li>Cote o seguro do ${esc(nome(c))} com um corretor (CEP e perfil reais).</li><li>Agende test drive e confira recalls do modelo.</li></ul></div>
   <div><h3>Na negociação</h3><ul class="check"><li>Negocie o preço do 0 km primeiro e só depois fale do usado.</li><li>Peça proposta por escrito com troco, taxa, CET e prazo de entrega.</li><li>Recuse seguro prestamista, garantia estendida ou acessórios condicionados à venda.</li><li>${mes>=9?'Fim de ano: estoque de ano-modelo antigo costuma ter desconto maior.':'Fim de mês e de trimestre: vendedores têm meta e cedem mais.'}</li>${c.brand_origin==='cn'?'<li>Marca chinesa: confirme garantia da bateria, rede de assistência na sua cidade e prazo de peças.</li>':''}</ul></div>

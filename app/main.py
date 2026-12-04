@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from . import db, pricing, rates
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
 from .valuation import engine, ingest
+from . import buy
 
 
 DEFAULT_STATE = {
@@ -281,6 +282,7 @@ def simulate(state: dict):
                   "ipva_rate": pricing.ipva_rate(st), "tco": t, "tco_compare": tco_cmp, "subscription_monthly": P * .021},
         "quotes": pricing.rank_quotes(quotes, st, used),
         "rates": {**rate_info, "effective": {k: st["f"][k] for k in ("taxa", "cdi", "promo", "promoEnt", "promoPrazo")}},
+        "buy": buy.options(car),
     }
 
 
@@ -370,6 +372,15 @@ async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFi
     rows = ingest.read_csv((await file.read()).decode("utf-8-sig"))
     # a partner feed replaces the simulated rows of every family it covers
     return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows, replace_synthetic=True)
+
+
+@app.get("/api/buy/{car_id}")
+def buy_options(car_id: str):
+    """Official channels to buy this version online, without haggling, with the official promotional price if any."""
+    car = pricing.car_by_id(car_id)
+    if not car:
+        raise HTTPException(404, "Versão não encontrada")
+    return {"car_id": car_id, **buy.options(car)}
 
 
 @app.get("/api/admin/market")
