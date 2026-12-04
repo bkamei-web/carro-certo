@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Seu pedido · Carro Certo</title>
+<style>:root{--bg:#EEF0F2;--surface:#FFFFFF;--surface-2:#F6F7F8;--ink:#1F2429;--muted:#59626B;--line:#D8DCE0;--accent:#D9482B;--accent-ink:#FFFFFF;--good:#1D7A4C;--good-soft:#E1F2E8;--warn:#9A5B00;--warn-soft:#FBEFD8;--plate:#1F3F9A;--f-display:"Poppins",ui-sans-serif,system-ui,sans-serif;--f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--r:10px}
+@media (prefers-color-scheme: dark){:root{--bg:#111417;--surface:#1A1E22;--surface-2:#22272C;--ink:#E8EAEC;--muted:#9BA4AC;--line:#2F353B;--accent:#EF6A4B;--accent-ink:#1B0C08;--good:#5BC489;--good-soft:#15301F;--warn:#E5A54A;--warn-soft:#34270F;--plate:#3A5FC4;color-scheme:dark}}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;margin:0;padding:0 16px 48px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.2}h1{font-size:1.35rem}h2{font-size:1.05rem}p{margin:0}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;gap:12px;padding:22px 0 6px}
+.plate{display:inline-flex;flex-direction:column;border:2px solid var(--ink);border-radius:6px;overflow:hidden;background:#fff;color:#111;min-width:90px}
+.plate .band{background:var(--plate);color:#fff;font:600 8px/1 var(--f-body);letter-spacing:.18em;text-align:center;padding:3px 0}
+.plate .code{font:700 17px/1 var(--f-display);letter-spacing:.08em;text-align:center;padding:4px 8px 3px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
+.callout{border-radius:var(--r);padding:14px 16px;background:var(--surface-2);border:1px solid var(--line)}
+.callout.good{background:var(--good-soft);border-color:transparent}.callout.warn{background:var(--warn-soft);border-color:transparent}
+.muted{color:var(--muted)}.small{font-size:.86rem}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0}dt{color:var(--muted)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+dd.big{font-weight:700;font-size:1.1rem}
+ol.tasks{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+ol.tasks li{display:flex;gap:10px;align-items:flex-start}
+.dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:1px}
+.feito .dot{background:var(--good);border-color:var(--good);color:#fff}.em_andamento .dot{border-color:var(--accent)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:10px 16px;font:600 .95rem var(--f-body);color:var(--ink);cursor:pointer}
+.btn.acc{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.btn.sm{padding:6px 10px;font-size:.85rem}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface);color:var(--ink)}
+ul.hist{margin:0;padding-left:18px;color:var(--muted);font-size:.86rem}</style></head>
+<body><div class="wrap">
+<header><div class="plate" aria-hidden="true"><span class="band">BRASIL</span><span class="code">CRT2C26</span></div><div><h1>Seu pedido</h1><p class="muted small">Guarde este link: é por ele que você acompanha tudo.</p></div></header>
+<div id="app"><p class="muted">Carregando…</p></div>
+</div>
+<script>
+/* Customer order panel: status, price, trade-in, and the tasks until delivery. Refreshes every minute. */
+const id=location.pathname.split('/').pop();
+const brl=n=>n==null?'—':Math.round(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dt=s=>s?new Date(s).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const dia=s=>s?new Date(s).toLocaleDateString('pt-BR'):'';
+async function load(){
+ const r=await fetch('/api/orders/'+encodeURIComponent(id));
+ if(!r.ok){document.getElementById('app').innerHTML='<section class="callout warn"><b>Pedido não encontrado.</b><p>Confira o link que você recebeu.</p></section>';return;}
+ const o=await r.json(),t=o.troca,p=o.pagamento,c=o.concessionaria;
+ const cls=o.status==='aceito'||o.status==='entregue'?'good':o.status==='cancelado'||o.status==='sem_concessionaria'?'warn':'';
+ document.getElementById('app').innerHTML=`<div class="wrap" style="padding:0">
+ <section class="callout ${cls}"><b>${esc(o.status_texto)}</b><p class="small">${o.status==='aguardando_concessionaria'&&c?`Enviado para ${esc(c.nome)} (${esc(c.cidade)}/${esc(c.uf)}). Resposta até ${dt(o.prazo_resposta)}; sem resposta, seguimos para a próxima concessionária.`:o.status==='aceito'&&c?`${esc(c.nome)} (${esc(c.cidade)}/${esc(c.uf)}) vai falar com você para os próximos passos.`:o.status==='sem_concessionaria'?'Ainda não há concessionária parceira disponível para esse carro na sua região. Nossa equipe foi avisada e retorna em breve.':''}</p></section>
+ <section class="card"><h2>${esc(o.carro)}</h2><dl>
+  <dt>Preço nacional${o.preco_origem==='oferta_oficial'?' (oferta oficial da montadora)':' (tabela da montadora)'}</dt><dd>${brl(o.preco)}</dd>
+  <dt>Emplacamento e documentos</dt><dd>${brl(o.emplacamento)}</dd>
+  ${t?`<dt>Seu ${esc(t.descricao)} na troca</dt><dd>− ${brl(t.valor_liquido)}</dd>`:''}
+  <dt>A pagar</dt><dd class="big">${brl(o.a_pagar)}</dd>
+  <dt>Pagamento</dt><dd>${esc(p.modalidade||'')}${p.parcelas?` · ${p.parcelas}× ${brl(p.parcela)}`:''}</dd></dl>
+  ${t?`<p class="muted small">Troca: valor de ${brl(t.valor)}${t.saldo_devedor?`, menos ${brl(t.saldo_devedor)} de saldo devedor`:''}${t.debitos?` e ${brl(t.debitos)} de débitos`:''}. ${esc(t.condicao)}</p>`:''}
+  <p class="muted small">Sem negociação: o preço é o mesmo para todos e a concessionária só confirma. Você pode desistir sem custo até ${dia(o.arrependimento_ate)} (CDC, art. 49).</p></section>
+ <section class="card"><h2>Próximos passos</h2><ol class="tasks">${o.tarefas.map((x,i)=>`<li class="${x.status}"><span class="dot">${x.status==='feito'?'✓':i+1}</span><div><div>${esc(x.titulo)}</div>${x.nota?`<div class="muted small">${esc(x.nota)}</div>`:''}</div></li>`).join('')}</ol></section>
+ <section class="card"><h2>Histórico</h2><ul class="hist">${o.historico.map(h=>`<li>${dt(h.at)} · ${esc(h.what)}</li>`).join('')}</ul>
+ ${['cancelado','entregue'].includes(o.status)?'':'<div class="row"><button class="btn sm" id="cancel">Desistir do pedido</button></div>'}</section></div>`;
+ const b=document.getElementById('cancel');if(b)b.onclick=async()=>{if(!confirm('Desistir do pedido? Ele será cancelado e a concessionária avisada.'))return;await fetch('/api/orders/'+encodeURIComponent(id)+'/cancel',{method:'POST'});load();};
+}
+load();setInterval(load,60000);
+</script></body></html>

@@ -110,7 +110,11 @@ def ipva_rate(st):
 
 
 def neg_price(c, st):
-    return c["price"] * (1 - st["f"]["desc"] / 100)
+    d = st["f"].get("desc")
+    if d is None:  # no haggling: the automaker's national price (official offer when live, else list price)
+        from .buy import national_price
+        return national_price(c)["preco"]
+    return c["price"] * (1 - d / 100)
 
 
 def annual_costs(c, st, value=None, use_quote=True):
@@ -379,7 +383,8 @@ def recommend(st):
         if P > p["orc"]:
             over = P - p["orc"]
             f = .25 if P > p["orc"] * 1.15 else 1 - .5 * over / (p["orc"] * .15)
-            cuts.append((f, f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} (já com {st['f']['desc']:g}% de desconto)",
+            base = "pelo preço nacional" if st["f"].get("desc") is None else "já com %g%% de desconto" % st["f"]["desc"]
+            cuts.append((f, f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})",
                          "passar do orçamento"))
         if p["pessoas"] > c["seats"]:
             cuts.append((.2, f"Tem {c['seats']} lugares e você precisa de {p['pessoas']}", "ter poucos lugares"))

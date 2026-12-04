@@ -19,6 +19,8 @@ The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the 
 3. Service → **Variables**:
    - `ANTHROPIC_API_KEY`: the agent (chat/WhatsApp) and the offer/review collectors.
    - `CARROCERTO_ADMIN_TOKEN`: a long random password of your own; enables `/api/admin/*` (imports, review queues).
+   - `CARROCERTO_PUBLIC_URL`: the app's address (e.g. `https://carrocerto.up.railway.app`), used in the order links sent to dealers and customers.
+   - `CARROCERTO_DEALER_SLA_HOURS` (optional, default 4): how long a partner dealer has to accept an order before it moves to the next one.
    - `YOUTUBE_API_KEY`: optional; review videos are then refreshed weekly inside the app.
    - Leave `CARROCERTO_SYNTHETIC` unset while there are no licensed market feeds: the used-car valuation runs on a synthetic market and the site says so.
    - `CARROCERTO_VAULT_KEY` and `CARROCERTO_HASH_SALT` are optional: if unset they are generated on first start and kept in `/srv/state/secrets.json`. Back up the volume: losing them makes stored plate hashes unreadable.
@@ -244,3 +246,11 @@ Fallbacks when the Banco Central is unavailable: CDC rate 1.96% a.m., CDI 13.65%
 3. Automaker price feed and promotions; daily catalog updates.
 4. Real credit and insurance quotes (Open Finance / partners).
 5. Postgres, jobs to refit the model on each data load, monitoring of valuation error against reported closed deals.
+
+## Orders at the national price
+
+Customers close the order in the last step at the automaker's national price (official offer when live, else list price), with no haggling.
+The order goes to the nearest partner dealer of the brand (same city, then same state; out-of-area sales share margin under Lei 6.729, art. 5º).
+The dealer opens `/concessionaria/<token>` and accepts the price and the trade-in value (subject to inspection) or refuses; with no answer before
+the deadline the order moves on. Customers follow everything at `/pedido/<id>`. Register partner dealers in `/admin` → "Pedidos e concessionárias parceiras".
+Dealer notifications go out by WhatsApp when it is configured; messages outside a 24 h conversation need an approved Meta template.
