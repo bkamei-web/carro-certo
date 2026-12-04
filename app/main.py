@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from . import db, pricing, rates
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
 from .valuation import engine, ingest
-from . import buy, subscribe
+from . import buy, energy, subscribe
 
 
 DEFAULT_STATE = {
@@ -285,6 +285,7 @@ def simulate(state: dict):
         "rates": {**rate_info, "effective": {k: st["f"][k] for k in ("taxa", "cdi", "promo", "promoEnt", "promoPrazo")}},
         "buy": buy.options(car),
         "subscribe": sub,
+        "energy": energy.charging_options(car, st),
     }
 
 
