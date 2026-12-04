@@ -51,8 +51,17 @@ def _valid_listing(r) -> bool:
             and 0 <= r["km"] < 600_000 and 8_000 <= r["asking_price"] < 3_000_000)
 
 
-def ingest_listings(rows: Iterable[dict], synthetic=False) -> dict:
+def purge_synthetic(con, table: str, families: set) -> int:
+    """Real data replaces the simulated bootstrap: drops synthetic rows of the families a real feed now covers."""
+    if not families:
+        return 0
+    q = ",".join("?" * len(families))
+    return con.execute(f"DELETE FROM {table} WHERE synthetic = 1 AND family_id IN ({q})", sorted(families)).rowcount
+
+
+def ingest_listings(rows: Iterable[dict], synthetic=False, replace_synthetic=False) -> dict:
     stats = {"inserted": 0, "unmatched": 0, "invalid": 0, "duplicates": 0}
+    covered = set()
     with db.session() as con:
         res = FamilyResolver(con)
         for raw in rows:
@@ -76,11 +85,16 @@ def ingest_listings(rows: Iterable[dict], synthetic=False) -> dict:
                                  VALUES (:source,:external_id,:family_id,:version_text,:model_year,:km,:uf,:seller_type,
                                  :asking_price,:listed_on,:delisted_on,:synthetic)""", r)
             stats["inserted" if cur.rowcount else "duplicates"] += 1
+            covered.add(fid)
+        if replace_synthetic and not synthetic:
+            stats["simulated_removed"] = purge_synthetic(con, "listings", covered)
+            stats["families"] = len(covered)
     return stats
 
 
-def ingest_transactions(rows: Iterable[dict], synthetic=False) -> dict:
+def ingest_transactions(rows: Iterable[dict], synthetic=False, replace_synthetic=False) -> dict:
     stats = {"inserted": 0, "unmatched": 0, "invalid": 0}
+    covered = set()
     with db.session() as con:
         res = FamilyResolver(con)
         for raw in rows:
@@ -100,7 +114,24 @@ def ingest_transactions(rows: Iterable[dict], synthetic=False) -> dict:
             con.execute("""INSERT INTO transactions (source, channel, family_id, model_year, km, uf, price, closed_on, synthetic)
                            VALUES (?,?,?,?,?,?,?,?,?)""", r)
             stats["inserted"] += 1
+            covered.add(fid)
+        if replace_synthetic and not synthetic:
+            stats["simulated_removed"] = purge_synthetic(con, "transactions", covered)
+            stats["families"] = len(covered)
     return stats
+
+
+def market_coverage() -> dict:
+    """How much of the market data is real (partner feeds, user reports) versus the simulated bootstrap."""
+    with db.session() as con:
+        out = {}
+        for t in ("listings", "transactions"):
+            real, sim = con.execute(f"SELECT COALESCE(SUM(synthetic=0),0), COALESCE(SUM(synthetic=1),0) FROM {t}").fetchone()
+            fam = con.execute(f"SELECT COUNT(DISTINCT family_id) FROM {t} WHERE synthetic=0").fetchone()[0]
+            srcs = [dict(r) for r in con.execute(f"SELECT source, COUNT(*) n FROM {t} WHERE synthetic=0 GROUP BY source ORDER BY n DESC")]
+            out[t] = {"reais": real, "simulados": sim, "familias_com_dado_real": fam, "fontes": srcs}
+        out["familias"] = con.execute("SELECT COUNT(*) FROM used_families").fetchone()[0]
+    return out
 
 
 def read_csv(text: str) -> list[dict]:

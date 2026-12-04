@@ -368,7 +368,14 @@ def admin_rates_refresh(x_admin_token: str = Header("")):
 async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFile, x_admin_token: str = Header("")):
     _auth(x_admin_token)
     rows = ingest.read_csv((await file.read()).decode("utf-8-sig"))
-    return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows)
+    # a partner feed replaces the simulated rows of every family it covers
+    return (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows, replace_synthetic=True)
+
+
+@app.get("/api/admin/market")
+def admin_market(x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    return ingest.market_coverage()
 
 
 # ---------------- reviews: experts (Autoesporte, Quatro Rodas) and owners (Reclame Aqui) ----------------

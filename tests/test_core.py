@@ -190,3 +190,23 @@ def test_every_claude_schema_stays_within_the_api_union_limit():
         for k, v in vars(mod).items():
             if isinstance(v, dict) and v.get("type") == "object":
                 assert unions(v) <= 16, f"{name}.{k} has {unions(v)} union types"
+
+
+
+def test_partner_feed_replaces_simulated_rows_of_the_families_it_covers(client):
+    from app import db
+    from app.valuation import ingest
+    with db.session() as con:
+        fam = con.execute("SELECT family_id, brand, model FROM used_families LIMIT 1").fetchone()
+        before = con.execute("SELECT COUNT(*) FROM listings WHERE synthetic=1 AND family_id=?", (fam["family_id"],)).fetchone()[0]
+        others = con.execute("SELECT COUNT(*) FROM listings WHERE synthetic=1 AND family_id<>?", (fam["family_id"],)).fetchone()[0]
+    row = {"source": "parceiro_x", "external_id": "T1", "family_id": fam["family_id"], "version": "", "model_year": 2022,
+           "km": 40000, "uf": "SP", "seller_type": "dealer", "asking_price": 80000, "listed_on": "2026-11-01"}
+    res = ingest.ingest_listings([row], replace_synthetic=True)
+    assert res["inserted"] == 1 and res["simulated_removed"] == before and res["families"] == 1
+    cov = ingest.market_coverage()
+    assert cov["listings"]["reais"] >= 1 and any(f["source"] == "parceiro_x" for f in cov["listings"]["fontes"])
+    with db.session() as con:
+        assert con.execute("SELECT COUNT(*) FROM listings WHERE synthetic=1 AND family_id<>?", (fam["family_id"],)).fetchone()[0] == others
+    r = client.get("/api/admin/market", headers={"x-admin-token": "wrong"})
+    assert r.status_code in (403, 503)

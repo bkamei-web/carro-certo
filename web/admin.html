@@ -137,6 +137,27 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
     </section>
 
     <section class="card">
+      <header><div class="grow"><h2>Seminovos: anúncios e vendas reais</h2>
+        <p class="muted small">Os valores de seminovos vêm daqui. Enquanto não houver dado real de um modelo, o app usa dados <b>simulados</b> e avisa o comprador. Um arquivo de parceiro (portal de anúncios, estoque de concessionária, leilão) substitui os simulados de cada modelo que ele cobrir.</p></div>
+        <button class="btn sm" id="mkRefresh">Atualizar</button></header>
+      <div class="small" id="mkCov">Carregando…</div>
+      <div class="imports" style="margin-top:10px">
+        <div class="imp">
+          <h3>Anúncios</h3>
+          <p>CSV com: source, external_id, brand, model, version, model_year, km, uf, seller_type (dealer ou private), asking_price, listed_on, delisted_on.</p>
+          <p><a href="#" class="mkTpl" data-kind="listings">Baixar modelo de arquivo</a></p>
+          <input type="file" accept=".csv,text/csv" id="mkListings"><button class="btn primary mkSend" data-kind="listings">Enviar anúncios</button><div class="result hidden" id="mkOut-listings"></div>
+        </div>
+        <div class="imp">
+          <h3>Vendas fechadas</h3>
+          <p>CSV com: source, channel (private_sale, dealer_tradein, instant_buyer ou auction), brand, model, model_year, km, uf, price, closed_on.</p>
+          <p><a href="#" class="mkTpl" data-kind="transactions">Baixar modelo de arquivo</a></p>
+          <input type="file" accept=".csv,text/csv" id="mkTransactions"><button class="btn primary mkSend" data-kind="transactions">Enviar vendas</button><div class="result hidden" id="mkOut-transactions"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
       <header>
         <div class="grow"><h2>Revisão</h2><p class="muted small">Latin NCAP e Inmetro são decididos sozinhos: fica só o resultado mais recente de cada carro (ano-modelo MY27 antes de MY26, produção atual antes da antiga), com o mesmo tipo de motor. Aqui você só confere ou desfaz.</p></div>
         <button class="btn sm primary" id="resolve" title="Mantém só o resultado mais recente de cada carro e aplica as regras automáticas">Manter só os mais recentes</button>
@@ -224,6 +245,7 @@ async function start() {
   CAT = Object.fromEntries(cat.items.map(c => [c.id, c]));
   await refresh();
   loadSpecs().catch(e => toast(e.message));
+  loadMarket();
 }
 
 async function refresh() {
@@ -449,6 +471,34 @@ $("#specSend").onclick = async () => {
   const out = $("#specOut"); out.className = "result ok";
   await sendSpec(brand, model, f, out);
 };
+const MK_TPL = {
+  listings: "source,external_id,brand,model,version,model_year,km,uf,seller_type,asking_price,listed_on,delisted_on\nparceiro_x,AB123,Chevrolet,Onix,LT 1.0 Turbo,2022,41000,SP,dealer,79900,2026-11-02,\n",
+  transactions: "source,channel,brand,model,model_year,km,uf,price,closed_on\nparceiro_x,dealer_tradein,Chevrolet,Onix,2022,41000,SP,68500,2026-11-10\n"};
+async function loadMarket() {
+  try {
+    const m = await api("/api/admin/market");
+    const line = (t, n) => `<b>${n}:</b> ${m[t].reais.toLocaleString("pt-BR")} reais e ${m[t].simulados.toLocaleString("pt-BR")} simulados · ${m[t].familias_com_dado_real} de ${m.familias} modelos com dado real${m[t].fontes.length ? " · fontes: " + m[t].fontes.map(f => esc(f.source) + " (" + f.n + ")").join(", ") : ""}`;
+    $("#mkCov").innerHTML = line("listings", "Anúncios") + "<br>" + line("transactions", "Vendas");
+  } catch (e) { $("#mkCov").textContent = e.message; }
+}
+$$(".mkTpl").forEach(a => a.onclick = ev => {
+  ev.preventDefault();
+  const url = URL.createObjectURL(new Blob([MK_TPL[a.dataset.kind]], {type: "text/csv"}));
+  const l = document.createElement("a"); l.href = url; l.download = `modelo_${a.dataset.kind}.csv`; l.click(); URL.revokeObjectURL(url);
+});
+$$(".mkSend").forEach(b => b.onclick = async () => {
+  const kind = b.dataset.kind, f = $(kind === "listings" ? "#mkListings" : "#mkTransactions").files[0], out = $("#mkOut-" + kind);
+  if (!f) { toast("Escolha o arquivo CSV."); return; }
+  const fd = new FormData(); fd.append("file", f);
+  out.classList.remove("hidden"); out.textContent = "Enviando…";
+  try {
+    const r = await api(`/api/admin/ingest/${kind}`, {method: "POST", body: fd});
+    out.textContent = `${r.inserted} linhas entraram, ${r.unmatched} de modelos fora do catálogo, ${r.invalid} inválidas` +
+      (r.simulated_removed != null ? `; ${r.simulated_removed} simuladas removidas em ${r.families} modelos.` : ".");
+    await loadMarket();
+  } catch (e) { out.textContent = e.message; }
+});
+$("#mkRefresh").onclick = loadMarket;
 if (TOKEN) start().catch(() => logout());
 </script>
 </body>
