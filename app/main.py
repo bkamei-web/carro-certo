@@ -448,8 +448,11 @@ def admin_reviews_resolve(x_admin_token: str = Header("")):
     """Applies the automatic rules to everything already imported: most recent Latin NCAP result per model, and per
     catalog version the Inmetro row with the same powertrain, engine size and turbo, newest model year first."""
     _auth(x_admin_token)
-    from .reviews import importers
-    return importers.resolve_latest()
+    from .reviews import importers, store as review_store
+    out = importers.resolve_latest()
+    auto = review_store.auto_approve_pending()
+    out.update(avaliacoes_aprovadas=auto["expert"], reclame_aqui_aprovados=auto["consumer"], avaliacoes_na_fila=auto["ficaram_na_fila"])
+    return out
 
 
 # ---------------- official spec sheets (fichas técnicas) ----------------

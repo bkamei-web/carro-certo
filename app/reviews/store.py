@@ -193,16 +193,33 @@ def _hash(row, keys):
     return hashlib.sha1("|".join(_norm(row.get(k)) for k in keys).encode()).hexdigest()[:20]
 
 
-def upsert(kind: str, r: dict, via: str, today: date | None = None) -> dict:
-    """Validates and stores one row. via: 'feed' (curated CSV/partner, approved when clean) or 'search' (always reviewed)."""
+SEARCH_REASON = "encontrado por busca na web: conferir no link antes de aprovar"
+AUTO_MAX_AGE_DAYS = 4 * 365
+
+
+def _same_url(a, b):
+    n = lambda u: (u or "").split("#")[0].rstrip("/").replace("://www.", "://").lower()  # noqa: E731
+    return n(a) == n(b)
+
+
+def upsert(kind: str, r: dict, via: str, today: date | None = None, cited: set | None = None) -> dict:
+    """Validates and stores one row. via: 'feed' (curated CSV/partner, approved when clean) or 'search'. A search result
+    is approved on its own when every check passes and its link is one the web search actually cited (so the page
+    exists on the publication's own domain); anything else waits in the queue."""
     init()
     today = today or date.today()
     row, reasons = (validate_consumer if kind == "consumer" else validate_expert)(r, today)
     if row is None:
         return {"status": "invalid", "reasons": reasons}
     if via == "search":
-        reasons = reasons + ["encontrado por busca na web: conferir no link antes de aprovar"]
+        url = row.get("url") if kind == "expert" else row.get("source_url")
+        if not (url and cited and any(_same_url(url, c) for c in cited)):
+            reasons = reasons + [SEARCH_REASON]
+        elif kind == "expert" and (today - date.fromisoformat(row["published_on"])).days > AUTO_MAX_AGE_DAYS:
+            reasons = reasons + ["publicada há mais de 4 anos"]
     status = "approved" if not reasons else "needs_review"
+    if status == "approved" and via == "search":
+        row["reviewed_by"] = "auto"
     table = "consumer_reputation" if kind == "consumer" else "expert_reviews"
     key = ("source", "brand", "period_end") if kind == "consumer" else ("source", "brand", "model", "version", "published_on", "review_type")
     row.update(hash=_hash(row, key), via=via, status=status, review_reasons=json.dumps(reasons, ensure_ascii=False), captured_on=today.isoformat())
@@ -227,6 +244,27 @@ def ingest_csv(kind: str, text: str, today: date | None = None) -> dict:
         out[res["status"] if res["status"] in out else "needs_review"] += 1
         if res["status"] == "invalid":
             out["errors"].append(f"linha {n}: {'; '.join(res['reasons'])}")
+    return out
+
+
+def auto_approve_pending(today: date | None = None) -> dict:
+    """Approves queued search results whose only open point is 'found by search' and whose link is on the source's own
+    domain (the collector only keeps cited links), recent enough for experts. Everything else stays for a person."""
+    init()
+    today = today or date.today()
+    out = {"consumer": 0, "expert": 0, "ficaram_na_fila": 0}
+    with db.session() as con:
+        for kind, table, url_col in (("consumer", "consumer_reputation", "source_url"), ("expert", "expert_reviews", "url")):
+            for r in con.execute(f"SELECT * FROM {table} WHERE status='needs_review'").fetchall():
+                reasons = json.loads(r["review_reasons"] or "[]")
+                ok = reasons == [SEARCH_REASON] and r[url_col] and _url_ok(r[url_col], r["source"])
+                if ok and kind == "expert":
+                    ok = bool(r["published_on"]) and (today - date.fromisoformat(r["published_on"])).days <= AUTO_MAX_AGE_DAYS
+                if ok:
+                    con.execute(f"UPDATE {table} SET status='approved', reviewed_by='auto' WHERE id=?", (r["id"],))
+                    out[kind] += 1
+                else:
+                    out["ficaram_na_fila"] += 1
     return out
 
 

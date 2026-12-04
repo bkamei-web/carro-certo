@@ -364,7 +364,7 @@ $("#resolve").onclick = async () => {
   const b = $("#resolve"); b.disabled = true;
   try {
     const r = await api("/api/admin/reviews/resolve", {method: "POST"});
-    toast(`Pronto: ${r.seguranca_aprovados} testes de segurança e ${r.consumo_aprovados} consumos em vigor; versões antigas descartadas.`);
+    toast(`Pronto: ${r.seguranca_aprovados} testes de segurança, ${r.consumo_aprovados} consumos, ${r.avaliacoes_aprovadas} avaliações de especialistas e ${r.reclame_aqui_aprovados} notas do Reclame Aqui em vigor. ${r.avaliacoes_na_fila} ficaram para você conferir.`);
     await refresh();
   } catch (e) { toast(e.message); }
   b.disabled = false;

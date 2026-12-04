@@ -70,7 +70,7 @@ def _research_then_extract(client, task, domains, schema):
                                               f"Estruture os achados. Use só URLs citadas."}])
     if resp.stop_reason in ("refusal", "max_tokens"):
         raise RuntimeError(f"extraction stopped: {resp.stop_reason}")
-    return json.loads(next(b.text for b in resp.content if b.type == "text"))
+    return json.loads(next(b.text for b in resp.content if b.type == "text")), set(urls)
 
 
 def collect_consumer(brand: str, client=None) -> dict:
@@ -79,10 +79,10 @@ def collect_consumer(brand: str, client=None) -> dict:
     task = (f"Encontre a página da montadora {brand} (fabricante de carros no Brasil, não concessionárias) no Reclame Aqui e os "
             f"indicadores do período mais recente de 6 meses: nota de reputação, reclamações recebidas, respondidas (%), resolvidas (%), "
             f"voltariam a fazer negócio (%), reclamações avaliadas, nota média do consumidor e tempo médio de resposta. Hoje é {date.today():%d/%m/%Y}.")
-    out = _research_then_extract(client, task, src["domains"], CONSUMER)
+    out, cited = _research_then_extract(client, task, src["domains"], CONSUMER)
     if not out.get("found"):
         return {"status": "not_found"}
-    return store.upsert("consumer", {**out, "source": "reclame_aqui", "brand": brand}, via="search")
+    return store.upsert("consumer", {**out, "source": "reclame_aqui", "brand": brand}, via="search", cited=cited)
 
 
 def collect_expert(brand: str, model: str, client=None) -> list[dict]:
@@ -91,8 +91,8 @@ def collect_expert(brand: str, model: str, client=None) -> list[dict]:
     task = (f"Encontre avaliações, comparativos e testes de longa duração do {brand} {model} vendido no Brasil, publicados nos "
             f"últimos 4 anos, em {', '.join(v['name'] for v in store.SOURCES.values() if v['kind'] == 'expert')}. Para cada um: "
             f"publicação, data, versão testada, nota (e escala) ou posição no comparativo, veredito, prós e contras e link.")
-    out = _research_then_extract(client, task, domains, EXPERT)
-    return [store.upsert("expert", {**r, "brand": brand}, via="search") for r in out["reviews"]]
+    out, cited = _research_then_extract(client, task, domains, EXPERT)
+    return [store.upsert("expert", {**r, "brand": brand}, via="search", cited=cited) for r in out["reviews"]]
 
 
 def main(argv=None):
@@ -109,6 +109,7 @@ def main(argv=None):
     else:
         for b, m in sorted({(c["brand"], c["model"]) for c in cat}):
             print(b, m, collect_expert(b, m))
+    print("aprovadas automaticamente:", store.auto_approve_pending())
 
 
 if __name__ == "__main__":
