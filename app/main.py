@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from . import db, pricing, rates
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
 from .valuation import engine, ingest
-from . import buy, energy, subscribe
+from . import buy, energy, orders, subscribe
 
 
 DEFAULT_STATE = {
@@ -24,7 +24,7 @@ DEFAULT_STATE = {
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": True, "rev": True,
           "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None},
     # None = use live data (Banco Central averages, active automaker campaign or captive bank rate); see rates.py
-    "f": {"desc": 4, "descVista": 2, "taxa": None, "prazo": 48, "promo": None, "promoPrazo": None, "promoEnt": None,
+    "f": {"desc": None, "descVista": 0, "taxa": None, "prazo": 48, "promo": None, "promoPrazo": None, "promoEnt": None,
           "cdi": None, "tarifas": 1200, "escolha": None},
     "c": {**DEFAULT_PRICES, "emplac": 950, "anos": 4, "ipva": None, "seg": 0},
     "q": None,
@@ -51,7 +51,9 @@ def startup():
     from .offers import run as offers_run
     offers_run.start_scheduler()  # weekly crawl of automaker/bank sites when CARROCERTO_OFFER_CRAWL=weekly
     from .reviews import youtube
-    youtube.start_scheduler()  # weekly review-video refresh when YOUTUBE_API_KEY is set
+    youtube.start_scheduler()
+    orders.ensure_schema()
+    orders.start_scheduler()  # moves unanswered orders to the next dealer when the deadline passes  # weekly review-video refresh when YOUTUBE_API_KEY is set
 
 
 @asynccontextmanager
@@ -585,6 +587,158 @@ def chat(x: ChatIn):
         raise HTTPException(429, "Muitas solicitações; tente novamente")
     except (anthropic.APIConnectionError, anthropic.APIStatusError):
         raise HTTPException(502, "Falha ao falar com a API do Claude")
+
+
+# ---------------- order: national price, no haggling; the partner dealer only accepts ----------------
+class OrderIn(BaseModel):
+    state: dict
+    nome: str = Field(min_length=2, max_length=80)
+    contato: str = Field(min_length=6, max_length=120, description="WhatsApp com DDD ou e-mail")
+    cidade: str = Field(min_length=2, max_length=80)
+    consent: bool
+    com_troca: bool = True
+    interesses: list[Literal["recarga", "solar", "seguro", "assinatura"]] = []
+
+
+class DealerAnswer(BaseModel):
+    aceito: bool
+    motivo: str | None = Field(None, max_length=300)
+
+
+def _contact_ok(c: str) -> bool:
+    return "@" in c and "." in c.split("@")[-1] or sum(ch.isdigit() for ch in c) >= 10
+
+
+@app.post("/api/orders")
+def create_order(x: OrderIn):
+    """Closes the order at the automaker's national price. Price, trade-in and payment are recomputed here, never
+    taken from the client, so what the dealer accepts is what the customer saw."""
+    if not x.consent:
+        raise HTTPException(400, "O pedido exige autorização para compartilhar seus dados com a concessionária depois do aceite")
+    if not _contact_ok(x.contato):
+        raise HTTPException(422, "Informe um WhatsApp com DDD ou um e-mail válido")
+    st = copy.deepcopy(x.state or {})
+    st.setdefault("f", {}).update(desc=None, descVista=0)
+    r = simulate(st)
+    car = pricing.car_by_id(r["car"]["id"])
+    preco = buy.national_price(car)
+    u, troca = r["used"], None
+    if x.com_troca and u:
+        ch = u["channels"]["dealer_tradein"]
+        su = (st.get("u") or {})
+        troca = {"descricao": u["label"], "km": su.get("km"), "estado": su.get("estado"), "verificado": bool(su.get("verificado")),
+                 "valor": ch["value"], "saldo_devedor": float(su.get("saldo") or 0), "debitos": float(su.get("debitos") or 0),
+                 "valor_liquido": ch["net"], "condicao": "Sujeito a vistoria; diferenças de estado ajustam o valor por tabela, sem renegociar."}
+    F = r["finance"]
+    o = next(op for op in F["options"] if op["id"] == F["chosen"])
+    pagamento = {"modalidade": o["name"], "entrada": o.get("down"), "parcelas": o.get("n"), "parcela": o.get("parc"), "cet": o.get("cet")}
+    uf = (st.get("p") or {}).get("uf", "SP")
+    emplac = float((st.get("c") or {}).get("emplac") or DEFAULT_STATE["c"]["emplac"])
+    return orders.create(car, preco, emplac, troca, pagamento, uf, x.cidade, x.nome, x.contato, x.interesses)
+
+
+@app.get("/api/orders/{order_id}")
+def get_order(order_id: str):
+    try:
+        return orders.view(order_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_order(order_id: str):
+    try:
+        return orders.cancel(order_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/dealer/offers/{token}")
+def dealer_offer(token: str):
+    try:
+        return orders.dealer_view(token)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.post("/api/dealer/offers/{token}")
+def dealer_answer(token: str, a: DealerAnswer):
+    try:
+        return orders.decide(token, a.aceito, a.motivo)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/api/dealer/offers/{token}/tasks/{task}")
+def dealer_task(token: str, task: str, done: bool = True):
+    """After accepting, the dealer marks inspection, plates and delivery as done."""
+    v = dealer_offer(token)
+    if v["decisao"] != "aceito":
+        raise HTTPException(409, "Só depois do aceite")
+    with db.session() as con:
+        oid = con.execute("SELECT order_id FROM order_offers WHERE token=?", (token,)).fetchone()[0]
+    try:
+        orders.mark_task(oid, task, done)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return orders.dealer_view(token) | {"tarefas": orders.view(oid)["tarefas"]}
+
+
+class DealerIn(BaseModel):
+    nome: str = Field(min_length=2)
+    grupo: str | None = None
+    marcas: str = Field(min_length=2, description="Marcas separadas por vírgula")
+    uf: str = Field(min_length=2, max_length=2)
+    cidade: str = Field(min_length=2)
+    whatsapp: str | None = None
+    email: str | None = None
+    ativo: bool = True
+    id: str | None = None
+
+
+@app.get("/api/admin/dealers")
+def admin_dealers(x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    return orders.list_dealers()
+
+
+@app.post("/api/admin/dealers")
+def admin_add_dealer(d: DealerIn, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    if d.uf.upper() not in IPVA:
+        raise HTTPException(422, "UF inválida")
+    return orders.add_dealer(d.model_dump())
+
+
+@app.get("/api/admin/orders")
+def admin_orders(x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    return orders.admin_list()
+
+
+@app.post("/api/admin/orders/{order_id}/tasks/{task}")
+def admin_task(order_id: str, task: str, done: bool = True, x_admin_token: str = Header("")):
+    _auth(x_admin_token)
+    try:
+        return orders.mark_task(order_id, task, done)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/pedido/{order_id}")
+def order_page(order_id: str):
+    return FileResponse(ROOT / "web" / "pedido.html", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+
+
+@app.get("/concessionaria/{token}")
+def dealer_page(token: str):
+    return FileResponse(ROOT / "web" / "concessionaria.html", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
 @app.get("/")
