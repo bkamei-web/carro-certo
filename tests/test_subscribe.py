@@ -117,8 +117,9 @@ def test_company_purchase_direct_sale_and_lucro_real():
     simples = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "simples", "vd": 10}})
     assert simples["finance"]["P"] == pytest.approx(pf["finance"]["P"] * .9)
     assert simples["cnpj"]["impostos"] is None and simples["cnpj"]["desconto_valor"] == pytest.approx(pf["finance"]["P"] * .1)
-    # the discount belongs to the quoted version only: the ranking and other cars keep the national price
-    assert [r["id"] for r in simples["recs"]][:5] == [r["id"] for r in pf["recs"]][:5]
+    # in the ranking every car gets the same % as an estimate, so a company sees what fits after the discount
+    own_pf = {r["id"]: r["own_month"] for r in pf["recs"]}
+    assert all(r["own_month"] < own_pf[r["id"]] for r in simples["recs"])
     real = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "real"}})
     t = real["cnpj"]["impostos"]
     assert t and t["economia_compra"] > 0 and t["economia_assinatura"] > 0 and t["imposto_ganho_venda"] >= 0

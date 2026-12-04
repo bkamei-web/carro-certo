@@ -68,7 +68,7 @@ def test_expert_matching_by_version_and_model():
     ids = json.loads(row["model_ids"])
     assert ids and all(i.startswith("hy-hb20-") for i in ids) and "hy-hb20s-comfortplus" not in ids and row["version_match"] == 0
     # versions match on whole words: 'AT' is the gearbox of the Platinum, not the 'at' inside 'Platinum'
-    assert store.match_catalog("Hyundai", "HB20", "AT") == (["hy-hb20-platinum"], 1)
+    assert store.match_catalog("Hyundai", "HB20", "AT") == (["hy-hb20-limited-tgdi", "hy-hb20-platinum"], 1)
     assert store.match_catalog("Hyundai", "Creta", "Limited") == (["hy-creta-limited"], 1)
     assert store.match_catalog("Hyundai", "Creta", "Ultimate")[1] == 0  # unknown version: whole model
     assert store.validate_expert(expert(score_raw=None, position=None), TODAY)[0] is None  # no score, no place
@@ -136,7 +136,8 @@ def test_recommendation_uses_reviews_only_when_they_exist():
     st = _state()
     before = {r["id"]: r for r in pricing.recommend(st)}
     assert all(r["reputation"] is None for r in before.values())
-    assert not any(a["nome"].startswith("Avaliações") for a in before["gm-tracker-lt"]["explain"]["attributes"])
+    rev = [a for a in before["gm-tracker-lt"]["explain"]["attributes"] if a["nome"].startswith("Avaliações")]
+    assert len(rev) == 1 and rev[0]["nivel"] == "sem dados"  # the buyer's weight is shown as unused, not silently dropped
     store.upsert("consumer", consumer(brand="Chevrolet", consumer_score=3, solved_pct=40, would_return_pct=30, evaluated=3000), "feed")
     store.upsert("expert", expert(brand="Chevrolet", model="Tracker", score_raw=4), "feed")
     after = {r["id"]: r for r in pricing.recommend(st)}

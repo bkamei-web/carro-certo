@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, UploadFile, Form
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from . import db, pricing, rates
+from . import db, pricing, rates, rental
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR
 from .valuation import engine, ingest
 from . import buy, energy, orders, subscribe
@@ -19,9 +19,9 @@ DEFAULT_STATE = {
     "p": {"comprador": "pf", "regime": "simples", "vd": 0, "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
           "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
                                                        "avaliacoes": 3},
-          "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": 3},
+          "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None},
     "car": None,
-    "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": True, "rev": True,
+    "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": False, "rev": False,
           "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None},
     # None = use live data (Banco Central averages, active automaker campaign or captive bank rate); see rates.py
     "f": {"desc": None, "descVista": 0, "taxa": None, "prazo": 48, "promo": None, "promoPrazo": None, "promoEnt": None,
@@ -253,7 +253,11 @@ def simulate(state: dict):
     st = _merge(copy.deepcopy(DEFAULT_STATE), state)
     if st["p"]["uf"] not in IPVA:
         raise HTTPException(422, "UF inválida")
-    recs = pricing.recommend(st)
+    if st["p"].get("bonus") is None:  # no insurance history given: someone trading a car in usually has one, a first buyer does not
+        st["p"]["bonus"] = 3 if st["u"].get("tem") else 0
+    pre_used = _used_from_state(st)  # the used car's value goes into the down payment that every car's installment is estimated with
+    st["_trade_net"] = pre_used["channels"][st["u"].get("canal") or pre_used["recommended"]]["net"] if pre_used else 0.0
+    recs = pricing.recommend({**st, "_vd_all": True})
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
     st["_vd_car"] = car["id"]  # a direct-sale discount the company was quoted applies to this version only, never to the ranking
@@ -283,12 +287,14 @@ def simulate(state: dict):
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"]),
+        "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
         "limite_assinatura": limits,
         "cnpj": _pj_summary(car, st, sub),
+        "aluguel_app": rental.compare(car, st),
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
-                  "ipva_rate": pricing.ipva_rate(st), "tco": t, "tco_compare": tco_cmp, "subscription_monthly": sub["mensalidade"]},
+                  "ipva_rate": pricing.ipva_rate(st, car), "ipva_regra": pricing.ipva_info(st, car)["regra"], "tco": t, "tco_compare": tco_cmp, "subscription_monthly": sub["mensalidade"]},
         "quotes": pricing.rank_quotes(quotes, st, used),
         "rates": {**rate_info, "effective": {k: st["f"][k] for k in ("taxa", "cdi", "promo", "promoEnt", "promoPrazo")}},
         "buy": buy.options(car),
@@ -299,18 +305,29 @@ def simulate(state: dict):
 
 def _pj_summary(car, st, sub):
     """What buying through the company changes, in plain terms. None for an individual buyer."""
-    if not pricing.is_pj(st):
+    if not pricing.venda_direta(st):
         return None
-    reg = st["p"].get("regime") or "simples"
+    rural = st["p"].get("comprador") == "rural"
+    reg = "rural" if rural else (st["p"].get("regime") or "simples")
     vd = float(st["p"].get("vd") or 0)
     from .buy import national_price
     base = national_price(car)["preco"]
     tax = sub["comparacao"].get("impostos")
-    return {"regime": reg, "regime_nome": pricing.PJ_REGIMES.get(reg, reg), "desconto_pct": vd,
+    avisos = ["Venda direta: o carro fica no nome do comprador por pelo menos 12 meses; vender antes pode gerar cobrança de ICMS (Convênio ICMS 64/2006).",
+              "O carro precisa ser usado na atividade; algumas montadoras reduzem a garantia na venda direta.",
+              "Seguro e IPVA no nome da empresa podem custar diferente; cote no CNPJ." if not rural else
+              "Produtor rural: a montadora pede inscrição estadual de produtor e comprovante da atividade."]
+    if reg == "real":
+        avisos.insert(0, "Carro usado por sócio ou diretor só abate imposto se tiver relação com a atividade da empresa; "
+                         "fora disso a despesa é indedutível e pode ser tratada como remuneração do sócio (Lei 9.249/1995, art. 13). Confirme com o contador.")
+    if not rural:
+        avisos.append("Financiamento no CNPJ: o IOF é o mesmo da pessoa física desde o Decreto 12.499/2025 (0,0082% ao dia + 0,38%). "
+                      "No leasing não há IOF, e no Lucro Real as parcelas do leasing abatem do lucro; peça as duas cotações ao banco.")
+    if rural:
+        avisos.append("Na pessoa física, o produtor pode lançar o veículo usado na atividade no livro-caixa da atividade rural; o app não calcula esse efeito.")
+    return {"regime": reg, "regime_nome": "Produtor rural" if rural else pricing.PJ_REGIMES.get(reg, reg), "rural": rural, "desconto_pct": vd,
             "desconto_valor": base * vd / 100, "preco_base": base, "lucro_real": reg == "real", "impostos": tax,
-            "avisos": ["Venda direta: o carro fica no nome da empresa por pelo menos 12 meses; vender antes pode gerar cobrança de ICMS (Convênio ICMS 64/2006).",
-                       "O carro precisa ser usado na atividade da empresa; algumas montadoras reduzem a garantia na venda direta.",
-                       "Seguro e IPVA no nome da empresa podem custar diferente; cote no CNPJ."]}
+            "avisos": avisos}
 
 
 def _sub_limit(c, st, f_user, trade_net):
@@ -409,6 +426,14 @@ async def admin_ingest(kind: Literal["listings", "transactions"], file: UploadFi
     out = (ingest.ingest_listings if kind == "listings" else ingest.ingest_transactions)(rows, replace_synthetic=True)
     pricing.catalog.cache_clear()  # resale measured from the new listings enters the ranking and costs
     return out
+
+
+@app.post("/api/admin/subscriptions/import")
+async def admin_subscriptions_import(file: UploadFile, x_admin_token: str = Header("")):
+    """Real subscription prices (Localiza, Webmotors, automaker programs) with the monthly km allowance."""
+    _auth(x_admin_token)
+    from . import subscribe
+    return subscribe.import_quotes(ingest.read_csv((await file.read()).decode("utf-8-sig")))
 
 
 @app.get("/api/buy/{car_id}")
@@ -651,9 +676,13 @@ def create_order(x: OrderIn):
         raise HTTPException(422, "Informe um WhatsApp com DDD ou um e-mail válido")
     st = copy.deepcopy(x.state or {})
     st.setdefault("f", {}).update(desc=None, descVista=0)
+    if x.com_troca:  # the used car goes to the dealer: down payment and installment are recomputed with the trade-in value
+        st.setdefault("u", {})["canal"] = "dealer_tradein"
     r = simulate(st)
     car = pricing.car_by_id(r["car"]["id"])
-    preco = buy.national_price(car)
+    preco = dict(buy.national_price(car))
+    if r.get("cnpj") and r["cnpj"]["desconto_pct"] > 0:  # the discount the customer typed, not an official price
+        preco.update(preco=r["finance"]["P"], origem="venda_direta_informada")
     u, troca = r["used"], None
     if x.com_troca and u:
         ch = u["channels"]["dealer_tradein"]

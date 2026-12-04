@@ -72,7 +72,7 @@ def test_latin_ncap_parse_match_and_conflicts():
     assert set(res["conflicts"]) == {"HYUNDAI NOVO HB20", "HYUNDAI HB20"}  # two results for the same model
     safety = importers.safety_for_all()
     # resolved by rule, nobody has to approve: the current-production result wins ('desde' over 'até', 'Novo X' over 'X')
-    assert safety["hy-hb20-sense"]["adult_pct"] == 68
+    assert safety["hy-hb20-comfort"]["adult_pct"] == 68
     assert {"fiat-argo-drive", "fiat-cronos-drive"} <= set(safety) and importers.queue()["safety"] == []
     rejected = importers.queue("rejected")["safety"]
     assert [r["model"] for r in rejected] == ["Hb20"] and rejected[0]["reviewed_by"] == importers.AUTO
@@ -324,7 +324,7 @@ def test_pbev_keeps_newest_model_year_same_engine_and_powertrain():
     assert (car("jeep-renegade-sport")["kml_city"], car("jeep-renegade-sport")["kml_hwy"]) == (10.9, 12.0)  # MY27 over no year
     assert car("gm-onix-base")["kml_hwy"] == 16.3  # aspirated engine for 'Onix 1.0 MT'
     assert car("vw-nivus-comfortline")["kml_city"] == 12.4  # '170 TSI' is a 1.0: never the GTS 1.4
-    assert car("tyt-corolla-gli")["kml_city"] == 11.6        # the hybrid row never goes to the combustion Corolla
+    assert car("tyt-corolla-xei")["kml_city"] == 11.6 and car("tyt-corolla-gli-hev")["kml_city"] == 17.5  # hybrid row stays on the hybrid
     kardians = [c for c in pricing.catalog() if c["model"] == "Kardian"]
     assert kardians and all(c["consumption_source"] == "inmetro_pbev" for c in kardians)  # one row, every trim with that engine
     assert importers.model_year("PREM DM (MY27)") == 27 and importers.model_year("GTS (MY 2026)") == 26 and importers.model_year("X") == 0

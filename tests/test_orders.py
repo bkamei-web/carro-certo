@@ -23,7 +23,7 @@ def _order(client, car, **kw):
 def test_national_price_is_list_price_without_official_offer(client):
     car = _car()
     np = buy.national_price(car)
-    assert np["preco"] <= car["price"] and np["origem"] in ("tabela", "oferta_oficial")
+    assert np["preco"] <= car["price"] and np["origem"] in ("tabela", "oferta_oficial", "estimativa")
 
 
 def test_default_state_has_no_haggling(client):
