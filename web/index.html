@@ -1,3 +1,9 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F2429">
 <title>Carro Certo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -216,6 +222,14 @@ ul.why li b{font-weight:600}
 .verdict{font-size:.72rem;font-weight:600;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--bg) 16%,transparent);white-space:nowrap}
 .verdict.good{background:var(--good);color:#fff}
 .mbar{display:none}
+@media (max-width:600px){
+ header.top{padding-block:14px 10px;gap:10px}
+ .plate{min-width:78px}.plate .code{font-size:15px;padding:3px 6px 2px}
+ .top h1{font-size:1.2rem}
+ .banner{font-size:.78rem;padding:8px 12px}
+ .inp input,.inp select{font-size:16px}
+}
+
 @media (max-width:600px){.top .grow{min-width:0;flex:1 1 60%}.top .tag{font-size:.82rem}.top .linkbtn{order:3}}
 
 @media (max-width:900px){
