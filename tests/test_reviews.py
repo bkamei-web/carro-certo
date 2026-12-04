@@ -226,3 +226,25 @@ def test_autoentusiastas_is_an_expert_source_with_its_domain():
     assert src["kind"] == "expert" and src["domains"] == ["autoentusiastas.com.br"]
     from app.reviews import collect
     assert "autoentusiastas" in collect.EXPERT["properties"]["reviews"]["items"]["properties"]["source"]["enum"]
+
+
+def test_search_results_are_approved_on_their_own_only_with_a_cited_link():
+    url = "https://autoesporte.globo.com/testes/2026/hyundai-creta.ghtml"
+    r = expert(source="autoesporte", url=url, published_on=ago(60), synthetic=0)
+    assert store.upsert("expert", r, "search", TODAY)["status"] == "needs_review"             # no citation
+    assert store.upsert("expert", r, "search", TODAY, cited={url.replace("https://", "https://www.") + "/"})["status"] == "approved"
+    old = expert(source="autoesporte", url=url, published_on=ago(5 * 365), synthetic=0)
+    assert store.upsert("expert", old, "search", TODAY, cited={url})["status"] == "needs_review"  # older than 4 years
+    other = expert(source="autoesporte", url="https://blog.exemplo.com/creta", published_on=ago(90), synthetic=0, version="Platinum")
+    assert store.upsert("expert", other, "search", TODAY, cited={"https://blog.exemplo.com/creta"})["status"] == "needs_review"
+
+
+def test_auto_approve_pending_clears_only_clean_search_results():
+    good = expert(source="quatrorodas", url="https://quatrorodas.abril.com.br/testes/creta/", published_on=ago(100), synthetic=0)
+    store.upsert("expert", good, "search", TODAY)
+    bad = expert(source="quatrorodas", url="https://exemplo.com/creta", published_on=ago(120), synthetic=0, version="Limited")
+    store.upsert("expert", bad, "search", TODAY)
+    out = store.auto_approve_pending(TODAY)
+    assert out["expert"] >= 1 and out["ficaram_na_fila"] >= 1
+    q = store.queue()["expert"]
+    assert any(r["url"] == "https://exemplo.com/creta" for r in q) and not any(r["url"].startswith("https://quatrorodas") for r in q)
