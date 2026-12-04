@@ -1,8 +1,11 @@
 """Notifications to dealers and customers: e-mail (any SMTP provider) and WhatsApp (Meta Cloud API).
 
-E-mail (set all to enable):
-  SMTP_HOST, SMTP_PORT (587 = STARTTLS, 465 = SSL), SMTP_USER, SMTP_PASSWORD, EMAIL_FROM ("Carro Certo <pedidos@seudominio.com.br>")
-  Works with Gmail (app password), Resend, Brevo, SendGrid, Amazon SES and others.
+E-mail, first option configured wins:
+  BREVO_API_KEY + EMAIL_FROM   HTTPS API; the sender address only has to be verified in Brevo (no own domain needed)
+  RESEND_API_KEY + EMAIL_FROM  HTTPS API; needs a verified domain to send to anyone
+  SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM  plain SMTP
+  Railway blocks outbound SMTP below the Pro plan ("Network is unreachable"), so on Hobby use an HTTPS API.
+  EMAIL_FROM: "Carro Certo <pedidos@seudominio.com.br>" or just the address.
 
 WhatsApp (uses WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID from app/whatsapp.py):
   A business-initiated message outside a 24 h conversation only arrives as an approved template (Meta rule).
@@ -28,8 +31,47 @@ def _env(n, d=""):
     return os.environ.get(n, d)
 
 
+def email_provider() -> str | None:
+    if not _env("EMAIL_FROM"):
+        return None
+    if _env("BREVO_API_KEY"):
+        return "brevo"
+    if _env("RESEND_API_KEY"):
+        return "resend"
+    if all(_env(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD")):
+        return "smtp"
+    return None
+
+
 def email_configured() -> bool:
-    return all(_env(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_FROM"))
+    return email_provider() is not None
+
+
+def _sender() -> tuple[str, str]:
+    m = re.match(r"\s*(.*?)\s*<([^>]+)>\s*$", _env("EMAIL_FROM"))
+    return (m.group(1) or "Carro Certo", m.group(2)) if m else ("Carro Certo", _env("EMAIL_FROM").strip())
+
+
+def _http_email(provider: str, to: str, subject: str, text: str) -> tuple[str, bool, str]:
+    import httpx
+    name, addr = _sender()
+    try:
+        if provider == "brevo":
+            r = httpx.post("https://api.brevo.com/v3/smtp/email", timeout=20,
+                           headers={"api-key": _env("BREVO_API_KEY"), "accept": "application/json"},
+                           json={"sender": {"name": name, "email": addr}, "to": [{"email": to.strip()}], "subject": subject, "textContent": text})
+        else:
+            r = httpx.post("https://api.resend.com/emails", timeout=20, headers={"Authorization": f"Bearer {_env('RESEND_API_KEY')}"},
+                           json={"from": f"{name} <{addr}>", "to": [to.strip()], "subject": subject, "text": text})
+    except Exception as e:
+        return ("email", False, f"falha de conexão com {provider}: {type(e).__name__}")
+    if r.status_code >= 400:
+        try:
+            msg = r.json().get("message") or r.text
+        except ValueError:
+            msg = r.text
+        return ("email", False, f"{provider} recusou (HTTP {r.status_code}): {str(msg)[:160]}")
+    return ("email", True, f"enviado via {provider}")
 
 
 def whatsapp_configured() -> bool:
@@ -37,7 +79,7 @@ def whatsapp_configured() -> bool:
 
 
 def status() -> dict:
-    return {"email": email_configured(),
+    return {"email": email_configured(), "email_provider": email_provider(),
             "whatsapp": whatsapp_configured(),
             "whatsapp_templates": {"concessionaria": _env("WHATSAPP_TEMPLATE_DEALER") or None,
                                    "cliente": _env("WHATSAPP_TEMPLATE_CUSTOMER") or None}}
@@ -56,8 +98,11 @@ def phone_e164(s: str | None) -> str | None:
 
 
 def send_email(to: str, subject: str, text: str) -> tuple[str, bool, str]:
-    if not email_configured():
-        return ("email", False, "e-mail não configurado (SMTP_HOST, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM)")
+    provider = email_provider()
+    if not provider:
+        return ("email", False, "e-mail não configurado (BREVO_API_KEY e EMAIL_FROM)")
+    if provider != "smtp":
+        return _http_email(provider, to, subject, text)
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = _env("EMAIL_FROM"), to.strip(), subject
     msg.set_content(text)
@@ -72,6 +117,11 @@ def send_email(to: str, subject: str, text: str) -> tuple[str, bool, str]:
             srv.login(_env("SMTP_USER"), _env("SMTP_PASSWORD"))
             srv.send_message(msg)
         return ("email", True, "enviado")
+    except OSError as e:
+        log.warning("email failed: %s", e)
+        if getattr(e, "errno", None) == 101 or "unreachable" in str(e).lower() or isinstance(e, TimeoutError):
+            return ("email", False, "a Railway bloqueia SMTP abaixo do plano Pro; use BREVO_API_KEY no lugar do SMTP")
+        return ("email", False, f"falha no envio: {type(e).__name__}: {str(e)[:160]}")
     except Exception as e:
         log.warning("email failed: %s", e)
         return ("email", False, f"falha no envio: {type(e).__name__}: {str(e)[:160]}")

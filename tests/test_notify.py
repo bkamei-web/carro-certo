@@ -85,3 +85,25 @@ def test_order_records_notice_for_admin_only(client, monkeypatch):
     assert "não configurado" in client.post(f"/api/admin/dealers/{did}/test", headers=h).json()["resultado"]
     last = next(r for r in client.get("/api/admin/orders", headers=h).json() if r["id"] == o["id"])
     assert last["ultimo_aviso"]["what"].startswith("Aviso à Honda Teste")
+
+
+def test_brevo_preferred_and_railway_smtp_block_explained(monkeypatch):
+    monkeypatch.setenv("EMAIL_FROM", "Carro Certo <pedidos@x.com>")
+    monkeypatch.setenv("BREVO_API_KEY", "k")
+    sent = []
+    monkeypatch.setattr("httpx.post", lambda url, **kw: sent.append((url, kw)) or R(201, {}))
+    ch, ok, d = notify.send_email("loja@y.com", "Assunto", "Texto")
+    assert ok and "brevo" in d and sent[-1][0].endswith("/v3/smtp/email")
+    body = sent[-1][1]["json"]
+    assert body["sender"] == {"name": "Carro Certo", "email": "pedidos@x.com"} and body["to"] == [{"email": "loja@y.com"}]
+    monkeypatch.setattr("httpx.post", lambda url, **kw: R(401, {"message": "Key not found"}))
+    assert "Key not found" in notify.send_email("loja@y.com", "a", "b")[2]
+    monkeypatch.delenv("BREVO_API_KEY")
+    for k, v in {"SMTP_HOST": "smtp.gmail.com", "SMTP_USER": "u", "SMTP_PASSWORD": "p"}.items():
+        monkeypatch.setenv(k, v)
+
+    def blocked(*a, **k):
+        raise OSError(101, "Network is unreachable")
+    monkeypatch.setattr(notify.smtplib, "SMTP", blocked)
+    ch, ok, d = notify.send_email("loja@y.com", "a", "b")
+    assert not ok and "BREVO_API_KEY" in d
