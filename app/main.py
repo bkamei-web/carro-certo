@@ -16,7 +16,7 @@ from . import buy, energy, orders, subscribe
 
 
 DEFAULT_STATE = {
-    "p": {"uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
+    "p": {"comprador": "pf", "regime": "simples", "vd": 0, "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
           "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
                                                        "avaliacoes": 3},
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": 3},
@@ -256,6 +256,7 @@ def simulate(state: dict):
     recs = pricing.recommend(st)
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
+    st["_vd_car"] = car["id"]  # a direct-sale discount the company was quoted applies to this version only, never to the ranking
     f_user = copy.deepcopy(st["f"])
     rate_info = rates.apply_effective(st, car)
     used = _used_from_state(st)
@@ -283,6 +284,7 @@ def simulate(state: dict):
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"]),
         "limite_assinatura": limits,
+        "cnpj": _pj_summary(car, st, sub),
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
@@ -293,6 +295,22 @@ def simulate(state: dict):
         "subscribe": sub,
         "energy": energy.charging_options(car, st),
     }
+
+
+def _pj_summary(car, st, sub):
+    """What buying through the company changes, in plain terms. None for an individual buyer."""
+    if not pricing.is_pj(st):
+        return None
+    reg = st["p"].get("regime") or "simples"
+    vd = float(st["p"].get("vd") or 0)
+    from .buy import national_price
+    base = national_price(car)["preco"]
+    tax = sub["comparacao"].get("impostos")
+    return {"regime": reg, "regime_nome": pricing.PJ_REGIMES.get(reg, reg), "desconto_pct": vd,
+            "desconto_valor": base * vd / 100, "preco_base": base, "lucro_real": reg == "real", "impostos": tax,
+            "avisos": ["Venda direta: o carro fica no nome da empresa por pelo menos 12 meses; vender antes pode gerar cobrança de ICMS (Convênio ICMS 64/2006).",
+                       "O carro precisa ser usado na atividade da empresa; algumas montadoras reduzem a garantia na venda direta.",
+                       "Seguro e IPVA no nome da empresa podem custar diferente; cote no CNPJ."]}
 
 
 def _sub_limit(c, st, f_user, trade_net):

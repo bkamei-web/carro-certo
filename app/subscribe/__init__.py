@@ -59,7 +59,8 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     elif fees:
         fee, origem = fees[0]["mensalidade"], "oficial"
     else:
-        fee, origem = P * ESTIMATE_RATE, "estimativa"
+        from ..buy import national_price  # rental companies price on the market price, not on a company's direct-sale discount
+        fee, origem = national_price(car)["preco"] * ESTIMATE_RATE, "estimativa"
     cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee)
     limit = pricing.subscribe_break_even(car, st, trade_net)
     aviso = {"cotacao": None, "oficial": None,
