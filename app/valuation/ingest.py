@@ -131,6 +131,10 @@ def market_coverage() -> dict:
             srcs = [dict(r) for r in con.execute(f"SELECT source, COUNT(*) n FROM {t} WHERE synthetic=0 GROUP BY source ORDER BY n DESC")]
             out[t] = {"reais": real, "simulados": sim, "familias_com_dado_real": fam, "fontes": srcs}
         out["familias"] = con.execute("SELECT COUNT(*) FROM used_families").fetchone()[0]
+        names = {r["family_id"]: f"{r['brand']} {r['model']}" for r in con.execute("SELECT family_id, brand, model FROM used_families")}
+    from .depreciation import measured
+    out["depreciacao_medida"] = [{"modelo": names.get(k, k), "perda_ano": v["dep_rate"], "anuncios": v["n"]}
+                                 for k, v in sorted(measured().items(), key=lambda kv: names.get(kv[0], kv[0]))]
     return out
 
 

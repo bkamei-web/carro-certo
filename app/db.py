@@ -69,8 +69,33 @@ def load_reference_data(con):
             [[_num(r[c]) for c in cols] for r in rows])
 
 
+def add_missing_families(con):
+    """Every catalog model gets a used-car family, so partner listings of new models (Leapmotor, GAC...) are matched and
+    their resale can be measured. Generated families cover the last three model years until a curated row replaces them."""
+    from .config import REF_YEAR
+    import re
+    known = set()
+    for f in con.execute("SELECT brand, model, aliases FROM used_families"):
+        b = f["brand"].lower().replace("caoa ", "")
+        known.add((b, f["model"].lower()))
+        known.update((b, a.strip().lower()) for a in f["aliases"].split("|"))
+    models = {}
+    for c in con.execute("SELECT brand, model, body, price, dep_rate, brand_origin FROM catalog_versions"):
+        models.setdefault((c["brand"], c["model"]), []).append(dict(c))
+    for (brand, model), vs in models.items():
+        if (brand.lower().replace("caoa ", ""), model.lower()) in known:
+            continue
+        fid = "auto-" + re.sub(r"[^a-z0-9]+", "-", f"{brand} {model}".lower()).strip("-")
+        deps = sorted(v["dep_rate"] for v in vs)
+        con.execute("""INSERT OR REPLACE INTO used_families (family_id, brand, model, body, first_year, last_year, ref_new_price,
+                       dep_rate, brand_origin, aliases) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                    (fid, brand, model, vs[0]["body"], REF_YEAR - 2, REF_YEAR, min(v["price"] for v in vs),
+                     deps[len(deps) // 2], vs[0]["brand_origin"], model.lower()))
+
+
 def init_db():
     with session() as con:
         load_reference_data(con)
+        add_missing_families(con)
         n = con.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
     return n
