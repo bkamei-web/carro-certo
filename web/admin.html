@@ -117,13 +117,13 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
         <button class="btn sm" id="ordRefresh">Atualizar</button></header>
       <div style="overflow-x:auto"><table class="small" style="width:100%;border-collapse:collapse" id="ordTable"></table></div>
       <div class="imp" style="margin-top:12px">
-        <h3>Cadastrar concessionária parceira</h3>
+        <h3 id="dlTitle">Cadastrar concessionária parceira</h3>
         <p>Só entra quem assinou o acordo de vender pelo preço nacional e aceitar a troca calculada pelo Carro Certo.</p>
         <div class="row" style="flex-wrap:wrap;gap:8px">
           <input id="dlNome" placeholder="Nome da loja"><input id="dlGrupo" placeholder="Grupo (opcional)">
           <input id="dlMarcas" placeholder="Marcas, separadas por vírgula"><input id="dlCidade" placeholder="Cidade">
           <input id="dlUf" placeholder="UF" maxlength="2" style="width:60px"><input id="dlZap" placeholder="WhatsApp com DDI e DDD (5511...)">
-          <input id="dlEmail" placeholder="E-mail"><button class="btn primary" id="dlAdd">Cadastrar</button>
+          <input id="dlEmail" placeholder="E-mail"><label class="row small"><input type="checkbox" id="dlAtivo" checked> Ativa</label><button class="btn primary" id="dlAdd">Cadastrar</button><button class="btn hidden" id="dlCancel">Cancelar edição</button>
         </div>
       </div>
       <div style="overflow-x:auto;margin-top:10px"><table class="small" style="width:100%;border-collapse:collapse" id="dlTable"></table></div>
@@ -524,18 +524,39 @@ async function loadOrders() {
     $("#ordTable").innerHTML = `<tr><th style="${th}">Data</th><th style="${th}">Carro</th><th style="${th}">Cliente em</th><th style="${th}">Situação</th><th style="${th}">Concessionária</th><th style="${th}"></th></tr>` +
       (os.length ? os.map(o => `<tr><td style="padding:6px">${dt(o.created_at)}</td><td style="padding:6px">${esc(o.car_label)}</td><td style="padding:6px">${esc(o.cidade)}/${esc(o.uf)}</td><td style="padding:6px">${esc(o.status_texto)}</td><td style="padding:6px">${esc(o.concessionaria || "—")}</td><td style="padding:6px"><a href="/pedido/${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Abrir</a></td></tr>`).join("")
         : `<tr><td colspan="6" style="padding:6px" class="muted">Nenhum pedido ainda.</td></tr>`);
-    $("#dlTable").innerHTML = `<tr><th style="${th}">Concessionária</th><th style="${th}">Marcas</th><th style="${th}">Cidade</th><th style="${th}">Contato</th></tr>` +
-      (ds.length ? ds.map(d => `<tr><td style="padding:6px">${esc(d.nome)}${d.grupo ? ` <span class="muted">(${esc(d.grupo)})</span>` : ""}</td><td style="padding:6px">${esc(d.marcas)}</td><td style="padding:6px">${esc(d.cidade)}/${esc(d.uf)}</td><td style="padding:6px">${esc(d.whatsapp || d.email || "—")}</td></tr>`).join("")
-        : `<tr><td colspan="4" style="padding:6px" class="muted">Nenhuma concessionária cadastrada: os pedidos ficam com a equipe até a primeira parceria.</td></tr>`);
+    $("#dlTable").innerHTML = `<tr><th style="${th}">Concessionária</th><th style="${th}">Marcas</th><th style="${th}">Cidade</th><th style="${th}">Contato</th><th style="${th}">Situação</th><th style="${th}"></th></tr>` +
+      (ds.length ? ds.map(d => `<tr${d.ativo ? "" : ' class="muted"'}><td style="padding:6px">${esc(d.nome)}${d.grupo ? ` <span class="muted">(${esc(d.grupo)})</span>` : ""}</td><td style="padding:6px">${esc(d.marcas)}</td><td style="padding:6px">${esc(d.cidade)}/${esc(d.uf)}</td><td style="padding:6px">${esc([d.whatsapp, d.email].filter(Boolean).join(" · ") || "—")}</td><td style="padding:6px">${d.ativo ? "Ativa" : "Desativada"}</td><td style="padding:6px"><button class="btn sm dlEdit" data-id="${esc(d.id)}">Editar</button></td></tr>`).join("")
+        : `<tr><td colspan="6" style="padding:6px" class="muted">Nenhuma concessionária cadastrada: os pedidos ficam com a equipe até a primeira parceria.</td></tr>`);
+    DEALERS = Object.fromEntries(ds.map(d => [d.id, d]));
+    $$(".dlEdit").forEach(b => b.onclick = () => editDealer(b.dataset.id));
   } catch (e) { $("#ordTable").innerHTML = `<tr><td>${esc(e.message)}</td></tr>`; }
 }
+let DEALERS = {}, EDITING = null;
+const DL_FIELDS = [["#dlNome", "nome"], ["#dlGrupo", "grupo"], ["#dlMarcas", "marcas"], ["#dlCidade", "cidade"], ["#dlUf", "uf"], ["#dlZap", "whatsapp"], ["#dlEmail", "email"]];
+function editDealer(id) {
+  const d = DEALERS[id]; if (!d) return;
+  EDITING = id;
+  DL_FIELDS.forEach(([sel, k]) => $(sel).value = d[k] || "");
+  $("#dlAtivo").checked = !!d.ativo;
+  $("#dlTitle").textContent = "Editar " + d.nome; $("#dlAdd").textContent = "Salvar alterações"; $("#dlCancel").classList.remove("hidden");
+  $("#dlNome").scrollIntoView({behavior: "smooth", block: "center"}); $("#dlNome").focus();
+}
+function resetDealerForm() {
+  EDITING = null; DL_FIELDS.forEach(([sel]) => $(sel).value = ""); $("#dlAtivo").checked = true;
+  $("#dlTitle").textContent = "Cadastrar concessionária parceira"; $("#dlAdd").textContent = "Cadastrar"; $("#dlCancel").classList.add("hidden");
+}
+$("#dlCancel").onclick = resetDealerForm;
 $("#ordRefresh").onclick = loadOrders;
 $("#dlAdd").onclick = async () => {
   const body = {nome: $("#dlNome").value.trim(), grupo: $("#dlGrupo").value.trim() || null, marcas: $("#dlMarcas").value.trim(),
-    cidade: $("#dlCidade").value.trim(), uf: $("#dlUf").value.trim().toUpperCase(), whatsapp: $("#dlZap").value.trim() || null, email: $("#dlEmail").value.trim() || null};
+    cidade: $("#dlCidade").value.trim(), uf: $("#dlUf").value.trim().toUpperCase(), whatsapp: $("#dlZap").value.trim() || null, email: $("#dlEmail").value.trim() || null, ativo: $("#dlAtivo").checked};
   if (!body.nome || !body.marcas || !body.cidade || body.uf.length !== 2) { toast("Preencha nome, marcas, cidade e UF."); return; }
-  try { await api("/api/admin/dealers", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-    toast("Concessionária cadastrada."); ["#dlNome","#dlGrupo","#dlMarcas","#dlCidade","#dlUf","#dlZap","#dlEmail"].forEach(i => $(i).value = ""); loadOrders();
+  if (EDITING && !body.ativo && DEALERS[EDITING].ativo && !confirm("Desativar esta concessionária? Os pedidos esperando a resposta dela vão para a próxima.")) return;
+  try {
+    const r = await api(EDITING ? "/api/admin/dealers/" + encodeURIComponent(EDITING) : "/api/admin/dealers",
+      {method: EDITING ? "PUT" : "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    toast(EDITING ? (r.pedidos_redirecionados ? `Alterações salvas; ${r.pedidos_redirecionados} pedido(s) enviados à próxima concessionária.` : "Alterações salvas.") : "Concessionária cadastrada.");
+    resetDealerForm(); loadOrders();
   } catch (e) { toast(e.message); }
 };
 if (TOKEN) start().catch(() => logout());

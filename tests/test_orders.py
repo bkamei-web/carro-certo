@@ -106,3 +106,23 @@ def test_cancel(client):
 
 def test_pages_are_served(client):
     assert client.get("/pedido/abc").status_code == 200 and client.get("/concessionaria/abc").status_code == 200
+
+
+def test_admin_edits_and_deactivates_dealer(client, monkeypatch):
+    monkeypatch.setattr("app.main.ADMIN_TOKEN", "t")
+    h = {"x-admin-token": "t"}
+    brand = "Toyota"
+    base = {"nome": "Toyota Norte", "marcas": brand, "uf": "SP", "cidade": "Campinas"}
+    a = client.post("/api/admin/dealers", json=base, headers=h).json()["id"]
+    b = client.post("/api/admin/dealers", json={**base, "nome": "Toyota Sul", "cidade": "Sorocaba"}, headers=h).json()["id"]
+    r = client.put(f"/api/admin/dealers/{a}", json={**base, "nome": "Toyota Norte Matriz", "whatsapp": "5519988887777"}, headers=h)
+    assert r.status_code == 200 and r.json()["pedidos_redirecionados"] == 0
+    d = next(x for x in client.get("/api/admin/dealers", headers=h).json() if x["id"] == a)
+    assert d["nome"] == "Toyota Norte Matriz" and d["whatsapp"] == "5519988887777" and d["created_at"]
+    o = _order(client, _car(brand)).json()
+    assert o["concessionaria"]["nome"] == "Toyota Norte Matriz"
+    r = client.put(f"/api/admin/dealers/{a}", json={**base, "ativo": False}, headers=h).json()
+    assert r["pedidos_redirecionados"] == 1
+    assert client.get(f"/api/orders/{o['id']}").json()["concessionaria"]["nome"] == "Toyota Sul"
+    assert client.put("/api/admin/dealers/nao-existe", json=base, headers=h).status_code == 404
+    assert client.put(f"/api/admin/dealers/{b}", json={**base, "uf": "XX"}, headers=h).status_code == 422

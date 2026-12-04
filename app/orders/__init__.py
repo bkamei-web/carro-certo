@@ -98,6 +98,29 @@ def add_dealer(d: dict) -> dict:
     return {"id": did}
 
 
+def update_dealer(did: str, d: dict) -> dict:
+    """Edit a partner dealer. Deactivating it hands its unanswered orders to the next dealer right away."""
+    ensure_schema()
+    marcas = d["marcas"] if isinstance(d["marcas"], str) else ",".join(d["marcas"])
+    with db.session() as con:
+        cur = con.execute("""UPDATE dealers SET nome=?, grupo=?, marcas=?, uf=?, cidade=?, whatsapp=?, email=?, ativo=? WHERE id=?""",
+                          (d["nome"], d.get("grupo"), marcas, d["uf"].upper(), d["cidade"], d.get("whatsapp"), d.get("email"),
+                           1 if d.get("ativo", True) else 0, did))
+        if not cur.rowcount:
+            raise LookupError("Concessionária não encontrada")
+        moved = []
+        if not d.get("ativo", True):
+            now = _iso(_now())
+            moved = [r[0] for r in con.execute("SELECT order_id FROM order_offers WHERE dealer_id=? AND decision IS NULL", (did,))]
+            con.execute("UPDATE order_offers SET decision='expirado', decided_at=?, motivo='Concessionária desativada' "
+                        "WHERE dealer_id=? AND decision IS NULL", (now, did))
+            for oid in moved:
+                _event(con, oid, "Concessionária desativada; pedido segue para a próxima")
+    for oid in moved:
+        route(oid)
+    return {"id": did, "pedidos_redirecionados": len(moved)}
+
+
 def list_dealers() -> list[dict]:
     ensure_schema()
     with db.session() as con:
