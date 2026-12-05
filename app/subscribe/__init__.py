@@ -164,11 +164,15 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     return {"programas": progs, "mensalidade": fee, "oficial": origem == "oficial", "origem": origem,
             "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
             "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito,
-            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": d.get("investimento_pj") if pricing.is_pj(st) else d.get("investimento"),
+            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": (d.get("investimento_pj") if st["p"].get("regime") in ("real", "presumido") else
+                                {**d.get("investimento_pj", {}), "aviso": "Simulação com o CDI líquido de IR, não é recomendação de investimento."})
+                               if pricing.is_pj(st) else d.get("investimento"),
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso, "franquia": franquia,
             "prazo_contrato": contrato, "reajuste_aviso": "Depois do contrato a mensalidade é renovada com reajuste; a comparação assume 6% ao ano.",
             "outra_versao": {"versao": outra["versao"], "mensalidade": outra["mensalidade"], "programa": outra["programa"]} if outra and origem != "oficial" else None,
-            "mostrar": not ((pricing.venda_direta(st) and veredito == "comprar") or st["p"].get("uso") == "terra" or km_user > 3000),
+            "mostrar": not ((pricing.venda_direta(st) and (veredito == "comprar" or (origem == "estimativa" and limit is not None
+                                                                                       and base_price * MARKET_LOW > limit)))
+                            or st["p"].get("uso") == "terra" or km_user > 3000),
             "pct_renda": (fee + cmp["fuel_month"]) / st["p"]["renda"] if st["p"].get("renda") else None,
             "tendencia": None if origem != "estimativa" or not limit else
                          "assinar" if base_price * MARKET_HIGH <= limit else "comprar" if base_price * MARKET_LOW >= limit else "depende"}

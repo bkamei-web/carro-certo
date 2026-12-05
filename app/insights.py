@@ -37,8 +37,7 @@ def terms(car, st, trade_net):
 def unlock(recs, st, trade_net):
     """When the best match breaks a stated limit, say what would make a car that fits the rest of the profile possible:
     a longer term, a bigger down payment, or subscribing."""
-    top = recs[0]
-    if top["dentro_do_perfil"]:
+    if any(r["dentro_do_perfil"] for r in recs[:5]):  # something near the top already fits everything
         return None
     pay = ("Parcela estimada", "Custa ", "Sai do bolso")
     soft = ("Sem tomada em casa", "É automático")
@@ -53,6 +52,8 @@ def unlock(recs, st, trade_net):
     s_all = {**st, "_vd_all": True}
     emp = st["c"].get("emplac") or 0
     need = lambda r: pricing.neg_price(pricing.car_by_id(r["id"]), s_all) + emp - down  # noqa: E731
+    orc = st["p"].get("orc") or 0
+    only_money = [r for r in only_money if not orc or r["preco_efetivo"] <= orc * 1.3] or only_money  # the smallest change first
     fits72 = [r for r in only_money if need(r) <= 0 or not lim or pricing.loan(need(r), i, 72, _fees(st))["parc"] <= lim]
     if fits72:  # the best match that a longer term alone makes possible
         best = max(fits72, key=lambda r: (r["explain"]["priority_score"], -r["own_month"]))
@@ -88,6 +89,13 @@ def unlock(recs, st, trade_net):
 def used_instead(car, st):
     """The same model two years old: price from the depreciation curve, financed at the used-car rate, and its monthly cost
     over the same horizon. A rough guide, not an offer."""
+    import csv
+    first = None
+    for r in csv.DictReader(open(pricing.DATA_DIR / "used_families.csv", encoding="utf-8")):
+        if r["brand"].lower() == car["brand"].lower() and r["model"].lower() == car["model"].lower():
+            first = int(r["first_year"] or 0) or None
+    if first is None or first > 2024:  # no two-year-old car of this model exists yet (or we do not know it)
+        return None
     N = int(st["c"].get("anos") or 4)
     M = pricing.market_price(car, st)
     dep = car["dep_rate"]
@@ -105,7 +113,8 @@ def used_instead(car, st):
         cap += v * r
         v *= 1 - dep
     resale = v * .95 * pricing.km_resale_factor(st, N)
-    own = (U - resale + cap + run) / (12 * N)
+    lost = pricing.charge_hours(car, st["p"]) * 30 * 12 * N if car["fuel"] == "ev" and not st["p"].get("recarga") and st["p"].get("app") else 0.0
+    own = (U - resale + cap + run + lost) / (12 * N)
     new_own = pricing.own_cost_month(car, st)
     return {"modelo": f"{car['brand']} {car['model']}", "ano": "2 anos de uso", "preco": U, "parcela": l["parc"] if l else 0,
             "taxa": i, "custo_mes": own, "custo_mes_novo": new_own, "economia_mes": new_own - own,
@@ -136,6 +145,7 @@ def versions(car, st, recs):
             pays = -dp / df
         out.append({"id": c["id"], "versao": c["version"], "combustivel": pricing.fuel_label(c), "dif_preco": dp, "dif_combustivel_mes": df,
                     "cambio": "automático" if c["trans"] == "auto" else "manual", "cv": c["hp"], "dif_cv": c["hp"] - car["hp"],
+                    "lugares": c["seats"], "carga_l": c["trunk_l"],
                     "dif_custo_mes": by_id[c["id"]]["own_month"] - by_id[car["id"]]["own_month"] if car["id"] in by_id else None,
                     "meses_para_pagar": pays})
     concl = None
@@ -153,8 +163,13 @@ def versions(car, st, recs):
         x = min(cheaper, key=lambda x: x["dif_custo_mes"])
         concl = f"A versão {x['versao']} custa menos para comprar e para ter: {abs(x['dif_custo_mes']):,.0f} reais por mês a menos.".replace(",", ".")
     if not concl and out and all(abs(x["dif_combustivel_mes"]) < 30 for x in out):
-        concl = ("As outras versões gastam o mesmo combustível: a diferença de preço compra equipamentos e acabamento, não economia. "
+        concl = ("As outras versões gastam quase o mesmo combustível: a diferença de preço compra equipamentos e acabamento, não economia. "
                  "Compare pelo que você vai usar no dia a dia.")
+    for x in out:
+        if x["lugares"] != car["seats"]:
+            concl = (concl or "") + (f" A {x['versao']} tem {x['lugares']} lugares e {x['carga_l']} L de "
+                                     + ("caçamba" if car["body"] in ("picape", "picapem") else "porta-malas")
+                                     + f" (esta: {car['seats']} lugares e {car['trunk_l']} L).")
     extra = []
     if car["body"] in ("picape", "picapem"):
         die = [x for x in out if "diesel" in x["combustivel"].lower()]
@@ -166,21 +181,41 @@ def versions(car, st, recs):
         elif car["fuel"] == "diesel":
             extra.append("Diesel: mais torque com carga e reboque, e revenda melhor nas regiões agrícolas; a manutenção é mais cara que a do flex.")
     if car["fuel"] in ("ice",) and not any(x["combustivel"].lower().startswith(("híbrido", "elétrico", "plug")) for x in out):
-        hyb = [r for r in recs if r["body"] == car["body"] and r["fuel"] in ("hev", "phev") and r["id"] != car["id"]]
+        weak = lambda r: any(at["peso"] >= 4 and at["nivel"] == "fraco" for at in r["explain"]["attributes"])  # noqa: E731
+        hyb = [r for r in recs if r["body"] == car["body"] and r["fuel"] in ("hev", "phev") and r["id"] != car["id"] and not weak(r)]
         if hyb:
             h = min(hyb, key=lambda r: r["own_month"])
             me = by_id.get(car["id"])
             if me:
                 d = h["own_month"] - me["own_month"]
-                extra.append(f"Híbrido do mesmo tipo: o {h['brand']} {h['model']} custa {pricing._brl(abs(d))}/mês "
-                             + ("a mais" if d > 0 else "a menos") + " para ter, contando combustível e perda de valor.")
-    turbo = [x for x in out if (("turbo" in x["versao"].lower() or "tsi" in x["versao"].lower() or "tgdi" in x["versao"].lower())
-                                != any(t in car["version"].lower() for t in ("turbo", "tsi", "tgdi")))]
+                kind = "plug-in" if h["fuel"] == "phev" else "híbrido"
+                notes = [w for w in h["warn"] if w.startswith(("Custa ", "Plug-in sem tomada", "Parcela estimada"))][:1]
+                extra.append(f"Híbrido do mesmo tipo: o {h['brand']} {h['model']} {h['version']} ({kind}) custa {pricing._brl(abs(d))}/mês "
+                             + ("a mais" if d > 0 else "a menos") + " para ter, contando combustível e perda de valor"
+                             + (f"; {notes[0][0].lower() + notes[0][1:]}" if notes else "") + ".")
+    import re
+    is_turbo = lambda v: bool(re.search(r"turbo|tsi|tgdi|\bt\d{3}\b|\bthp\b|\btgi\b|\becoboost\b", v.lower()))  # noqa: E731
+    cat = {c["id"]: c for c in pricing.catalog()}
+    turbo = [x for x in out if is_turbo(x["versao"]) != is_turbo(car["version"]) and x["dif_cv"] != 0
+             and cat[x["id"]]["fuel"] == car["fuel"]]
     if turbo:
         x = turbo[0]
         extra.append(f"Turbo x aspirado: a {x['versao']} tem {x['cv']} cv ({'+' if x['dif_cv'] >= 0 else '−'}{abs(x['dif_cv'])} cv) e custa "
                      f"{pricing._brl(abs(x['dif_preco']))} {'a mais' if x['dif_preco'] > 0 else 'a menos'}; o turbo dá mais força em subida "
                      "e ultrapassagem e costuma gastar parecido na estrada.")
+    elif is_turbo(car["version"]) and car["trans"] == "auto":  # no aspirated sibling: the closest aspirated automatic of the same type
+        asp = [r for r in recs if r["body"] == car["body"] and r["trans"] == "auto" and r["fuel"] == car["fuel"]
+               and not is_turbo(r["version"]) and r["id"] != car["id"]]
+        me = by_id.get(car["id"])
+        if asp and me:
+            a = min(asp, key=lambda r: abs(r["price"] - car["price"]))
+            d = me["own_month"] - a["own_month"]
+            extra.append(f"Turbo x aspirado: o {a['brand']} {a['model']} {a['version']} ({a['hp']} cv, aspirado) custa "
+                         f"{pricing._brl(abs(car['price'] - a['price']))} {'a menos' if a['price'] < car['price'] else 'a mais'} e "
+                         f"{pricing._brl(abs(d))}/mês {'a menos' if d > 0 else 'a mais'} para ter; o turbo ({car['hp']} cv) "
+                         "dá mais fôlego com o carro cheio e em subida.")
+    if p.get("uso") == "terra" and car["body"] in ("picape", "picapem") and concl and "4x4" not in car["version"].upper():
+        concl += " Atenção: esta versão é 4x2; em barro e subida de terra a tração 4x4 faz diferença."
     return {"base": car["version"], "opcoes": out, "conclusao": concl, "extras": extra}
 
 
@@ -197,11 +232,15 @@ def trip(car, st, km=200):
     total = km * 2
     out = {"km": km, "km_total": total}
     bag = ""
-    if people >= 4 and car.get("trunk_l"):
-        bags = int(car["trunk_l"] // 70)  # a medium suitcase is about 60-70 litres
-        bag = (f" Bagagem: o {'porta-malas' if car['body'] not in ('picape', 'picapem') else 'espaço de carga'} de {car['trunk_l']} L leva "
-               f"umas {bags} malas médias" + (f"; para {people} pessoas por vários dias fica apertado, pense em bagageiro de teto." if bags < people
-                                              else f", o bastante para {people} pessoas."))
+    trunk = car.get("trunk_l") or 0
+    if people >= 6 and car.get("seats", 5) >= 7:  # with the third row in use the boot is what is left behind it
+        trunk = (pricing._seven_seats().get(car["id"]) or {}).get("trunk7") or int(trunk * .35)
+    if people >= 4 and trunk:
+        bags = int(trunk // 100)  # a medium suitcase takes ~65 L, but shapes waste space: ~100 L each in practice
+        bag = (f" Bagagem: o {'porta-malas' if car['body'] not in ('picape', 'picapem') else 'espaço de carga'} de {trunk} L"
+               + (" (com todos os lugares ocupados)" if trunk != car.get("trunk_l") else "") + f" leva umas {bags} malas médias"
+               + (f"; para {people} pessoas numa viagem longa fica apertado: use bolsas macias ou bagageiro de teto." if bags < people
+                  else f", uma por pessoa; para mais de uma semana, prefira bolsas macias."))
     serra = " Em serra, conte com 10% a 20% a mais de consumo."
     if car["fuel"] == "ev":
         rng = (car.get("ev_range_km") or 250) * .8  # highway speed takes about 20% of the official range

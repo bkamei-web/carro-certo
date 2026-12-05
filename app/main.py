@@ -343,7 +343,13 @@ def simulate(state: dict):
     monthly["total"] = sum(monthly.values())
     t = pricing.tco(car, st, trade_net)
     pick = [x for x in (st.get("comparar") or []) if pricing.car_by_id(x) and x != car["id"]][:3]
-    compare = [car["id"]] + (pick or [r["id"] for r in recs if r["id"] != car["id"]][:3])
+    seen_m = {(car["brand"], car["model"])}
+    best_per_model = []
+    for r in recs:  # the best version of each other model, like the list of cars
+        if (r["brand"], r["model"]) not in seen_m:
+            seen_m.add((r["brand"], r["model"]))
+            best_per_model.append(r["id"])
+    compare = [car["id"]] + (pick or best_per_model[:3])
     tco_cmp = [_tco_for(pricing.car_by_id(cid), st, f_user, trade_net) for cid in compare]
     quotes = st["q"] or _seed_quotes(car, st, used)
     rec_car = next(r for r in recs if r["id"] == car["id"])
@@ -372,7 +378,7 @@ def simulate(state: dict):
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
                   "precos_uf": precos_uf, "precos": {k: st["c"][k] for k in ("gas", "eta", "die")},
-                  "ipva_rate": pricing.ipva_rate(st, car), "ipva_regra": pricing.ipva_info(st, car)["regra"], "tco": t, "tco_compare": tco_cmp, "subscription_monthly": sub["mensalidade"]},
+                  "ipva_rate": pricing.ipva_rate(st, car), "ipva_regra": pricing.ipva_info(st, car)["regra"], "ipva_depois": pricing.ipva_year(st, car, 2) if pricing.ipva_year(st, car, 2) != pricing.ipva_year(st, car, 1) else None, "tco": t, "tco_compare": tco_cmp, "subscription_monthly": sub["mensalidade"]},
         "quotes": pricing.rank_quotes(quotes, st, used),
         "rates": {**rate_info, "effective": {k: st["f"][k] for k in ("taxa", "cdi", "promo", "promoEnt", "promoPrazo")}},
         "buy": buy.options(car),
@@ -437,16 +443,19 @@ def _pj_summary(car, st, sub, trade_net=0.0):
               "O carro precisa ser usado na atividade; algumas montadoras reduzem a garantia na venda direta.",
               "Seguro e IPVA no nome da empresa podem custar diferente; cote no CNPJ." if not rural else
               "Produtor rural: a montadora pede inscrição estadual de produtor e comprovante da atividade; algumas exigem a inscrição ativa há um tempo mínimo (muitas vezes 12 meses). Confirme antes de pedir."]
+    if reg == "presumido":
+        avisos.insert(0, "No Lucro Presumido o imposto é calculado sobre o faturamento: o carro não abate IRPJ nem CSLL. "
+                         "Se a empresa vender o carro por mais do que pagou, o ganho entra na base de cálculo.")
     if reg == "real":
         avisos.insert(0, "Carro usado por sócio ou diretor só abate imposto se tiver relação com a atividade da empresa; "
                          "fora disso a despesa é indedutível e pode ser tratada como remuneração do sócio (Lei 9.249/1995, art. 13). Confirme com o contador.")
     if not rural:
         avisos.append("Financiamento no CNPJ: o IOF é o mesmo da pessoa física desde o Decreto 12.499/2025 (0,0082% ao dia + 0,38%). "
-                      "No leasing não há IOF, e no Lucro Real as parcelas do leasing abatem do lucro; peça as duas cotações ao banco.")
+                      "No leasing não há IOF" + (", e no Lucro Real as parcelas abatem do lucro (mas a empresa não deprecia o carro)" if reg == "real" else "") + "; peça as duas cotações ao banco.")
     if rural:
         avisos.append("Na pessoa física, o produtor pode lançar o veículo usado na atividade no livro-caixa da atividade rural; o app não calcula esse efeito.")
     if not rural:
-        avisos.append("Uso pessoal: o carro da empresa pode ser usado pelo sócio fora do expediente, mas o que for pessoal não abate "
+        avisos.append("Uso pessoal: o carro " + ("do MEI pode ser usado pelo titular" if reg == "mei" else "da empresa pode ser usado pelo sócio") + " fora do expediente, mas o que for pessoal não abate "
                       "imposto e multas vão para o CNPJ, que indica quem dirigia. Combine as regras com o contador.")
         if reg != "mei":
             avisos.append("Se o seu carro atual está no seu CPF, o dinheiro da venda entra na empresa como aporte do sócio; registre na contabilidade.")

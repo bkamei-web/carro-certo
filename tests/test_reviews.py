@@ -78,8 +78,8 @@ def test_expert_matching_by_version_and_model():
 
 def test_expert_score_rules():
     assert ranking.expert_score_0_10({"score_raw": 4, "score_scale": 5}) == 8
-    assert ranking.expert_score_0_10({"score_raw": None, "position": 1, "n_compared": 3}) == 10
-    assert ranking.expert_score_0_10({"score_raw": None, "position": 3, "n_compared": 3}) == 6
+    assert ranking.expert_score_0_10({"score_raw": None, "position": 1, "n_compared": 3}) == 8.5
+    assert ranking.expert_score_0_10({"score_raw": None, "position": 3, "n_compared": 3}) == 6  # a ranking is not a grade: 1st of n = 8,5
     for kw in [dict(model="Creta", version="Platinum", score_raw=9.5, published_on=ago(60)),
                dict(model="Creta", source="autoesporte", url="https://autoesporte.globo.com/x", score_raw=8.5, published_on=ago(120)),
                dict(model="Creta", score_raw=3, published_on=ago(5 * 365)),  # older than 48 months: ignored
@@ -87,7 +87,7 @@ def test_expert_score_rules():
         assert store.upsert("expert", expert(**kw), "feed", TODAY)["status"] == "approved"
     idx = ranking.build(TODAY)["cars"]
     plat, comf = idx["hy-creta-platinum"]["especialistas"], idx["hy-creta-comfort"]["especialistas"]
-    assert plat["avaliacoes"] == 2 and comf["avaliacoes"] == 1  # the version-specific test only counts for Platinum
+    assert plat["avaliacoes"] == 2 and comf["avaliacoes"] == 2  # a version test also counts, with less weight, for the other versions
     assert plat["nota"] > comf["nota"]
     # shrinkage: one review moves the score toward its value but stays between it and the rivals' average
     assert 6 < idx["gm-tracker-lt"]["especialistas"]["nota_ajustada"] < comf["nota"]
@@ -175,7 +175,7 @@ def test_api_and_admin(monkeypatch):
     r = c.post("/api/admin/reviews/ingest/expert", files={"file": ("e.csv", tpl)}, headers={"x-admin-token": "t"}).json()
     assert r["approved"] == 2 and not r["errors"]
     rk = c.get("/api/reviews/ranking?body=suv").json()
-    assert rk["ranking"][0]["car_id"] == "gm-tracker-premier"
+    assert rk["ranking"][0]["car_id"].startswith("gm-tracker")  # a test of the model counts for every version of it
     assert rk["ranking"][0]["especialistas"]["itens"][0]["sintetico"] is True
     assert c.get("/api/reviews/gm-tracker-premier").json()["reputation"]["especialistas"]["avaliacoes"] == 1
     assert c.get("/api/reviews/nao-existe").status_code == 404
