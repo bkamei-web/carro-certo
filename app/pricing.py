@@ -981,6 +981,8 @@ def recommend(st):
             warn.append("3ª fileira serve só para crianças, segundo testes da imprensa")
         if p.get("app") and (c["model"] in UBER_COMFORT_OUT or f"{c['brand']} {c['model']}" in UBER_COMFORT_OUT):
             warn.append("Fora da lista do Uber Comfort em 2026: só roda como UberX")
+        if p["pessoas"] >= 5 and c["model"] in MINICARS:
+            warn.append("Banco traseiro estreito: três adultos atrás vão apertados")
         if c["ins_factor"] >= 1.2:
             warn.append("Modelo visado ou caro de reparar: seguro acima da média")
         if rep and rep["consumidores"] and rep["consumidores"]["reputacao"] in ("Ruim", "Não recomendada"):
@@ -1083,7 +1085,7 @@ def recommend(st):
             summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "
                        + (", ".join(parts[:-1]) + " e " + parts[-1] if len(parts) > 1 else parts[0]) + ".")
         out.append({"id": c["id"], "brand": c["brand"], "model": c["model"], "version": c["version"], "body": c["body"],
-                    "body_label": BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
+                    "body_label": "Picape intermediária" if _gk(c) == "picapei" else "Sedã médio" if _gk(c) == "sedanm" else BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
                     "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
                     "carga_kg": (_ex.payload(c) or {}).get("kg"),
                     "trunk7": (_seven_seats().get(c["id"]) or {}).get("trunk7"), "third_row": (_seven_seats().get(c["id"]) or {}).get("third_row"),
@@ -1093,6 +1095,7 @@ def recommend(st):
                     "spec_source": next((v["source"] for v in (c.get("spec") or {}).values()), None),
                     "safety_test": {"source": "Latin NCAP", "score": sr["score"], "stars": sr.get("stars"), "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
                                     "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
+                    "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
                     "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
