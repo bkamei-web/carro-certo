@@ -687,7 +687,8 @@ def recommend(st):
         if P > p["orc"]:
             over = P - p["orc"]
             f = .25 if P > p["orc"] * 1.15 else 1 - .5 * over / (p["orc"] * .15)
-            base = "pelo preço nacional" if st["f"].get("desc") is None else "já com %g%% de desconto" % st["f"]["desc"]
+            base = ("pelo preço de venda direta" if venda_direta(st) and (p.get("vd") or 0) > 0 else "pelo preço nacional") \
+                if st["f"].get("desc") is None else "já com %g%% de desconto" % st["f"]["desc"]
             cuts.append((f, f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})",
                          "passar do orçamento"))
         if p["pessoas"] > c["seats"]:

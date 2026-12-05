@@ -102,7 +102,7 @@ def refresh(timeout=20) -> dict:
 
 
 def fallback() -> dict:
-    return {"week": None, "banks": [], "source": "premissa padrão (Banco Central indisponível)",
+    return {"week": None, "banks": [], "source": "taxa média de referência do mercado (a sua sai na análise de crédito)",
             "market_avg": {"ref": None, "year_pct": round(((1 + DEFAULT_FINANCE["cdc_rate"] / 100) ** 12 - 1) * 100, 2),
                            "month_pct": DEFAULT_FINANCE["cdc_rate"]},
             "selic_pct": None, "cdi_est_pct": DEFAULT_FINANCE["cdi"]}
@@ -210,13 +210,13 @@ def apply_effective(st: dict, car: dict) -> dict:
         used["taxa"] = f"taxa de exemplo para 0 km publicada por {len(ref0['banks'])} bancos de varejo (mediana)"
     elif f.get("taxa") is None:
         f["taxa"] = snap["market_avg"]["month_pct"]
-        used["taxa"] = (f"média do mercado (Banco Central, {snap['market_avg']['ref'] or 'premissa'}); inclui financiamentos de usados, "
+        used["taxa"] = (f"média do mercado ({'Banco Central, ' + snap['market_avg']['ref'] if snap['market_avg']['ref'] else 'referência recente'}); inclui financiamentos de usados, "
                         "que costumam ter taxa maior, então tende a superestimar a taxa de um 0 km")
     else:
         used["taxa"] = "informada"
     if f.get("cdi") is None:
         f["cdi"] = snap["cdi_est_pct"]
-        used["cdi"] = f"Selic {snap['selic_pct']}% − 0,10" if snap["selic_pct"] else "premissa"
+        used["cdi"] = f"Selic {snap['selic_pct']}% − 0,10" if snap["selic_pct"] else "CDI de referência"
     else:
         used["cdi"] = "informado"
     promo = promotion_for(car)

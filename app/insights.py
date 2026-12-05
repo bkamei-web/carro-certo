@@ -130,7 +130,21 @@ def versions(car, st, recs):
         out.append({"id": c["id"], "versao": c["version"], "combustivel": pricing.fuel_label(c), "dif_preco": dp, "dif_combustivel_mes": df,
                     "dif_custo_mes": by_id[c["id"]]["own_month"] - by_id[car["id"]]["own_month"] if car["id"] in by_id else None,
                     "meses_para_pagar": pays})
-    return {"base": car["version"], "opcoes": out}
+    concl = None
+    dearer = [x for x in out if x["dif_preco"] > 0 and x["dif_combustivel_mes"] < 0]
+    if dearer:
+        x = dearer[0]
+        yrs = int(st["c"].get("anos") or 4)
+        pays = x["meses_para_pagar"] and x["meses_para_pagar"] <= 12 * yrs
+        concl = (f"Pelo bolso, a versão {x['versao']} ({x['combustivel'].lower()}) "
+                 + (f"se paga em {x['meses_para_pagar'] / 12:.1f} anos de economia de combustível.".replace(".", ",", 1) if pays else
+                    f"não se paga em {yrs} anos rodando {int(st['p'].get('kmMes') or 0)} km por mês: escolha por outros motivos "
+                    + ("(4x4, torque, carga)" if car['body'] in ('picape', 'picapem') else "(conforto, desempenho, rodízio)") + ", não pela economia."))
+    cheaper = [x for x in out if x["dif_preco"] < 0 and x["dif_custo_mes"] is not None and x["dif_custo_mes"] < 0]
+    if not concl and cheaper:
+        x = min(cheaper, key=lambda x: x["dif_custo_mes"])
+        concl = f"A versão {x['versao']} custa menos para comprar e para ter: {abs(x['dif_custo_mes']):,.0f} reais por mês a menos.".replace(",", ".")
+    return {"base": car["version"], "opcoes": out, "conclusao": concl}
 
 
 def trip(car, st, km=200):
