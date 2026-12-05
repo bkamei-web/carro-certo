@@ -346,7 +346,7 @@ def simulate(state: dict):
     seen_m = {(car["brand"], car["model"])}
     best_per_model = []
     for r in recs:  # the best version of each other model, like the list of cars
-        if (r["brand"], r["model"]) not in seen_m:
+        if (r["brand"], r["model"]) not in seen_m and (not st["p"].get("corp") or r["body"] in st["p"]["corp"]):
             seen_m.add((r["brand"], r["model"]))
             best_per_model.append(r["id"])
     compare = [car["id"]] + (pick or best_per_model[:3])
