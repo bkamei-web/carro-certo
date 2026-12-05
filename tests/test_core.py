@@ -223,7 +223,8 @@ def test_monthly_cost_counts_in_score_and_cheaper_alike():
     assert c10["own_month"] < h6["own_month"] - 300
     # same priorities, same type: the far cheaper car is no longer ranked below on cost
     econ = lambda r: next(a for a in r["explain"]["attributes"] if a["nome"] == "Custo mensal")
-    assert ["fraco", "médio", "bom", "ótimo"].index(econ(c10)["nivel"]) > ["fraco", "médio", "bom", "ótimo"].index(econ(h6)["nivel"])
+    # (measured resale studies made the H6 cheaper to own, so both can land on the same level)
+    assert ["fraco", "médio", "bom", "ótimo"].index(econ(c10)["nivel"]) >= ["fraco", "médio", "bom", "ótimo"].index(econ(h6)["nivel"])
     assert "conta pela metade" in next(a for a in c10["explain"]["attributes"] if a["nome"] == "Revenda")["detalhe"]
     r = simulate({"car": "gwm-h6-phev19", "p": {"orc": 300000, "parcMax": 5000, "renda": 25000, "corp": ["suvm"]}})
     alt = r["alternativa"]

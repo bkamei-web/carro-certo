@@ -116,6 +116,15 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     d = _data()
     all_fees = official_fees(car, today)
     fees = [f for f in all_fees if same_version(f.get("versao"), car["version"])]
+    import re as _re
+    words = lambda v: {t for t in _re.split(r"[\s/()-]+", (v or "").lower()) if t and not t.replace(".", "").isdigit()  # noqa: E731
+                       and not _re.fullmatch(r"\d{2}/\d{2}", t)} - GENERIC
+    specific = [f for f in fees if words(f.get("versao"))]
+    generico = False
+    if specific:
+        fees = specific  # the price of the trim the buyer chose beats a price that names no trim
+    elif fees and words(car["version"]):
+        generico = True  # a price that names no trim is the "from" price of the model: a reference, not this version's price
     outra = next((f for f in all_fees if f not in fees), None)
     by_prog = {f["programa"]: f for f in fees}
     progs = []
@@ -163,7 +172,7 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     elif (franquia and (franquia.get("km_mes") is None or franquia.get("presumida")) and km_user > 1500) or (
             origem == "cotacao" and km_user > 1500 and not st["c"].get("assinatura_franquia")):
         veredito = "depende"  # unknown km allowance and a lot of driving: the extra km can turn the result
-    elif origem == "oficial" and fee < _np_price(car) * MARKET_LOW * .9:
+    elif origem == "oficial" and (generico or fee < _np_price(car) * MARKET_LOW * .9):
         veredito = "depende"  # far below what the market charges: probably the smallest plan or another version
     elif abs(cmp["ganho_assinando"]) < 5000:
         veredito = "empate"
@@ -181,7 +190,8 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
                                 {**d.get("investimento_pj", {}), "aviso": "Simulação com o CDI líquido de IR, não é recomendação de investimento."})
                                if pricing.is_pj(st) else d.get("investimento"),
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "franquia": franquia,
-            "aviso": ((aviso + " ") if aviso else "") + ("Picape de trabalho: confirme que o contrato permite uso comercial, carga e adaptações "
+            "aviso": ((aviso + " ") if aviso else "") + ("O preço lido não diz a versão: é o 'a partir de' do modelo; a sua versão costuma custar mais. "
+                                                         if generico else "") + ("Picape de trabalho: confirme que o contrato permite uso comercial, carga e adaptações "
                                                           "(rack, escada); assinando, você também perde o desconto de venda direta."
                                                           if car["body"] in ("picape", "picapem") and pricing.is_pj(st) else "") or None,
             "prazo_contrato": contrato, "reajuste_aviso": "Depois do contrato a mensalidade é renovada com reajuste; a comparação assume 6% ao ano.",

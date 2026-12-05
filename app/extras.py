@@ -41,15 +41,26 @@ def warranty(car):
             "observacao": r.get("conditions") or None, "fonte": r["source_url"], "data": r["source_date"]}
 
 
+BODY_SUFFIX = ("sedan", "sedã", "hatchback", "hatch")
+
+
 def _match(model, name):
-    a, b = model.lower(), name.lower()
-    return b == a or b.startswith(a + " ") or a.startswith(b + " ")
+    """Same model: exact, or one name adds only an engine (\"Tera 170 TSI\") or a body word (\"City Sedan\"). \"Corolla Cross\" is
+    another model than \"Corolla\"."""
+    a, b = model.lower().strip(), name.lower().strip()
+    if a == b:
+        return True
+    lo, hi = (a, b) if len(a) < len(b) else (b, a)
+    if not hi.startswith(lo + " "):
+        return False
+    rest = hi[len(lo) + 1:]
+    return rest.split()[0] in BODY_SUFFIX or any(ch.isdigit() for ch in rest.split()[0]) or rest.split()[0] in ("dm-i", "(flex)")
 
 
 def revisions(car):
     best = None
     for r in _rows("revision_prices.csv"):
-        if r["brand"].lower() != car["brand"].lower() or not _match(car["model"], r["model"].split(" (")[0].split(" 1.")[0]):
+        if r["brand"].lower() != car["brand"].lower() or not _match(car["model"], r["model"].split(" (")[0]):
             continue
         vals = [_num(r[k]) for k in ("rev1", "rev2", "rev3")]
         info = {"precos": vals if all(vals) else None, "intervalo_km": _num(r["interval_km"]), "fonte": r["source_url"],
@@ -83,7 +94,8 @@ def _twins():
 
 
 def safety_twin(car):
-    r = _twins().get((car["brand"].lower(), car["model"].lower()))
+    r = _twins().get((car["brand"].lower(), car["model"].lower())) or next(
+        (v for (b, m), v in _twins().items() if b == car["brand"].lower() and _match(car["model"], m)), None)
     if not r:
         return None
     return {"gemeo": r["twin_tested"], "programa": r["program"], "estrelas": int(_num(r["stars"]) or 0), "ano": r["year"],
@@ -97,8 +109,9 @@ def resale(car):
     rows = [r for r in rows if _num(r["retention_pct"])]
     if not rows:
         return None
-    r = max(rows, key=lambda r: _num(r["months"]) or 0)
+    r = max(rows, key=lambda r: (bool(_num(r["new_price"])), _num(r["months"]) or 0))
     return {"retencao_pct": _num(r["retention_pct"]), "meses": int(_num(r["months"]) or 0) or None, "ano_modelo": r["model_year"] or None,
+            "sobre_novo": bool(_num(r["new_price"])),
             "fonte": r["source_url"], "data": r["source_date"], "nota": r.get("notes")}
 
 
@@ -111,6 +124,12 @@ def payload(car):
     if car["body"] not in ("picape", "picapem"):
         return None
     cands = [r for r in _payload() if r["brand"].lower() == car["brand"].lower() and r["model"].lower() == car["model"].lower()]
+    if not cands:
+        return None
+    diesel = car["fuel"] == "diesel"
+    # never borrow the payload of another engine: a diesel 4x4 and a flex 4x2 carry very different loads
+    cands = [r for r in cands if ("diesel" in r["version"].lower() or "2.8" in r["version"] or "3.0" in r["version"] or "2.3" in r["version"]
+                                  or car["body"] == "picapem") == diesel]
     if not cands:
         return None
     words = set(car["version"].lower().replace("-", " ").split())
