@@ -233,9 +233,13 @@ def versions(car, st, recs):
         named = next((x for x in out if concl and x["versao"] in concl), None)
         nv = named["versao"] if named else car["version"]
         if "4X4" not in nv.upper() and "AWD" not in nv.upper():
+            mine4 = "4X4" in car["version"].upper() or "AWD" in car["version"].upper()
             q4 = [x for x in out if "4X4" in x["versao"].upper() or "AWD" in x["versao"].upper()]
+            cheaper4 = [x for x in q4 if x["dif_preco"] < 0]
             msg = (f"Atenção: a versão {nv} é 4x2; em barro e subida de terra a tração 4x4 faz diferença."
-                   + (f" A 4x4 mais em conta deste modelo é a {min(q4, key=lambda x: x['dif_preco'])['versao']}." if q4 else ""))
+                   + (" A sua versão já é 4x4" + (f"; a 4x4 mais em conta deste modelo é a {min(cheaper4, key=lambda x: x['dif_preco'])['versao']}."
+                                                  if cheaper4 else ", a mais em conta deste modelo.") if mine4
+                      else (f" A 4x4 mais em conta deste modelo é a {min(q4, key=lambda x: x['dif_preco'])['versao']}." if q4 else "")))
             concl = (concl + " " + msg) if concl else msg
     return {"base": car["version"], "opcoes": out, "conclusao": concl, "extras": extra}
 

@@ -106,7 +106,8 @@ def vd_range(car, buyer):
         if not hi:
             continue
         rest = set(re.split(r"[\s/()-]+", r["model"].lower())) - set(car["model"].lower().split()) - {""} if r["model"] else set()
-        outra = bool(rest) and not (rest & ver)  # e.g. "Hilux (Chassi/CS/Power Pack)" for a Hilux SRV
+        trim = rest - {"4x4", "4x2", "diesel", "flex", "at", "mt", "cabine", "dupla", "simples", "plus", "turbo"}
+        outra = bool(trim) and not (trim & ver)  # "Hilux (Chassi/CS/Power Pack)" for a Hilux SRV; "Ranger XL 4x4" for a Ranger XLT
         out.append({"modelo": r["model"] or None, "min": lo, "max": hi, "fonte": r["source_url"], "data": r["source_date"],
                     "tipo": r["buyer_type"], "exato": r["buyer_type"] == buyer, "outra_versao": outra})
     # one line: same model before brand-wide, same version before another version, this buyer type before the generic one, newest
@@ -153,13 +154,14 @@ def brand_resale(car):
         if r["brand"].lower() != car["brand"].lower():
             continue
         ret, m = _num(r["retention_pct"]), _num(r["months"])
-        if not ret or not m or m < 8:
+        if not ret or not m or m < 12:  # short windows annualise into noise
             continue
         out.append({"modelo": r["model"], "anual": (1 - (ret / 100) ** (12 / m)) * 100, "fonte": r["source_url"], "data": r["source_date"]})
     if not out:
         return None
     lo, hi = min(o["anual"] for o in out), max(o["anual"] for o in out)
-    return {"marca": True, "faixa_anual": [lo, hi], "modelos": sorted({o["modelo"] for o in out})[:5], "fonte": out[0]["fonte"],
+    pontas = [min(out, key=lambda o: o["anual"])["modelo"], max(out, key=lambda o: o["anual"])["modelo"]]
+    return {"marca": True, "faixa_anual": [lo, hi], "pontas": pontas, "modelos": sorted({o["modelo"] for o in out})[:5], "fonte": out[0]["fonte"],
             "data": out[0]["data"]}
 
 

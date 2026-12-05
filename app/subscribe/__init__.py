@@ -15,7 +15,7 @@ from ..config import DATA_DIR
 from .. import pricing
 
 FRESH_DAYS = 21
-ESTIMATE_RATE = .021
+ESTIMATE_RATE = .024
 MARKET_LOW, MARKET_HIGH = .020, .028  # monthly fee as a share of the price in public offers (Pulse ~2.0%, Dolphin Mini 2.35-2.7%, Corolla Cross 2.8%)
 
 
