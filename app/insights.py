@@ -40,7 +40,7 @@ def unlock(recs, st, trade_net):
     if any(r["dentro_do_perfil"] for r in recs[:5]):  # something near the top already fits everything
         return None
     pay = ("Parcela estimada", "Custa ", "Sai do bolso")
-    soft = ("Sem tomada em casa", "É automático")
+    soft = ("Sem tomada em casa", "É automático", "Plug-in sem tomada", "É sedã compacto", "Custa menos da metade")
     only_money = [r for r in recs if all(a["pontos"] >= 0 or a["motivo"].startswith(pay + soft) or "nível fraco" in a["motivo"]
                                          for a in r["explain"]["adjustments"])]
     if not only_money:
@@ -71,9 +71,8 @@ def unlock(recs, st, trade_net):
             opts.append({"tipo": "prazo", "prazo": n, "parcela": l["parc"], "cabe": not lim or l["parc"] <= lim,
                          "texto": f"Em {n}x a parcela fica em {pricing._brl(l['parc'])}" + (" e cabe no seu limite" if not lim or l["parc"] <= lim else "")})
     if lim and P - down > 0:
-        unit = pricing.loan(100000.0, i, cur_n, _fees(st))["parc"] / (100000.0 + _fees(st))
-        base_ok = lim / unit - _fees(st)
-        extra = (P - down) - base_ok
+        pc = pricing.loan(P - down, i, cur_n, _fees(st))["parc"]
+        extra = (P - down) * (pc - lim) / pc  # the same rule the payment step uses
         if extra > 0:
             opts.append({"tipo": "entrada", "extra": extra,
                          "texto": f"Com mais {pricing._brl(extra)} de entrada, a parcela em {cur_n}x cabe nos {pricing._brl(lim)}"})
@@ -194,28 +193,36 @@ def versions(car, st, recs):
                              + ("a mais" if d > 0 else "a menos") + " para ter, contando combustível e perda de valor"
                              + (f"; {notes[0][0].lower() + notes[0][1:]}" if notes else "") + ".")
     import re
-    is_turbo = lambda v: bool(re.search(r"turbo|tsi|tgdi|\bt\d{3}\b|\bthp\b|\btgi\b|\becoboost\b", v.lower()))  # noqa: E731
+    # diesel pickups are all turbo; "Hybrid" in a combustion version is a turbo mild hybrid (Pulse, Fastback, Tiggo 5X Pro)
+    is_turbo = lambda v: bool(re.search(r"turbo|tsi|tgdi|\bt\d{3}\b|\bthp\b|\btgi\b|\becoboost\b|diesel|hybrid|\b1\.\dt\b", v.lower()))  # noqa: E731
     cat = {c["id"]: c for c in pricing.catalog()}
     turbo = [x for x in out if is_turbo(x["versao"]) != is_turbo(car["version"]) and x["dif_cv"] != 0
-             and cat[x["id"]]["fuel"] == car["fuel"]]
+             and cat[x["id"]]["fuel"] == car["fuel"] and car["fuel"] != "diesel"]
     if turbo:
         x = turbo[0]
         extra.append(f"Turbo x aspirado: a {x['versao']} tem {x['cv']} cv ({'+' if x['dif_cv'] >= 0 else '−'}{abs(x['dif_cv'])} cv) e custa "
                      f"{pricing._brl(abs(x['dif_preco']))} {'a mais' if x['dif_preco'] > 0 else 'a menos'}; o turbo dá mais força em subida "
                      "e ultrapassagem e costuma gastar parecido na estrada.")
     elif is_turbo(car["version"]) and car["trans"] == "auto":  # no aspirated sibling: the closest aspirated automatic of the same type
-        asp = [r for r in recs if r["body"] == car["body"] and r["trans"] == "auto" and r["fuel"] == car["fuel"]
-               and not is_turbo(r["version"]) and r["id"] != car["id"]]
+        orc = p.get("orc") or 0
+        bad = lambda r: any(at["peso"] >= 4 and at["nivel"] == "fraco" for at in r["explain"]["attributes"]) or any(  # noqa: E731
+            "mal avaliado" in w or "Latin NCAP: só" in w for w in r["warn"])
+        asp = [r for r in recs if r["body"] == car["body"] and r["trans"] == "auto" and r["fuel"] == car["fuel"] and car["fuel"] != "diesel"
+               and not is_turbo(r["version"]) and r["id"] != car["id"] and not bad(r) and (not orc or r["preco_efetivo"] <= orc * 1.05)]
         me = by_id.get(car["id"])
         if asp and me:
             a = min(asp, key=lambda r: abs(r["price"] - car["price"]))
             d = me["own_month"] - a["own_month"]
+            dpp = a["preco_efetivo"] - me["preco_efetivo"]
             extra.append(f"Turbo x aspirado: o {a['brand']} {a['model']} {a['version']} ({a['hp']} cv, aspirado) custa "
-                         f"{pricing._brl(abs(car['price'] - a['price']))} {'a menos' if a['price'] < car['price'] else 'a mais'} e "
+                         f"{pricing._brl(abs(dpp))} {'a menos' if dpp < 0 else 'a mais'} e "
                          f"{pricing._brl(abs(d))}/mês {'a menos' if d > 0 else 'a mais'} para ter; o turbo ({car['hp']} cv) "
                          "dá mais fôlego com o carro cheio e em subida.")
-    if p.get("uso") == "terra" and car["body"] in ("picape", "picapem") and concl and "4x4" not in car["version"].upper():
-        concl += " Atenção: esta versão é 4x2; em barro e subida de terra a tração 4x4 faz diferença."
+    if p.get("uso") == "terra" and car["body"] in ("picape", "picapem") and concl:
+        named = next((x for x in out if x["versao"] in concl), None)
+        v = (named["versao"] if named else car["version"]).upper()
+        if "4X4" not in v and "AWD" not in v:
+            concl += (f" Atenção: a versão {named['versao'] if named else car['version']} é 4x2; em barro e subida de terra a tração 4x4 faz diferença.")
     return {"base": car["version"], "opcoes": out, "conclusao": concl, "extras": extra}
 
 
@@ -238,7 +245,7 @@ def trip(car, st, km=200):
     if people >= 4 and trunk:
         bags = int(trunk // 100)  # a medium suitcase takes ~65 L, but shapes waste space: ~100 L each in practice
         bag = (f" Bagagem: o {'porta-malas' if car['body'] not in ('picape', 'picapem') else 'espaço de carga'} de {trunk} L"
-               + (" (com todos os lugares ocupados)" if trunk != car.get("trunk_l") else "") + f" leva umas {bags} malas médias"
+               + (" (com todos os lugares ocupados)" if trunk != car.get("trunk_l") else "") + f" leva umas {bags} {'mala média' if bags == 1 else 'malas médias'}"
                + (f"; para {people} pessoas numa viagem longa fica apertado: use bolsas macias ou bagageiro de teto." if bags < people
                   else f", uma por pessoa; para mais de uma semana, prefira bolsas macias."))
     serra = " Em serra, conte com 10% a 20% a mais de consumo."
@@ -246,17 +253,21 @@ def trip(car, st, km=200):
         rng = (car.get("ev_range_km") or 250) * .8  # highway speed takes about 20% of the official range
         kwh = total * car["kwh_100km"] / 100 * 1.15
         stops = max(0, int(-(-total // max(1, rng * .8))) - 1)
-        out.update(tipo="ev", autonomia_estrada=rng, paradas=stops, custo=kwh * (st["c"].get("kwh_pub") or 2.0))
+        home = min(total, rng) if p.get("recarga") else 0.0  # leaves home with a full battery charged at home prices
+        cost_ev = (home * car["kwh_100km"] / 100 * 1.15 * (st["c"].get("kwh") or 1.0)
+                   + (total - home) * car["kwh_100km"] / 100 * 1.15 * (st["c"].get("kwh_pub") or 2.0))
+        out.update(tipo="ev", autonomia_estrada=rng, paradas=stops, custo=cost_ev)
         if p.get("uso") == "cidade" or p.get("app"):
             day = (p.get("kmMes") or 1500) / 26
             out["texto"] = (f"Na cidade o {car['model']} roda uns {_n(car.get('ev_range_km') or 250)} km por carga; você roda uns {_n(day)} km por dia, "
-                            f"então recarrega a cada {_n(max(1, (car.get('ev_range_km') or 250) * .9 // max(1, day)))} dia(s). "
-                            f"Na estrada a autonomia cai para uns {_n(rng)} km.")
+                            + ("então recarrega todo dia. " if (car.get('ev_range_km') or 250) * .9 // max(1, day) <= 1 else
+                               f"então recarrega a cada {_n((car.get('ev_range_km') or 250) * .9 // max(1, day))} dias. ")
+                            + f"Na estrada a autonomia cai para uns {_n(rng)} km.")
         else:
             out["texto"] = (f"Na estrada o {car['model']} roda uns {_n(rng)} km por carga (80% da autonomia oficial). "
                             + (f"Ida e volta de {km} km ({_n(total)} km) cabem sem parar." if stops == 0 else
-                               f"Ida e volta de {km} km ({_n(total)} km): conte com {stops} parada(s) de recarga rápida.")
-                            + f" A energia sai por cerca de R$ {_n(out['custo'])} em carregador público." + serra + bag)
+                               f"Ida e volta de {km} km ({_n(total)} km): conte com {stops} {'parada' if stops == 1 else 'paradas'} de recarga rápida.")
+                            + f" A energia sai por cerca de R$ {_n(out['custo'])}" + (" (a primeira carga em casa, o resto em carregador rápido)." if home else " em carregador público.") + serra + bag)
         return out
     pr = {"gas": st["c"]["gas"], "eta": st["c"]["eta"], "die": st["c"]["die"], "kwh": st["c"].get("kwh") or 1.0,
           "kwh_pub": st["c"].get("kwh_pub") or 2.0}

@@ -19,8 +19,8 @@ vw-polo-highline,Volkswagen,Polo,Highline 1.0 TSI,hatch,138990,ice,1,auto,5,300,
 vw-virtus-comfortline,Volkswagen,Virtus,Comfortline 200 TSI,sedan,152690,ice,1,auto,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026
 vw-virtus-exclusive,Volkswagen,Virtus,Exclusive 250 TSI,sedan,176690,ice,1,auto,5,521,150,10.9,13.6,0,0,5,4,0.12,1.10,1400,eu,press_2026
 vw-tera-mpi,Volkswagen,Tera,1.0 MPI,suv,107190,ice,1,manual,5,350,84,12.8,14.4,0,0,3,3,0.12,1.05,1100,eu,press_2026
-vw-tera-comfort,Volkswagen,Tera,Comfort 200 TSI AT,suv,134790,ice,1,auto,5,350,116,11.8,13.7,0,0,4,4,0.12,1.10,1200,eu,press_2026
-vw-tera-high,Volkswagen,Tera,High 200 TSI AT,suv,147190,ice,1,auto,5,350,116,11.8,13.7,0,0,5,5,0.12,1.10,1200,eu,press_2026
+vw-tera-comfort,Volkswagen,Tera,Comfort 170 TSI AT,suv,134790,ice,1,auto,5,350,116,11.8,13.7,0,0,4,4,0.12,1.10,1200,eu,press_2026
+vw-tera-high,Volkswagen,Tera,High 170 TSI AT,suv,147190,ice,1,auto,5,350,116,11.8,13.7,0,0,5,5,0.12,1.10,1200,eu,press_2026
 vw-nivus-comfortline,Volkswagen,Nivus,Comfortline 170 TSI,suv,148290,ice,1,auto,5,415,128,12.0,14.0,0,0,4,4,0.12,1.10,1300,eu,press_2026
 vw-nivus-highline,Volkswagen,Nivus,Highline 200 TSI,suv,153290,ice,1,auto,5,415,128,12.0,14.0,0,0,5,5,0.12,1.10,1300,eu,press_2026
 vw-tcross-sense,Volkswagen,T-Cross,Sense 1.0 TSI AT,suv,119990,ice,1,auto,5,420,128,11.3,13.2,0,0,4,3,0.11,1.10,1400,eu,press_2026

@@ -395,7 +395,9 @@ DOCS_VD = {
             "Muitas montadoras pedem MEI aberto há pelo menos 12 meses", "No financiamento, o banco olha o faturamento do MEI e costuma pedir o CPF como garantia",
             "O carro vira patrimônio do MEI, que responde pelas dívidas do negócio"],
     "rural": ["Inscrição estadual de produtor rural ativa (ou cadastro de produtor do seu estado)", "Notas fiscais de produtor recentes",
-              "RG/CNH e CPF", "Comprovante de endereço da propriedade", "A nota fiscal sai da montadora em nome do produtor"],
+              "RG/CNH e CPF", "Comprovante de endereço da propriedade",
+              "CCIR ou ITR do imóvel (ou contrato de arrendamento/parceria, se a terra não for sua)",
+              "No Paraná, o cadastro de produtor (CAD/PRO) em dia"],
 }
 
 

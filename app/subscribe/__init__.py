@@ -170,7 +170,7 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso, "franquia": franquia,
             "prazo_contrato": contrato, "reajuste_aviso": "Depois do contrato a mensalidade é renovada com reajuste; a comparação assume 6% ao ano.",
             "outra_versao": {"versao": outra["versao"], "mensalidade": outra["mensalidade"], "programa": outra["programa"]} if outra and origem != "oficial" else None,
-            "mostrar": not ((pricing.venda_direta(st) and (veredito == "comprar" or (origem == "estimativa" and limit is not None
+            "mostrar": quote > 0 or not ((pricing.venda_direta(st) and (veredito == "comprar" or (origem == "estimativa" and limit is not None
                                                                                        and base_price * MARKET_LOW > limit)))
                             or st["p"].get("uso") == "terra" or km_user > 3000),
             "pct_renda": (fee + cmp["fuel_month"]) / st["p"]["renda"] if st["p"].get("renda") else None,
