@@ -202,7 +202,7 @@ def versions(car, st, recs):
     is_turbo = lambda v: bool(re.search(r"turbo|tsi|tgdi|\bt\d{3}\b|\bthp\b|\btgi\b|\becoboost\b|diesel|hybrid|\b1\.\dt\b", v.lower()))  # noqa: E731
     cat = {c["id"]: c for c in pricing.catalog()}
     turbo = [x for x in out if is_turbo(x["versao"]) != is_turbo(car["version"]) and x["dif_cv"] != 0
-             and cat[x["id"]]["fuel"] == car["fuel"] and car["fuel"] in ("ice", "mhev")]
+             and cat[x["id"]]["fuel"] in ("ice", "mhev") and car["fuel"] in ("ice", "mhev")]
     if turbo:
         x = turbo[0]
         extra.append(f"Turbo x aspirado: a {x['versao']} tem {x['cv']} cv ({'+' if x['dif_cv'] >= 0 else '−'}{abs(x['dif_cv'])} cv) e custa "
@@ -212,11 +212,14 @@ def versions(car, st, recs):
         orc = p.get("orc") or 0
         bad = lambda r: any(at["peso"] >= 4 and at["nivel"] == "fraco" for at in r["explain"]["attributes"]) or any(  # noqa: E731
             "mal avaliado" in w or "Latin NCAP: só" in w for w in r["warn"])
-        asp = [r for r in recs if r["body"] == car["body"] and r["trans"] == "auto" and r["fuel"] == car["fuel"] and car["fuel"] != "diesel"
+        asp = [r for r in recs if r["body"] == car["body"] and r["trans"] == "auto" and r["fuel"] in ("ice", "mhev")
                and not is_turbo(r["version"]) and r["id"] != car["id"] and not bad(r) and (not orc or r["preco_efetivo"] <= orc)]
         me = by_id.get(car["id"])
         if me:  # the question is "is the turbo worth paying more": only a cheaper aspirated car answers it
             asp = [r for r in asp if r["preco_efetivo"] < me["preco_efetivo"]]
+        if not asp and me:
+            extra.append("Turbo x aspirado: entre os automáticos do mesmo tipo dentro do seu orçamento, não há um aspirado mais barato "
+                         "que combine com você; na prática, a escolha já é entre motores turbo.")
         if asp and me:
             a = min(asp, key=lambda r: abs(r["price"] - car["price"]))
             d = me["own_month"] - a["own_month"]
@@ -256,7 +259,8 @@ def trip(car, st, km=200):
         bag = (f" Bagagem: o {'porta-malas' if car['body'] not in ('picape', 'picapem') else 'espaço de carga'} de {trunk} L"
                + (" (com todos os lugares ocupados)" if trunk != car.get("trunk_l") else "") + (f" leva 1 mala média" if bags == 1 else f" leva umas {bags} malas médias")
                + (f"; para {people} pessoas numa viagem longa fica apertado: use bolsas macias ou bagageiro de teto." if bags < people
-                  else f", uma por pessoa; para mais de uma semana, prefira bolsas macias."))
+                  else f": cabe uma mala média por pessoa ({people} pessoas){' e sobra espaço' if bags > people else ''}; "
+                       "para 10 dias ou mais, malas médias e bolsas macias costumam caber."))
     serra = " Em serra, conte com 10% a 20% a mais de consumo."
     if car["fuel"] == "ev":
         rng = (car.get("ev_range_km") or 250) * .8  # highway speed takes about 20% of the official range
@@ -274,8 +278,8 @@ def trip(car, st, km=200):
                             + f"Na estrada a autonomia cai para uns {_n(rng)} km.")
         else:
             out["texto"] = (f"Na estrada o {car['model']} roda uns {_n(rng)} km por carga (80% da autonomia oficial). "
-                            + (f"Ida e volta de {km} km ({_n(total)} km) cabem sem parar." if stops == 0 else
-                               f"Ida e volta de {km} km ({_n(total)} km): conte com {stops} {'parada' if stops == 1 else 'paradas'} de recarga rápida.")
+                            + (f"Ida e volta ({km} km de ida, {_n(total)} km no total) cabem sem parar." if stops == 0 else
+                               f"Ida e volta ({km} km de ida, {_n(total)} km no total): conte com {stops} {'parada' if stops == 1 else 'paradas'} de recarga rápida.")
                             + f" A energia sai por cerca de R$ {_n(out['custo'])}" + (" (a primeira carga em casa, o resto em carregador rápido)." if home else " em carregador público.") + serra + bag)
         return out
     pr = {"gas": st["c"]["gas"], "eta": st["c"]["eta"], "die": st["c"]["die"], "kwh": st["c"].get("kwh") or 1.0,

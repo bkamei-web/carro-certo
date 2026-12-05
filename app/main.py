@@ -476,6 +476,16 @@ def _pj_summary(car, st, sub, trade_net=0.0):
         else:
             avisos.append("MEI: o carro fica no CNPJ, mas o MEI não abate depreciação nem despesas do imposto (que é fixo no DAS); "
                           "a vantagem é o desconto de venda direta. O faturamento anual continua limitado a R$ 81 mil.")
+            renda = float(st["p"].get("renda") or 0)
+            if renda * 12 > 81000:
+                avisos.append(f"Atenção: a renda informada ({pricing._brl(renda)}/mês) dá {pricing._brl(renda * 12)} por ano, acima do teto do MEI "
+                              "(R$ 81 mil de faturamento). Se o faturamento bruto passar do teto, a empresa sai do MEI; confira com o contador.")
+            f_parc = pricing.fin_options(car, st, trade_net)
+            o = next((x for x in f_parc["options"] if x["id"] == f_parc["chosen"]), None)
+            if o and o.get("n"):
+                avisos.append(f"O banco analisa o crédito pelo faturamento do MEI: a parcela de {pricing._brl(o['parc'])} é "
+                              f"{o['parc'] / 6750:.0%} do teto mensal do MEI (R$ 6.750). Na venda direta, o financiamento é feito no CNPJ, "
+                              "e o banco costuma pedir o seu CPF como garantia.".replace(".", ",", 0))
         avisos.append("Leasing na venda direta: a nota sai em nome do banco (arrendador). Confirme com a concessionária e o banco que o desconto "
                       "de venda direta vale nessa modalidade antes de assinar.")
     return {"regime": reg, "regime_nome": "Produtor rural" if rural else pricing.PJ_REGIMES.get(reg, reg), "rural": rural,

@@ -80,7 +80,7 @@ def official_fees(car: dict, today: date | None = None) -> list[dict]:
                 continue
             if o["source_id"] not in best or o["offer_price"] < best[o["source_id"]]["offer_price"]:
                 best[o["source_id"]] = o
-        return sorted(({"programa": s, "mensalidade": o["offer_price"], "prazo_meses": o.get("term_max"), "condicoes": o.get("conditions"),
+        return sorted(({"programa": s, "mensalidade": o["offer_price"], "prazo_meses": o.get("term_max"), "condicoes": _clean_cond(o.get("conditions")),
                         "versao": o.get("version"), "fonte": o.get("source_url"),
                         "km_mes": km_terms(o.get("conditions"))[0], "km_excedente": km_terms(o.get("conditions"))[1]}
                        for s, o in best.items()), key=lambda x: x["mensalidade"])
@@ -89,6 +89,16 @@ def official_fees(car: dict, today: date | None = None) -> list[dict]:
 
 
 GENERIC = {"auto", "at", "mt", "cvt", "flex", "turbo", "tsi", "tgdi", "mpi", "aut", "manual", "hybrid", "híbrido", "hev", "1.0", "1.3", "1.6", "2.0"}
+
+
+def _clean_cond(t):
+    """Conditions read from a site, without scraping leftovers ("BR;", "(texto do site)")."""
+    import re
+    if not t:
+        return t
+    t = re.sub(r";\s*BR\s*;", ";", t)
+    t = re.sub(r"^BR\s*;\s*", "", t)
+    return re.sub(r"\s*\(texto do site\)", "", t).strip(" ;")
 
 
 def same_version(offer_version: str | None, car_version: str) -> bool:
@@ -168,10 +178,15 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     # A verdict needs a real fee: with only an estimate the buyer gets the limit to compare a quote against.
     # Within 5% of the limit the two paths are a tie: fees, km franchise and resale move more than that.
     motivo_depende = None
+    entrada = car["price"] <= min((c["price"] for c in pricing.catalog() if c["brand"] == car["brand"] and c["model"] == car["model"]),
+                                  default=car["price"])
+    if entrada and generico:
+        generico = False  # the "from" price of the model is the entry trim's price: the buyer's own
     if origem == "estimativa":
         veredito = "sem_cotacao"
-    elif origem == "oficial" and generico and fee > limit * 1.05:
-        veredito = "comprar"  # the "from" price already costs more than the limit: the buyer's trim only costs more
+    elif (origem == "oficial" and generico and fee > limit * 1.05) or (
+            (franquia or {}).get("mensalidade_base", fee) > limit * 1.05):
+        veredito = "comprar"  # even before any extra km the fee passes the limit: more km or a pricier trim only add to it
     elif (franquia and (franquia.get("km_mes") is None or franquia.get("presumida")) and km_user > 1500) or (
             origem == "cotacao" and km_user > 1500 and not st["c"].get("assinatura_franquia")):
         veredito, motivo_depende = "depende", "franquia"  # unknown km allowance and a lot of driving: the extra km can turn the result
@@ -195,7 +210,8 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
                                 {**d.get("investimento_pj", {}), "aviso": "Simulação com o CDI líquido de IR, não é recomendação de investimento."})
                                if pricing.is_pj(st) else d.get("investimento"),
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "franquia": franquia,
-            "aviso": ((aviso + " ") if aviso else "") + ("O preço lido não diz a versão: é o 'a partir de' do modelo; a sua versão costuma custar mais. "
+            "aviso": ((aviso + " ") if aviso else "") + (("O preço lido não diz a versão: é o 'a partir de' do modelo, que costuma ser o da versão de entrada, como a sua. "
+                                                          if entrada else "O preço lido não diz a versão: é o 'a partir de' do modelo; a sua versão costuma custar mais. ")
                                                          if generico else "") + ("Picape de trabalho: confirme que o contrato permite uso comercial, carga e adaptações "
                                                           "(rack, escada); assinando, você também perde o desconto de venda direta."
                                                           if car["body"] in ("picape", "picapem") and pricing.is_pj(st) else "") or None,
