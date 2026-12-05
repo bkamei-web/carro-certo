@@ -466,7 +466,11 @@ def _pj_summary(car, st, sub, trade_net=0.0):
               "Produtor rural: a montadora pede inscrição estadual de produtor e comprovante da atividade; algumas exigem a inscrição ativa há um tempo mínimo (muitas vezes 12 meses). Confirme antes de pedir."]
     if reg == "presumido":
         avisos.insert(0, "No Lucro Presumido o imposto é calculado sobre o faturamento: o carro não abate IRPJ nem CSLL. "
-                         "Se a empresa vender o carro por mais do que pagou, o ganho entra na base de cálculo.")
+                         "Na venda do carro há imposto sobre o ganho: preço de venda menos o custo já depreciado (20% ao ano), "
+                         "com IRPJ de 15% e CSLL de 9% (mais 10% de adicional se o lucro do trimestre passar de R$ 60 mil)"
+                         + (f". Para este carro, cerca de {pricing._brl(sub['comparacao']['imposto_venda_presumido'])} na revenda, já contados no custo para ter"
+                            if (sub.get("comparacao") or {}).get("imposto_venda_presumido") else "")
+                         + ". Confirme com o contador.")
     if reg == "real":
         avisos.insert(0, "Carro usado por sócio ou diretor só abate imposto se tiver relação com a atividade da empresa; "
                          "fora disso a despesa é indedutível e pode ser tratada como remuneração do sócio (Lei 9.249/1995, art. 13). Confirme com o contador.")

@@ -280,6 +280,14 @@ def ipva_year(st, c, t):
 # ---------------- buying through a company (CNPJ) ----------------
 PJ_TAX = .34          # IRPJ 15% + 10% surcharge + CSLL 9%: the marginal rate of a profitable company in Lucro Real
 PJ_TAX_DEP_YEARS = 5  # vehicles are depreciated for tax at 20% a year
+# Lucro Presumido: the car changes no tax while in use, but the gain on its sale is taxed outside the presumed base. The gain is
+# the sale price minus cost less depreciation (Decreto 9.580/2018 art. 595 §1º; IN RFB 1.700/2017 art. 215 §§14-20; SC Cosit 285/2018).
+# IRPJ 15% + CSLL 9%; the 10% IRPJ surcharge applies only to profit above R$ 20 mil a month, so it is left out of the estimate.
+PRESUMIDO_GAIN_TAX = .24
+
+
+def presumido(st) -> bool:
+    return is_pj(st) and st["p"].get("regime") == "presumido"
 PJ_REGIMES = {"mei": "MEI", "simples": "Simples Nacional", "presumido": "Lucro Presumido", "real": "Lucro Real"}
 
 
@@ -365,6 +373,8 @@ def own_cost_month(c, st):
     if lucro_real(st):  # depreciation for tax (20% a year) and running costs come off taxable profit; a gain on the sale is taxed
         book = P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
         shield = PJ_TAX * (P * min(N, PJ_TAX_DEP_YEARS) / PJ_TAX_DEP_YEARS + run) - PJ_TAX * max(0.0, v * .95 - book)
+    if presumido(st):
+        shield = -PRESUMIDO_GAIN_TAX * max(0.0, v * .95 - P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS))
     lost = 0.0
     if c["fuel"] == "ev" and not st["p"].get("recarga") and st["p"].get("app"):  # hours at chargers are rides not given
         lost = charge_hours(c, st["p"]) * 30 * 12 * N
@@ -532,7 +542,7 @@ def fin_options(c, st, trade_net):
     # a small balance financed carries the bank's fixed fees and IOF on a tiny base: the effective rate explodes
     falta = out[0]["short"] if not out[0].get("completar") else 0
     pequeno = None
-    if 0 < falta <= max(10000.0, .1 * P):
+    if 0 < falta <= max(10000.0, .15 * P):
         lo = next((o for o in out if o.get("loan")), None)
         pequeno = {"falta": falta, "cet": lo["cet"] if lo else None,
                    "texto": f"Faltam só {_brl(falta)} para pagar à vista. Financiar esse valor custa "
@@ -629,8 +639,12 @@ def buy_vs_subscribe(c, st, trade_net, fee, contract_months=None, readjust=.06):
             sub[k] -= sub_tax[k]
         tax = {"aliquota": PJ_TAX, "economia_compra": sum(own_tax[1:]) + gain_tax, "imposto_ganho_venda": gain_tax,
                "economia_assinatura": sum(sub_tax), "valor_contabil_final": book}
+    gain_pres = None
+    if presumido(st):
+        gain_pres = PRESUMIDO_GAIN_TAX * max(0.0, resale - P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS))
+        own[m] += gain_pres
     fv = lambda fl: sum(x * (1 + r) ** (m - k) for k, x in enumerate(fl))  # noqa: E731
-    return {"years": N, "fee": fee, "fuel_month": fuel_m, "own_month": sum(own) / m - fuel_m,  # entrada, parcelas, seguro, IPVA, revisões, menos a revenda
+    return {"years": N, "fee": fee, "imposto_venda_presumido": gain_pres, "fuel_month": fuel_m, "own_month": sum(own) / m - fuel_m,  # entrada, parcelas, seguro, IPVA, revisões, menos a revenda
             "kept_today": kept, "kept_balance": kept * (1 + r) ** m, "cdi_net_year": (1 + r) ** 12 - 1,
             "resale": resale, "ganho_assinando": fv(own) - fv(sub), "payment": o["name"], "impostos": tax}
 
