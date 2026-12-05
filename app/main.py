@@ -18,7 +18,7 @@ from . import buy, energy, orders, subscribe
 
 
 DEFAULT_STATE = {
-    "p": {"comprador": "pf", "regime": "simples", "vd": 0, "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
+    "p": {"comprador": "pf", "regime": "simples", "vd": 0, "cidade": "", "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
           "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
                                                        "avaliacoes": 3},
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None},
@@ -84,6 +84,11 @@ def _seed_reference():
                 except (ValueError, KeyError):
                     continue
             importers.import_latin_ncap(rows)
+        from .reviews import store as rstore
+        for kind, fn in (("consumer", "reviews_consumer.csv"), ("expert", "reviews_expert.csv")):
+            f = ROOT / "data" / fn
+            if f.exists():
+                rstore.seed_curated(kind, f.read_text(encoding="utf-8"))
         sp = ROOT / "data" / "subscription_prices.csv"
         if sp.exists():
             rows = [r for r in csv.DictReader(open(sp, encoding="utf-8"))
@@ -353,7 +358,7 @@ def simulate(state: dict):
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
-        "alternativa": pricing.cheaper_alike(recs, car["id"]),
+        "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
         "destravar": insights.unlock(recs, st, st["_trade_net"]),
         "prazos": insights.terms(car, st, trade_net),
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
@@ -410,7 +415,9 @@ def _vs_cpf(car, st, trade_net):
     pf = copy.deepcopy(st)
     pf["p"].update(comprador="pf", vd=0, bonus=3 if st["u"].get("tem") else 0)
     pf.pop("_vd_car", None)
+    pf["_cdi_tax"] = pricing.cdi_tax(st)  # the same money earns the same: only price, insurance and taxes change
     me = _scenario(car, st, trade_net)
+    pf["f"] = {**pf["f"], "escolha": pricing.fin_options(car, st, trade_net)["chosen"]}  # and it is paid the same way
     other = _scenario(car, pf, trade_net)
     return {"cnpj": me, "cpf": other, "economia_mes": other["custo_mes"] - me["custo_mes"],
             "economia_total": (other["custo_mes"] - me["custo_mes"]) * 12 * int(st["c"].get("anos") or 4)}
@@ -429,7 +436,7 @@ def _pj_summary(car, st, sub, trade_net=0.0):
     avisos = ["Venda direta: o carro fica no nome do comprador por pelo menos 12 meses; vender antes pode gerar cobrança de ICMS (Convênio ICMS 64/2006).",
               "O carro precisa ser usado na atividade; algumas montadoras reduzem a garantia na venda direta.",
               "Seguro e IPVA no nome da empresa podem custar diferente; cote no CNPJ." if not rural else
-              "Produtor rural: a montadora pede inscrição estadual de produtor e comprovante da atividade."]
+              "Produtor rural: a montadora pede inscrição estadual de produtor e comprovante da atividade; algumas exigem a inscrição ativa há um tempo mínimo (muitas vezes 12 meses). Confirme antes de pedir."]
     if reg == "real":
         avisos.insert(0, "Carro usado por sócio ou diretor só abate imposto se tiver relação com a atividade da empresa; "
                          "fora disso a despesa é indedutível e pode ser tratada como remuneração do sócio (Lei 9.249/1995, art. 13). Confirme com o contador.")
@@ -441,7 +448,13 @@ def _pj_summary(car, st, sub, trade_net=0.0):
     if not rural:
         avisos.append("Uso pessoal: o carro da empresa pode ser usado pelo sócio fora do expediente, mas o que for pessoal não abate "
                       "imposto e multas vão para o CNPJ, que indica quem dirigia. Combine as regras com o contador.")
-        avisos.append("Se o seu carro atual está no seu CPF, o dinheiro da venda entra na empresa como aporte do sócio; registre na contabilidade.")
+        if reg != "mei":
+            avisos.append("Se o seu carro atual está no seu CPF, o dinheiro da venda entra na empresa como aporte do sócio; registre na contabilidade.")
+        else:
+            avisos.append("MEI: o carro fica no CNPJ, mas o MEI não abate depreciação nem despesas do imposto (que é fixo no DAS); "
+                          "a vantagem é o desconto de venda direta. O faturamento anual continua limitado a R$ 81 mil.")
+        avisos.append("Leasing na venda direta: a nota sai em nome do banco (arrendador). Confirme com a concessionária e o banco que o desconto "
+                      "de venda direta vale nessa modalidade antes de assinar.")
     return {"regime": reg, "regime_nome": "Produtor rural" if rural else pricing.PJ_REGIMES.get(reg, reg), "rural": rural,
             "rotulo": "Venda direta ao produtor rural" if rural else ("Venda direta ao MEI" if reg == "mei" else "Venda direta ao CNPJ"),
             "documentos": DOCS_VD["rural" if rural else ("mei" if reg == "mei" else "cnpj")],
@@ -559,6 +572,15 @@ async def admin_subscriptions_import(file: UploadFile, x_admin_token: str = Head
     _auth(x_admin_token)
     from . import subscribe
     return subscribe.import_quotes(ingest.read_csv((await file.read()).decode("utf-8-sig")))
+
+
+@app.get("/api/dealers/near")
+def dealers_near(brand: str, cidade: str, uf: str):
+    """Authorised dealers of a brand near the buyer, with Google rating and distance (needs GOOGLE_PLACES_API_KEY)."""
+    from .integrations import google_places
+    if not google_places.enabled():
+        return {"ativo": False}
+    return {"ativo": True, **(google_places.dealers_near(brand, cidade.strip(), uf.upper()) or {})}
 
 
 @app.get("/api/buy/{car_id}")
@@ -916,7 +938,12 @@ class DealerIn(BaseModel):
 @app.get("/api/admin/dealers")
 def admin_dealers(x_admin_token: str = Header("")):
     _auth(x_admin_token)
-    return orders.list_dealers()
+    from .integrations import google_places
+    rows = orders.list_dealers()
+    if google_places.enabled():  # partner dealers carry their Google rating, so the team sees service quality
+        for d in rows:
+            d["google"] = google_places.rating_for(d["nome"], d["cidade"], d["uf"])
+    return rows
 
 
 @app.post("/api/admin/dealers")

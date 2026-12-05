@@ -1,5 +1,5 @@
 id,brand,model,version,body,price,fuel,flex,trans,seats,trunk_l,hp,kml_city,kml_hwy,kwh_100km,ev_range_km,safety,tech,dep_rate,ins_factor,service_year,brand_origin,price_source
-fiat-mobi-like,Fiat,Mobi,Like 1.0,hatch,85490,ice,1,manual,5,215,75,13.5,14.8,0,0,1,2,0.13,1.00,900,eu,press_2026
+fiat-mobi-like,Fiat,Mobi,Like 1.0,hatch,85490,ice,1,manual,5,215,75,13.5,14.8,0,0,1,2,0.115,1.00,900,eu,press_2026
 fiat-argo-drive,Fiat,Argo,Drive 1.0,hatch,98990,ice,1,manual,5,300,75,13.0,14.6,0,0,2,3,0.13,1.05,950,eu,press_2026
 fiat-cronos-drive,Fiat,Cronos,Drive 1.3,sedan,112990,ice,1,manual,5,525,107,11.9,13.7,0,0,2,3,0.13,1.00,1000,eu,estimate
 fiat-pulse-drive-cvt,Fiat,Pulse,Drive 1.3 CVT,suv,116990,ice,1,auto,5,370,107,11.3,12.6,0,0,3,3,0.14,1.05,1100,eu,press_2026
@@ -14,6 +14,7 @@ fiat-toro-freedom,Fiat,Toro,Freedom T270,picape,177490,ice,1,auto,5,937,176,9.6,
 fiat-toro-ultra-diesel,Fiat,Toro,Ranch 2.2 Diesel 4x4,picape,238490,diesel,0,auto,5,937,200,10.1,12.5,0,0,4,4,0.11,1.20,1800,eu,press_2026
 fiat-titano-volcano,Fiat,Titano,Volcano 2.2 Diesel 4x4,picapem,268490,diesel,0,auto,5,1050,200,9.5,11.6,0,0,4,3,0.15,1.15,1800,eu,press_2026
 vw-polo-track,Volkswagen,Polo,Track 1.0,hatch,97990,ice,1,manual,5,300,84,13.1,15.2,0,0,2,2,0.12,1.10,1100,eu,press_2026
+vw-polo-sense,Volkswagen,Polo,Sense 170 TSI AT,hatch,114990,ice,1,auto,5,300,116,12.0,14.0,0,0,3,3,0.12,1.12,1200,eu,press_2026
 vw-polo-highline,Volkswagen,Polo,Highline 1.0 TSI,hatch,138990,ice,1,auto,5,300,116,12.0,14.0,0,0,4,4,0.12,1.15,1300,eu,press_2026
 vw-virtus-comfortline,Volkswagen,Virtus,Comfortline 200 TSI,sedan,152690,ice,1,auto,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026
 vw-virtus-exclusive,Volkswagen,Virtus,Exclusive 250 TSI,sedan,176690,ice,1,auto,5,521,150,10.9,13.6,0,0,5,4,0.12,1.10,1400,eu,press_2026
@@ -26,7 +27,7 @@ vw-tcross-sense,Volkswagen,T-Cross,Sense 1.0 TSI AT,suv,119990,ice,1,auto,5,420,
 vw-tcross-comfortline,Volkswagen,T-Cross,Comfortline 200 TSI,suv,171990,ice,1,auto,5,420,128,11.3,13.2,0,0,4,4,0.11,1.10,1400,eu,press_2026
 vw-tcross-highline,Volkswagen,T-Cross,Highline 250 TSI,suv,186290,ice,1,auto,5,420,150,10.8,12.9,0,0,5,5,0.11,1.10,1500,eu,press_2026
 vw-taos-highline,Volkswagen,Taos,Highline 250 TSI,suvm,209900,ice,1,auto,5,498,150,10.4,12.3,0,0,5,5,0.15,1.10,1700,eu,press_2026
-vw-saveiro-robust,Volkswagen,Saveiro,Robust 1.6 CS,picape,115090,ice,1,manual,2,580,120,10.6,12.3,0,0,2,2,0.11,1.10,1100,eu,press_2026
+vw-saveiro-robust,Volkswagen,Saveiro,Robust 1.6 CS,picape,115090,ice,1,manual,2,924,120,10.6,12.3,0,0,2,2,0.11,1.10,1100,eu,press_2026
 vw-amarok-highline,Volkswagen,Amarok,Highline V6 Diesel,picapem,364990,diesel,0,auto,5,1280,258,8.6,10.6,0,0,4,4,0.12,1.20,2200,eu,estimate
 gm-onix-base,Chevrolet,Onix,1.0 MT,hatch,102890,ice,1,manual,5,275,82,13.6,16.0,0,0,3,3,0.12,1.25,1000,us,press_2026
 gm-onix-lt,Chevrolet,Onix,1.0 Turbo MT,hatch,104690,ice,1,manual,5,275,116,13.6,16.0,0,0,3,3,0.12,1.25,1000,us,press_2026
@@ -62,7 +63,7 @@ honda-city-exl,Honda,City Sedan,EXL 1.5 CVT,sedan,145800,ice,1,auto,5,519,126,12
 honda-hrv-ex,Honda,HR-V,EX 1.5 CVT,suv,166400,ice,1,auto,5,354,126,11.6,13.6,0,0,5,4,0.10,1.00,1400,jp,press_2026
 honda-hrv-advance,Honda,HR-V,Advance 1.5 Turbo,suv,203300,ice,0,auto,5,354,177,10.9,13.0,0,0,5,5,0.10,1.00,1400,jp,press_2026
 honda-zrv-touring,Honda,ZR-V,Touring 2.0,suvm,215100,ice,0,auto,5,380,161,10.2,12.3,0,0,5,5,0.12,1.00,1500,jp,press_2026
-rn-kwid-zen,Renault,Kwid,Evolution 1.0,hatch,71090,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.13,0.90,900,eu,press_2026
+rn-kwid-zen,Renault,Kwid,Evolution 1.0,hatch,71090,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.115,0.90,900,eu,press_2026
 rn-kwid-etech,Renault,Kwid E-Tech,Elétrico,hatch,99990,ev,0,auto,4,290,65,0,0,11.5,180,4,3,0.20,1.00,500,cn,estimate
 rn-kardian-evolution,Renault,Kardian,Evolution 1.0 Turbo,suv,126590,ice,1,auto,5,410,125,11.7,14.0,0,0,4,3,0.14,0.95,1100,eu,press_2026
 rn-kardian-techno,Renault,Kardian,Techno 1.0 Turbo,suv,128990,ice,1,auto,5,410,125,11.7,14.0,0,0,4,4,0.14,0.95,1100,eu,press_2026
@@ -83,7 +84,8 @@ jeep-commander-longitude,Jeep,Commander,Longitude T270 7 lugares,suvg,228790,ice
 jeep-commander-overland,Jeep,Commander,Overland 2.2 Diesel 4x4,suvg,319990,diesel,0,auto,7,661,200,9.8,11.9,0,0,5,5,0.14,1.10,1900,us,press_2026
 ram-rampage-rebel,Ram,Rampage,Rebel 2.2 Diesel 4x4,picape,259990,diesel,0,auto,5,980,200,10.0,12.0,0,0,4,4,0.13,1.15,1800,us,press_2026
 peugeot-208-active,Peugeot,208,Style 1.0,hatch,93990,ice,1,manual,5,265,75,13.4,14.8,0,0,2,3,0.15,1.00,1000,eu,press_2026
-peugeot-208-gt,Peugeot,208,GT 1.0 Turbo,hatch,132990,ice,1,auto,5,265,130,11.4,13.4,0,0,3,4,0.15,1.00,1100,eu,press_2026
+peugeot-208-allure,Peugeot,208,Allure 1.0 Turbo 200 AT,hatch,119990,ice,1,auto,5,265,115,11.8,14.0,0,0,3,4,0.15,1.00,1100,eu,press_2026
+peugeot-208-gt,Peugeot,208,GT MHEV 1.0 Turbo 200,hatch,132990,ice,1,auto,5,265,115,12.9,14.0,0,0,3,4,0.15,1.00,1100,eu,press_2026
 peugeot-2008-allure,Peugeot,2008,Allure 1.0 Turbo,suv,149990,ice,1,auto,5,434,130,11.4,13.2,0,0,3,4,0.15,1.00,1200,eu,press_2026
 peugeot-2008-gt,Peugeot,2008,GT 1.0 Turbo,suv,162990,ice,1,auto,5,434,130,11.4,13.2,0,0,4,5,0.15,1.00,1200,eu,press_2026
 citroen-c3-live,Citroën,C3,Live Go 1.0,hatch,77990,ice,1,manual,5,315,75,13.4,14.2,0,0,2,2,0.15,0.95,1000,eu,press_2026
@@ -167,8 +169,8 @@ fiat-toro-endurance,Fiat,Toro,Endurance Turboflex,picape,167490,ice,1,auto,5,937
 fiat-toro-volcano-diesel,Fiat,Toro,Volcano 2.2 Turbodiesel AT9 4x4,picape,220490,diesel,0,auto,5,937,200,10.1,12.5,0,0,4,4,0.11,1.20,1800,eu,press_2026
 nis-versa-sense,Nissan,Versa,Sense 1.6 CVT,sedan,119990,ice,1,auto,5,466,113,11.5,15.0,0,0,4,4,0.13,1.10,1400,jp,press_2026
 nis-versa-advance,Nissan,Versa,Advance 1.6 CVT,sedan,129990,ice,1,auto,5,466,113,11.5,15.0,0,0,4,4,0.13,1.10,1400,jp,press_2026
-rn-kwid-techno,Renault,Kwid,Techno 1.0,hatch,75990,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.13,0.90,900,eu,press_2026
-rn-kwid-outsider,Renault,Kwid,Outsider 1.0,hatch,84890,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.13,0.90,900,eu,press_2026
+rn-kwid-techno,Renault,Kwid,Techno 1.0,hatch,75990,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.115,0.90,900,eu,press_2026
+rn-kwid-outsider,Renault,Kwid,Outsider 1.0,hatch,84890,ice,1,manual,5,290,71,14.4,15.4,0,0,2,2,0.115,0.90,900,eu,press_2026
 volvo-ex30-plus,Volvo,EX30,Plus Single Motor,suv,249950,ev,0,auto,5,318,272,0,0,17.0,250,5,5,0.22,1.25,900,eu,press_2026
 byd-yuanplus-awd,BYD,Yuan Plus,AWD 2027,suvm,269990,ev,0,auto,5,490,449,0,0,14.5,250,4,5,0.19,1.15,700,cn,press_2026
 citroen-aircross-feel7,Citroën,Aircross,Feel 1.0 MT 7 lugares,minivan,123790,ice,1,manual,7,511,75,12.0,13.5,0,0,3,3,0.16,0.95,1100,eu,press_2026

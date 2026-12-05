@@ -103,7 +103,8 @@ def same_version(offer_version: str | None, car_version: str) -> bool:
     if nums_o and nums_c and not nums_o & nums_c:
         return False
     words_o = {t for t in o if not t.isdigit()}
-    return not words_o or words_o <= c
+    words_c = {t for t in c if not t.isdigit()}
+    return not words_o or words_o == words_c  # the trim names must match exactly: Comfortline is not Highline
 
 
 def options(car: dict, st: dict, trade_net: float, P: float, today: date | None = None) -> dict:
@@ -142,13 +143,16 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     if origem == "oficial" and not fees[0].get("km_mes"):
         franquia = {"km_mes": None, "seu_km": km_user, "km_a_mais": None, "custo_extra": 0, "preco_km": None, "mensalidade_base": fee,
                     "aviso": "O programa não informa a franquia de km deste preço: confira antes de assinar."}
-    cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee, contract_months=contrato or (24 if origem != "estimativa" else None))
-    limit = pricing.subscribe_break_even(car, st, trade_net)
+    months = contrato or 24  # market contracts run 24 months; the limit and the verdict use the same one
+    cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee, contract_months=months)
+    limit = pricing.subscribe_break_even(car, st, trade_net, contract_months=months)
     # A verdict needs a real fee: with only an estimate the buyer gets the limit to compare a quote against.
     # Within 5% of the limit the two paths are a tie: fees, km franchise and resale move more than that.
     if origem == "estimativa":
         veredito = "sem_cotacao"
-    elif limit and abs(limit - fee) < .05 * limit:
+    elif franquia and franquia.get("km_mes") is None and km_user > 1500:
+        veredito = "depende"  # unknown km allowance and a lot of driving: the extra km can turn the result
+    elif abs(cmp["ganho_assinando"]) < 5000:
         veredito = "empate"
     else:
         veredito = "assinar" if cmp["ganho_assinando"] > 0 else "comprar"
@@ -164,6 +168,7 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso, "franquia": franquia,
             "prazo_contrato": contrato, "reajuste_aviso": "Depois do contrato a mensalidade é renovada com reajuste; a comparação assume 6% ao ano.",
             "outra_versao": {"versao": outra["versao"], "mensalidade": outra["mensalidade"], "programa": outra["programa"]} if outra and origem != "oficial" else None,
+            "mostrar": not ((pricing.venda_direta(st) and veredito == "comprar") or st["p"].get("uso") == "terra" or km_user > 3000),
             "pct_renda": (fee + cmp["fuel_month"]) / st["p"]["renda"] if st["p"].get("renda") else None,
             "tendencia": None if origem != "estimativa" or not limit else
                          "assinar" if base_price * MARKET_HIGH <= limit else "comprar" if base_price * MARKET_LOW >= limit else "depende"}

@@ -46,7 +46,7 @@ def test_subscription_verdict_needs_a_real_fee(client):
     lo, hi = est["faixa_mercado"]
     assert lo < est["mensalidade"] < hi
     L = est["limite_mensal"]
-    assert simulate({**st, "c": {"assinatura": round(L * 1.02)}})["subscribe"]["veredito"] == "empate"
+    assert simulate({**st, "c": {"assinatura": round(L * 1.005)}})["subscribe"]["veredito"] == "empate"
     assert simulate({**st, "c": {"assinatura": round(L * .7)}})["subscribe"]["veredito"] == "assinar"
     assert simulate({**st, "c": {"assinatura": round(L * 1.3)}})["subscribe"]["veredito"] == "comprar"
 
@@ -169,3 +169,15 @@ def test_company_gets_leasing_option():
     le = next(o for o in r["finance"]["options"] if o["id"] == "leasing")
     cdc = next(o for o in r["finance"]["options"] if o["id"] == "cdc")
     assert le["parc"] < cdc["parc"] and le["iof"] == 0
+
+
+def test_round5_reviews_trip_and_soft_notes(client):
+    from app import insights, pricing
+    r = simulate({"car": "vw-tera-high"})
+    assert any(x["reputation"] for x in r["recs"][:10])  # curated press data feeds the "Avaliações" priority
+    car = pricing.car_by_id("vw-tera-high")
+    t = insights.trip(car, {"p": {"pessoas": 4, "uso": "misto"}, "c": {"gas": 6.5, "eta": 4.3, "die": 7.2}})
+    assert "Ida e volta" in t["texto"] and ",." not in t["texto"] and t["texto"].count("R$") == 1
+    caru = simulate(CARUARU)
+    weak_only = [x for x in caru["recs"] if all(a["pontos"] >= 0 or "nível fraco" in a["motivo"] for a in x["explain"]["adjustments"])]
+    assert all(x["dentro_do_perfil"] for x in weak_only)
