@@ -434,7 +434,12 @@ def fin_options(c, st, trade_net):
                 o["pv_ir"] = o["pv"]
                 continue
             if o["id"] == "leasing":
-                o["pv_ir"] = o["pv"] - PJ_TAX * l["parc"] * ann_pv(r, l["n"]) + dep_pv
+                # installments are deductible; the down payment works as advance residual value (VRG): it becomes the car's
+                # cost and is depreciated, so only the financed share loses the depreciation shield
+                share_fin = min(1.0, max(0.0, l["F"] / P))
+                o["pv_ir"] = o["pv"] - PJ_TAX * l["parc"] * ann_pv(r, l["n"]) + dep_pv * share_fin
+                o["note"] = (o.get("note") or "") + (f" Depois do IR/CSLL: as parcelas abatem do lucro, mas a parte financiada não é "
+                                                     f"depreciada pela empresa (a entrada, como VRG, é); por isso a conta muda em relação ao total pago.")
                 continue
             bal, sh = l["F"], 0.0
             for k in range(1, l["n"] + 1):
@@ -466,11 +471,11 @@ def fin_options(c, st, trade_net):
                    "texto": f"Faltam só {_brl(falta)} para pagar à vista. Financiar esse valor custa "
                             + (f"{lo['cet']:.0%} ao ano (CET)".replace(".", ",") if lo else "caro")
                             + " por causa das tarifas e do IOF. Vale mais completar à vista com dinheiro guardado"
-                            + ("" if (st.get("u") or {}).get("canal") == "private_sale" or not (st.get("u") or {}).get("tem")
+                            + ("" if (st.get("u") or {}).get("canal") in (None, "private_sale") or not (st.get("u") or {}).get("tem")
                                else ", vender o usado por conta própria") + " ou escolher uma versão um pouco mais barata. "
                             "A tarifa de cadastro e o IOF pesam muito num valor pequeno: por isso o custo efetivo (CET) fica bem acima da taxa do banco."}
     return {"options": out, "best": best["id"], "chosen": chosen["id"], "E": E, "trade_net": trade_net, "P": P,
-            "emplacamento": emp, "saldo_pequeno": pequeno,
+            "emplacamento": emp, "saldo_pequeno": pequeno, "sobra": E - (P + emp) if E >= P + emp else None,
             "consorcio": {"carta": carta, "parc": carta * 1.18 / 80, "n": 80} if carta >= 30000 else None, "_chosen": chosen}
 
 
@@ -585,11 +590,12 @@ def fit_label(score):
 
 
 # Notes that cost points but do not break anything the buyer asked for
-SOFT_CUTS = {"apertar o orçamento", "não ter recarga em casa", "ser automático", "parcela no limite", "categoria abaixo da sua"}
+SOFT_CUTS = {"apertar o orçamento", "não ter recarga em casa", "ser automático", "parcela no limite", "categoria abaixo da sua",
+             "precisar de prazo maior"}  # a longer term that fits is a choice, not a broken limit
 BODY_RANK = {"hatch": 1, "sedan": 2, "suv": 2, "picape": 2, "suvm": 3, "picapem": 3, "minivan": 3, "suvg": 4}
 
 
-MID_SEDANS = {"Corolla", "Civic", "Jetta", "Sentra", "Seal", "Accord", "Camry"}
+MID_SEDANS = {"Corolla", "Civic", "Jetta", "Sentra", "Seal", "Accord", "Camry", "King", "Seal 06"}
 
 
 def body_rank(body, price, model=None):
@@ -605,8 +611,14 @@ def _level(x):
 
 # Peer groups for showing levels: a car is described against rivals of the same type.
 PEER_GROUP = {"minivan": "suvg"}
+MID_PICKUPS = {"Toro", "Rampage", "Maverick"}
+MINICARS = {"Kwid", "Mobi", "Kwid E-Tech", "Dolphin Mini", "E-JS1", "Ora 03"}  # bigger than Strada/Saveiro/Montana/Oroch, smaller than Hilux/Ranger
+
+
+def _gk(c):
+    return "picapei" if c["body"] == "picape" and c["model"] in MID_PICKUPS else PEER_GROUP.get(c["body"], c["body"])
 PEER_NAME = {"hatch": "dos hatches", "sedan": "dos sedãs", "suv": "dos SUVs compactos", "suvm": "dos SUVs médios",
-             "suvg": "dos SUVs grandes e minivans", "picape": "das picapes compactas", "picapem": "das picapes médias"}
+             "suvg": "dos SUVs grandes e minivans", "picape": "das picapes compactas", "picapei": "das picapes intermediárias", "picapem": "das picapes médias"}
 RELATIVE_ATTRS = ("economia", "espaco", "desempenho", "revenda")  # safety/tech are absolute 1-5 ratings
 
 
@@ -665,7 +677,7 @@ def recommend(st):
     own = [own_cost_month(c, st) for c in cat]
     groups = {}
     for c, o in zip(cat, own):
-        g = groups.setdefault(PEER_GROUP.get(c["body"], c["body"]), {"economia": [], "espaco": [], "desempenho": [], "revenda": []})
+        g = groups.setdefault(_gk(c), {"economia": [], "espaco": [], "desempenho": [], "revenda": []})
         g["economia"].append(round(o, 2)); g["espaco"].append(c["trunk_l"]); g["desempenho"].append(c["hp"]); g["revenda"].append(c["dep_rate"])
     # cost is compared across every body type the buyer marked: a compact pickup and a mid-size one compete for the same money
     marked = set(p.get("corp") or [])
@@ -687,7 +699,7 @@ def recommend(st):
     pool_txt = " e ".join(dict.fromkeys(PEER_NAME[PEER_GROUP.get(b, b)] for b in sorted(marked))) if marked else None
     out = []
     for c, u, o in zip(cat, use, own):
-        gk = PEER_GROUP.get(c["body"], c["body"])
+        gk = _gk(c)
         ge = pool_own if (pool_own and c["body"] in marked) else groups[gk]["economia"]
         lo, hi = min(ge), max(ge)
         resale = max(0, 1 - (c["dep_rate"] - .07) / .15)
@@ -727,7 +739,7 @@ def recommend(st):
         rep = reps.get(c["id"])
         if rep:  # without reviews the attribute is left out and the other priorities share its weight
             n["avaliacoes"] = rep["reputacao"] / 100
-        gk = PEER_GROUP.get(c["body"], c["body"])
+        gk = _gk(c)
         g, peers = groups[gk], PEER_NAME[gk]
         pooled = pool_attr is not None and c["body"] in marked
         # resale compares across every type the buyer marked; space and power only make sense against the same type
@@ -747,6 +759,10 @@ def recommend(st):
                 level[k] = "médio"
             elif level[k] == "ótimo" and r_ <= 1.08:
                 level[k] = "bom"
+            elif level[k] == "bom" and k in ("espaco", "desempenho") and r_ < 1.02:
+                level[k] = "médio"  # at the typical rival's level: average, not good
+        if p["pessoas"] >= 5 and c["model"] in MINICARS:  # three adults in the back of a city car ride shoulder to shoulder
+            level["espaco"] = min(level["espaco"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
         if p["pessoas"] >= 6 and c["seats"] >= 7:  # a big family measures space by the third row, not by the boot
             row3 = (_seven_seats().get(c["id"]) or {}).get("third_row")
             if row3:
@@ -755,6 +771,11 @@ def recommend(st):
             level["avaliacoes"] = reviews.level(rep["reputacao"])
             if rep["confianca"] == "baixa" or not rep.get("especialistas"):  # thin evidence: never more than "bom"
                 level["avaliacoes"] = min(level["avaliacoes"], "bom", key=["fraco", "médio", "bom", "ótimo"].index)
+            its = (rep.get("especialistas") or {}).get("itens") or []
+            import re as _re
+            pos = [_re.match(r"(\d+)º de (\d+)", i.get("nota_original") or "") for i in its]
+            if pos and all(m_ and m_.group(1) == m_.group(2) for m_ in pos):  # last in every comparison it was in
+                level["avaliacoes"] = min(level["avaliacoes"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
             cr = rep.get("consumidores")
             if cr and cr["nota"] < 6:  # owners' complaints badly handled ("Ruim" on Reclame Aqui)
                 level["avaliacoes"] = min(level["avaliacoes"], "fraco" if cr["nota"] < 5 else "médio", key=["fraco", "médio", "bom", "ótimo"].index)
@@ -774,8 +795,9 @@ def recommend(st):
             n["avaliacoes"] = min(n["avaliacoes"], {"ótimo": 1, "bom": .8, "médio": .6, "fraco": .35}[level["avaliacoes"]])
             if not rep.get("especialistas"):  # only the brand's after-sales reputation: it says little about this car
                 n["avaliacoes"] = min(n["avaliacoes"], .7)
-        w = sum(pr[k] for k in n)
-        sc0 = sum(pr[k] * n[k] for k in n) / w if w else .5
+        pw = {k: pr[k] * (2.0 if p.get("app") and k == "economia" else 1) for k in n}  # a driver's margin is the cost per km
+        w = sum(pw.values())
+        sc0 = sum(pw[k] * n[k] for k in n) / w if w else .5
         P = neg_price(c, st)
         elet = c["fuel"] in ("hev", "phev", "ev")
 
@@ -822,11 +844,12 @@ def recommend(st):
         work = p.get("app") or venda_direta(st)
         bolso = parc_est + run_m - ((a_run["fuel"] + a_run["service"]) / 12 if work else 0)
         if renda and bolso > .35 * renda and p.get("app"):  # a driver lives off the car: a note, not points
-            warn_bolso = f"Sai do bolso {_brl(bolso)} por mês sem combustível e revisões, {bolso / renda:.0%} da renda: aperta o orçamento"
+            warn_bolso = f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {bolso / renda:.0%} da renda (sem combustível e revisões): aperta o orçamento"
         elif renda and bolso > .35 * renda:  # parcel + running costs above ~35% of income
             # squeezes the household; for a driver whose car costs less than the typical rival per month, the energy saved pays it
             share_r = bolso / renda
-            cuts.append((max(.6, 1 - (share_r - .35) * 1.5), f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento",
+            cuts.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
+                          if work else f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento"),
                          "apertar o orçamento"))
         if P > p["orc"]:
             over = P - p["orc"]
@@ -868,11 +891,12 @@ def recommend(st):
         if p["uso"] == "terra" and c["body"] not in ("picape", "picapem", "suv", "suvm", "suvg"):
             cuts.append((.7, "Pouco adequado para estrada de terra (altura e suspensão)", "ser pouco adequado para terra"))
 
-        if used_rank and body_rank(c["body"], c["price"], c["model"]) < used_rank:
+        if used_rank and not p.get("app") and body_rank(c["body"], c["price"], c["model"]) < used_rank:
             cuts.append((.87, f"É {_body_lc(c['body'])}{' compacto' if c['body'] == 'sedan' else ''}, categoria abaixo do seu carro atual, e o seu orçamento permite subir", "categoria abaixo da sua"))
         elif p["orc"] >= 150000 and P < .5 * p["orc"]:
             cuts.append((.95, f"Custa menos da metade do seu orçamento: categoria abaixo do que ele permite", "categoria abaixo da sua"))
-        for k in [k for k in n if pr[k] >= 4 and level[k] == "fraco"]:  # weak on something the buyer marked as important
+        # for a driver, resale is already inside the cost per km: do not charge it twice
+        for k in [k for k in n if pr[k] >= 4 and level[k] == "fraco" and not (p.get("app") and k == "revenda")]:
             cuts.append((.92, f"{ATTR_NAMES[k]}: nível fraco, e você marcou como importante", f"nível fraco em {ATTR_NAMES[k].lower()}"))
         sc = min(1.0, sc0 + sum(b[0] for b in bonus))
         base0 = 100 * max(0, sc0) ** .6
@@ -978,6 +1002,8 @@ def recommend(st):
                 selos.append("Fora do Uber Comfort em 2026")
         if not sr:
             selos.append("Sem teste Latin NCAP recente")
+        if elet:
+            selos.append("Bateria com garantia de 8 anos")
         if elet and not any("carregar" in x for x in warn) and (c["fuel"] == "hev" or p["recarga"]):
             why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada de casa",
                         "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
@@ -985,12 +1011,17 @@ def recommend(st):
         losses = [a for a in adj if a["pontos"] < 0]
         gains = [a for a in adj if a["pontos"] > 0]
         weak = [ATTR_NAMES[k].lower() for k in n if pr[k] >= 3 and level[k] == "fraco"]
+        top_k = max(n, key=lambda k: pr[k])
+        mid_top = ATTR_NAMES[top_k].lower() if pr[top_k] >= 5 and level[top_k] == "médio" else None
         if not losses:
             summary = (f"Nota {score}: {fit_label(score).lower()} pelas suas prioridades"
                        + (f", com bônus por {gains[0]['curto']}." if gains else
-                          "." if weak else ", sem nenhum ponto de conflito."))
+                          "." if weak or mid_top else ", sem nenhum ponto de conflito."))
             if weak:
                 summary += f" Atenção: nível fraco em {' e '.join(weak)}."
+            if mid_top:
+                summary += f" {mid_top.capitalize()}, sua maior prioridade, fica só em médio" + (
+                    ": sem teste Latin NCAP recente." if top_k == "seguranca" and not sr else ".")
         else:
             parts = [f"{abs(a['pontos'])} por {a['curto']}" for a in losses]
             summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "
@@ -1024,10 +1055,10 @@ def cheaper_alike(recs, car_id, used_family=None):
     cur = next((r for r in recs if r["id"] == car_id), None)
     if not cur:
         return None
-    gk = PEER_GROUP.get(cur["body"], cur["body"])
+    gk = PEER_GROUP.get(cur["body"], cur["body"])  # alternatives: same body type (Toro and Strada are both pickups)
     if not cur["dentro_do_perfil"]:  # the chosen car breaks a limit: any similar car that fits and costs less helps
         cands = [r for r in recs if r["id"] != car_id and PEER_GROUP.get(r["body"], r["body"]) == gk and r["dentro_do_perfil"]
-                 and r["score"] >= cur["score"] - 5 and r["own_month"] < cur["own_month"]]
+                 and r["score"] >= cur["score"] - 5 and r["own_month"] < cur["own_month"] and not _downgrade(cur, r, used_family)]
     else:
         gap = max(300, .08 * cur["own_month"])
         cands = [r for r in recs if r["id"] != car_id and PEER_GROUP.get(r["body"], r["body"]) == gk

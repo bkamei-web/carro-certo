@@ -39,7 +39,7 @@ def unlock(recs, st, trade_net):
     a longer term, a bigger down payment, or subscribing."""
     if any(r["dentro_do_perfil"] for r in recs[:5]):  # something near the top already fits everything
         return None
-    pay = ("Parcela estimada", "Custa ", "Sai do bolso")
+    pay = ("Parcela estimada", "Custa ", "Sai do bolso", "Parcela, seguro e IPVA")
     soft = ("Sem tomada em casa", "É automático", "Plug-in sem tomada", "É sedã compacto", "Custa menos da metade")
     only_money = [r for r in recs if all(a["pontos"] >= 0 or a["motivo"].startswith(pay + soft) or "nível fraco" in a["motivo"]
                                          for a in r["explain"]["adjustments"])]
@@ -81,7 +81,10 @@ def unlock(recs, st, trade_net):
         if lim and lo <= lim:
             opts.append({"tipo": "assinatura", "texto": f"Assinar: ofertas de mercado a partir de cerca de {pricing._brl(lo)} por mês, sem entrada"})
     return {"carro": {"id": best["id"], "nome": f"{best['brand']} {best['model']} {best['version']}", "nota_sem_limite": best["explain"]["priority_score"]},
-            "texto": f"Nenhum carro cabe em tudo o que você pediu. O que mais combina com as suas prioridades é o {best['brand']} {best['model']}; veja o que o torna possível:",
+            "texto": (f"Nenhum carro cabe em tudo o que você pediu. "
+                      + (f"O primeiro da lista, o {best['brand']} {best['model']}, fica possível assim:" if best["id"] == recs[0]["id"] else
+                         f"O primeiro da lista é o {recs[0]['brand']} {recs[0]['model']}; o que fica possível com a menor mudança é o "
+                         f"{best['brand']} {best['model']}:")),
             "opcoes": opts}
 
 
@@ -155,8 +158,10 @@ def versions(car, st, recs):
         pays = x["meses_para_pagar"] and x["meses_para_pagar"] <= 12 * yrs
         concl = (f"Pelo bolso, a versão {x['versao']} ({x['combustivel'].lower()}) "
                  + (f"se paga em {x['meses_para_pagar'] / 12:.1f} anos de economia de combustível.".replace(".", ",", 1) if pays else
-                    f"não se paga em {yrs} anos rodando {int(st['p'].get('kmMes') or 0)} km por mês: escolha por outros motivos "
-                    + ("(4x4, torque, carga)" if car['body'] in ('picape', 'picapem') else "(conforto, desempenho, rodízio)") + ", não pela economia."))
+                    f"não se paga em {yrs} anos rodando {_n(st['p'].get('kmMes') or 0)} km por mês: escolha por outros motivos "
+                    + ("(4x4, torque, carga)" if car['body'] in ('picape', 'picapem') else
+                       "(conforto, desempenho, rodízio)" if st['p'].get('uf') == "SP" and st['p'].get('reg') == "capital" else "(conforto, desempenho)")
+                    + ", não pela economia."))
     cheaper = [x for x in out if x["dif_preco"] < 0 and x["dif_custo_mes"] is not None and x["dif_custo_mes"] < 0]
     if not concl and cheaper:
         x = min(cheaper, key=lambda x: x["dif_custo_mes"])
@@ -242,10 +247,12 @@ def trip(car, st, km=200):
     trunk = car.get("trunk_l") or 0
     if people >= 6 and car.get("seats", 5) >= 7:  # with the third row in use the boot is what is left behind it
         trunk = (pricing._seven_seats().get(car["id"]) or {}).get("trunk7") or int(trunk * .35)
-    if people >= 4 and trunk:
+    if car["body"] in ("picape", "picapem"):
+        bag = " Bagagem: na caçamba aberta, use capota marítima ou lona e prenda as malas; chuva e poeira entram."
+    elif people >= 4 and trunk:
         bags = int(trunk // 100)  # a medium suitcase takes ~65 L, but shapes waste space: ~100 L each in practice
         bag = (f" Bagagem: o {'porta-malas' if car['body'] not in ('picape', 'picapem') else 'espaço de carga'} de {trunk} L"
-               + (" (com todos os lugares ocupados)" if trunk != car.get("trunk_l") else "") + f" leva umas {bags} {'mala média' if bags == 1 else 'malas médias'}"
+               + (" (com todos os lugares ocupados)" if trunk != car.get("trunk_l") else "") + (f" leva 1 mala média" if bags == 1 else f" leva umas {bags} malas médias")
                + (f"; para {people} pessoas numa viagem longa fica apertado: use bolsas macias ou bagageiro de teto." if bags < people
                   else f", uma por pessoa; para mais de uma semana, prefira bolsas macias."))
     serra = " Em serra, conte com 10% a 20% a mais de consumo."
@@ -289,3 +296,20 @@ def trip(car, st, km=200):
                       + (f", depois dos primeiros {_n(ev_km)} km na bateria" if ev_km else "")
                       + f". Ida e volta de {km} km ({_n(total)} km) custam cerca de R$ {_n(cost)}." + serra + bag))
     return out
+
+
+def gearbox_hint(car, st, recs):
+    """With gearbox "tanto faz" and a manual car chosen: what the cheapest automatic of the same types costs more."""
+    p = st["p"]
+    if p.get("cambio") in ("auto", "manual") or car["trans"] != "manual":
+        return None
+    me = next((r for r in recs if r["id"] == car["id"]), None)
+    autos = [r for r in recs if r["trans"] == "auto" and (not p.get("corp") or r["body"] in p["corp"])]
+    if not me or not autos:
+        return None
+    a = min(autos, key=lambda r: r["preco_efetivo"])
+    dp, dm = a["preco_efetivo"] - me["preco_efetivo"], a["own_month"] - me["own_month"]
+    return (f"Manual ou automático? O automático mais barato do seu perfil é o {a['brand']} {a['model']} {a['version']} "
+            f"({pricing._brl(a['preco_efetivo'])}): {pricing._brl(abs(dp))} {'a mais' if dp > 0 else 'a menos'} no preço e "
+            f"{pricing._brl(abs(dm))}/mês {'a mais' if dm > 0 else 'a menos'} para ter"
+            + (f"; passa do seu teto de {pricing._brl(p['orc'])}" if p.get("orc") and a["preco_efetivo"] > p["orc"] else "") + ".")

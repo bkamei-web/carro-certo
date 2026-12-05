@@ -368,6 +368,7 @@ def simulate(state: dict):
         "destravar": insights.unlock(recs, st, st["_trade_net"]),
         "prazos": insights.terms(car, st, trade_net),
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
+        "cambio_dica": insights.gearbox_hint(car, st, recs),
         "versoes": insights.versions(car, st, recs),
         "viagem": insights.trip(car, st),
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
