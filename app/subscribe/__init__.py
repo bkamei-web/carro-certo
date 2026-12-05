@@ -88,9 +88,29 @@ def official_fees(car: dict, today: date | None = None) -> list[dict]:
         return []
 
 
+GENERIC = {"auto", "at", "mt", "cvt", "flex", "turbo", "tsi", "tgdi", "mpi", "aut", "manual", "hybrid", "híbrido", "hev", "1.0", "1.3", "1.6", "2.0"}
+
+
+def same_version(offer_version: str | None, car_version: str) -> bool:
+    """An offer read for another trim or engine of the model is not this car's price: 'Tera 170 TSI/MPI' is not 'Tera High 200 TSI'."""
+    import re
+    if not offer_version:
+        return True
+    tok = lambda s: {t for t in re.split(r"[\s/()-]+", s.lower()) if t and not re.fullmatch(r"\d{2}/\d{2}", t)}  # noqa: E731
+    o, c = tok(offer_version) - GENERIC, tok(car_version) - GENERIC
+    nums_o = {t for t in o if t.isdigit()}
+    nums_c = {t for t in c if t.isdigit()}
+    if nums_o and nums_c and not nums_o & nums_c:
+        return False
+    words_o = {t for t in o if not t.isdigit()}
+    return not words_o or words_o <= c
+
+
 def options(car: dict, st: dict, trade_net: float, P: float, today: date | None = None) -> dict:
     d = _data()
-    fees = official_fees(car, today)
+    all_fees = official_fees(car, today)
+    fees = [f for f in all_fees if same_version(f.get("versao"), car["version"])]
+    outra = next((f for f in all_fees if f not in fees), None)
     by_prog = {f["programa"]: f for f in fees}
     progs = []
     for p in d.get("programs", []):
@@ -118,7 +138,11 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
         franquia = {"km_mes": fees[0]["km_mes"], "seu_km": km_user, "km_a_mais": extra_km, "custo_extra": extra_rs,
                     "preco_km": fees[0].get("km_excedente"), "mensalidade_base": fee}
         fee += extra_rs
-    cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee)
+    contrato = fees[0].get("prazo_meses") if origem == "oficial" else None
+    if origem == "oficial" and not fees[0].get("km_mes"):
+        franquia = {"km_mes": None, "seu_km": km_user, "km_a_mais": None, "custo_extra": 0, "preco_km": None, "mensalidade_base": fee,
+                    "aviso": "O programa não informa a franquia de km deste preço: confira antes de assinar."}
+    cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee, contract_months=contrato or (24 if origem != "estimativa" else None))
     limit = pricing.subscribe_break_even(car, st, trade_net)
     # A verdict needs a real fee: with only an estimate the buyer gets the limit to compare a quote against.
     # Within 5% of the limit the two paths are a tie: fees, km franchise and resale move more than that.
@@ -136,7 +160,10 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     return {"programas": progs, "mensalidade": fee, "oficial": origem == "oficial", "origem": origem,
             "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
             "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito,
-            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": d.get("investimento"),
+            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": d.get("investimento_pj") if pricing.is_pj(st) else d.get("investimento"),
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso, "franquia": franquia,
+            "prazo_contrato": contrato, "reajuste_aviso": "Depois do contrato a mensalidade é renovada com reajuste; a comparação assume 6% ao ano.",
+            "outra_versao": {"versao": outra["versao"], "mensalidade": outra["mensalidade"], "programa": outra["programa"]} if outra and origem != "oficial" else None,
+            "pct_renda": (fee + cmp["fuel_month"]) / st["p"]["renda"] if st["p"].get("renda") else None,
             "tendencia": None if origem != "estimativa" or not limit else
                          "assinar" if base_price * MARKET_HIGH <= limit else "comprar" if base_price * MARKET_LOW >= limit else "depende"}

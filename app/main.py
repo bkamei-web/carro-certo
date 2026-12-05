@@ -313,8 +313,9 @@ def simulate(state: dict):
     for k in ("gas", "eta", "die"):
         if st["c"].get(k) is None:
             st["c"][k] = DEFAULT_PRICES[k]
-    if st["p"].get("bonus") is None:  # no insurance history given: someone trading a car in usually has one, a first buyer does not
-        st["p"]["bonus"] = 3 if st["u"].get("tem") else 0
+    if st["p"].get("bonus") is None:  # no insurance history given: someone trading a car in usually has one, a first buyer does not;
+        # a policy in a company's name starts without bonus: insurers seldom move an individual's bonus to a CNPJ
+        st["p"]["bonus"] = 0 if pricing.is_pj(st) else 3 if st["u"].get("tem") else 0
     pre_used = _used_from_state(st)  # the used car's value goes into the down payment that every car's installment is estimated with
     st["_trade_net"] = pre_used["channels"][st["u"].get("canal") or pre_used["recommended"]]["net"] if pre_used else 0.0
     recs = pricing.recommend({**st, "_vd_all": True, "f": {**st["f"], "taxa": rates.base_rate(st)}})
@@ -341,6 +342,8 @@ def simulate(state: dict):
     tco_cmp = [_tco_for(pricing.car_by_id(cid), st, f_user, trade_net) for cid in compare]
     quotes = st["q"] or _seed_quotes(car, st, used)
     rec_car = next(r for r in recs if r["id"] == car["id"])
+    # the chosen car's card shows the plan's own numbers (the payment the buyer picked)
+    rec_car.update(parc_est=monthly["parc"], bolso_mes=monthly["total"])
     sub = subscribe.options(car, st, trade_net, P)
     if st["p"].get("app"):  # subscription contracts usually forbid paid passenger transport: rental for drivers is the path
         sub["aviso_app"] = ("Contratos de carro por assinatura costumam proibir uso em aplicativo. Para rodar no app, "
@@ -355,9 +358,10 @@ def simulate(state: dict):
         "prazos": insights.terms(car, st, trade_net),
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
         "versoes": insights.versions(car, st, recs),
+        "viagem": insights.trip(car, st),
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
         "limite_assinatura": limits,
-        "cnpj": _pj_summary(car, st, sub),
+        "cnpj": _pj_summary(car, st, sub, trade_net),
         "aluguel_app": rental.compare(car, st),
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
@@ -392,7 +396,27 @@ def _fuel_uf():
         return {}
 
 
-def _pj_summary(car, st, sub):
+def _scenario(car, st, trade_net):
+    fo = pricing.fin_options(car, st, trade_net)
+    o = fo["_chosen"]
+    a = pricing.annual_costs(car, st)
+    bolso = (o["parc"] if o["n"] else 0) + (a["ins"] + a["ipva"] + a["fuel"] + a["service"]) / 12
+    return {"preco": fo["P"], "pagamento": o["name"], "parcela": o["parc"] if o["n"] else 0, "n": o["n"], "bolso_mes": bolso,
+            "seguro_ano": a["ins"], "ipva_ano": a["ipva"], "custo_mes": pricing.own_cost_month(car, st)}
+
+
+def _vs_cpf(car, st, trade_net):
+    """The same car bought in the buyer's own name: no direct-sale discount, individual insurance bonus, individual taxes."""
+    pf = copy.deepcopy(st)
+    pf["p"].update(comprador="pf", vd=0, bonus=3 if st["u"].get("tem") else 0)
+    pf.pop("_vd_car", None)
+    me = _scenario(car, st, trade_net)
+    other = _scenario(car, pf, trade_net)
+    return {"cnpj": me, "cpf": other, "economia_mes": other["custo_mes"] - me["custo_mes"],
+            "economia_total": (other["custo_mes"] - me["custo_mes"]) * 12 * int(st["c"].get("anos") or 4)}
+
+
+def _pj_summary(car, st, sub, trade_net=0.0):
     """What buying through the company changes, in plain terms. None for an individual buyer."""
     if not pricing.venda_direta(st):
         return None
@@ -420,7 +444,11 @@ def _pj_summary(car, st, sub):
         avisos.append("Se o seu carro atual está no seu CPF, o dinheiro da venda entra na empresa como aporte do sócio; registre na contabilidade.")
     return {"regime": reg, "regime_nome": "Produtor rural" if rural else pricing.PJ_REGIMES.get(reg, reg), "rural": rural,
             "rotulo": "Venda direta ao produtor rural" if rural else ("Venda direta ao MEI" if reg == "mei" else "Venda direta ao CNPJ"),
-            "documentos": DOCS_VD["rural" if rural else ("mei" if reg == "mei" else "cnpj")], "desconto_pct": vd,
+            "documentos": DOCS_VD["rural" if rural else ("mei" if reg == "mei" else "cnpj")],
+            "vs_cpf": _vs_cpf(car, st, trade_net),
+            "credito_rural": ("Produtor rural pode ter crédito mais barato que o CDC: cooperativas de crédito (Sicredi, Cresol), linhas rurais "
+                              "dos bancos e o Pronaf Mais Alimentos para quem tem CAF, às vezes com parcela anual na safra. "
+                              "Se tiver uma proposta, informe a taxa em Pagamento > Ajustar taxas.") if rural else None, "desconto_pct": vd,
             "desconto_valor": base * vd / 100, "preco_base": base, "lucro_real": reg == "real", "impostos": tax,
             "avisos": avisos}
 
@@ -428,7 +456,7 @@ def _pj_summary(car, st, sub):
 def _sub_limit(c, st, f_user, trade_net):
     """Break-even subscription fee for another car, financed on its own brand's conditions."""
     s = copy.deepcopy(st)
-    s["car"], s["f"] = c["id"], copy.deepcopy(f_user)
+    s["car"], s["f"], s["_vd_all"] = c["id"], copy.deepcopy(f_user), True
     rates.apply_effective(s, c)
     return pricing.subscribe_break_even(c, s, trade_net)
 

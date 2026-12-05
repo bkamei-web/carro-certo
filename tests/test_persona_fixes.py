@@ -129,7 +129,13 @@ def test_small_balance_and_registration_in_payment():
     F = r["finance"]
     vista = next(o for o in F["options"] if o["id"] == "vista")
     assert vista["down"] == pytest.approx(F["P"] + F["emplacamento"])  # registration is paid with the car
-    assert F["saldo_pequeno"] and F["saldo_pequeno"]["falta"] < 10000 and F["consorcio"] is None
+    if vista.get("completar"):  # a gap up to 2% of the price is completed in cash, never financed
+        assert vista["ok"] and F["chosen"] == "vista" and F["saldo_pequeno"] is None
+    else:
+        assert F["saldo_pequeno"] and F["saldo_pequeno"]["falta"] < 10000
+    assert F["consorcio"] is None
+    r2 = simulate({"car": "byd-songpro-gl", "u": {"tem": False}, "p": {"cash": 155000}})
+    assert r2["finance"]["saldo_pequeno"] and r2["finance"]["chosen"] != "leasing"
 
 
 def test_terms_unlock_used_and_versions():

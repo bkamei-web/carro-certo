@@ -103,12 +103,12 @@ def fuel_cost(c, p, prices):
     kml = 1 / (w / c["kml_city"] + (1 - w) / c["kml_hwy"]) if c["kml_city"] else 0
     if c["fuel"] == "ev":
         pr = prices["kwh"] if p["recarga"] else prices["kwh_pub"]  # no home charging: every kWh at public chargers
-        return {"rs_km": c["kwh_100km"] / 100 * pr, "label": f"{c['kwh_100km']:.1f} kWh/100 km".replace(".", ","),
+        return {"rs_km": c["kwh_100km"] / 100 * pr * 1.1, "label": f"{c['kwh_100km']:.1f} kWh/100 km".replace(".", ","),
                 "source": "recarga em casa" if p["recarga"] else "recarga majoritariamente pública"}
     if c["fuel"] == "phev":
         trips = {"cidade": 1.0, "misto": .85, "estrada": .55, "terra": .8}[p["uso"]]  # long trips run past the battery
         share = min(.85, c["ev_range_km"] * 22 * .8 * trips / max(1, p["kmMes"])) if p["recarga"] else .1
-        rs = share * c["kwh_100km"] / 100 * (prices["kwh"] if p["recarga"] else prices["kwh_pub"]) + (1 - share) * prices["gas"] / kml
+        rs = share * c["kwh_100km"] / 100 * 1.1 * (prices["kwh"] if p["recarga"] else prices["kwh_pub"]) + (1 - share) * prices["gas"] / kml
         return {"rs_km": rs, "label": f"{kml:.1f} km/l + {int(c['ev_range_km'])} km elétricos".replace(".", ","),
                 "source": f"{round(share * 100)}% dos km na tomada"}
     if c["fuel"] == "diesel":
@@ -129,11 +129,13 @@ def insurance(c, value, p):
     a = 1.45 if p["app"] else 1
     b = 1 - min(10, p.get("bonus") or 0) * .03
     ev = 1.08 if c["fuel"] in ("ev", "phev") else 1.0  # battery/parts repair cost
-    v = max(1500, value * .031 * ag * uf * g * a * b * c["ins_factor"] * ev)
+    fr = 1.3 if c["body"] == "picapem" and p["uf"] in ("MT", "MS", "RO", "AC", "PR") and c["fuel"] == "diesel" else 1.0  # border theft
+    v = max(1500, value * .031 * ag * uf * g * a * b * c["ins_factor"] * ev * fr)
     return {"annual": v, "low": v * .8, "high": v * 1.25, "deductible": value * .055,
             "factors": [["Idade do condutor", ag], [f"Região ({p['uf']}, {'capital/RM' if p['reg'] == 'capital' else 'interior'})", uf],
                         ["Garagem em casa e no trabalho" if p["garagem"] else "Sem garagem (carro na rua)", g], ["Uso para aplicativo", a], [f"Classe de bônus {p['bonus']}", b],
-                        ["Risco do modelo (roubo/peças)", c["ins_factor"]], ["Bateria e reparo de eletrificado", ev]]}
+                        ["Risco do modelo (roubo/peças)", c["ins_factor"]], ["Bateria e reparo de eletrificado", ev],
+                        ["Picape diesel visada em estado de fronteira", fr]]}
 
 
 _IPVA_ELET = None
@@ -277,7 +279,10 @@ def own_cost_month(c, st):
     if lucro_real(st):  # depreciation for tax (20% a year) and running costs come off taxable profit; a gain on the sale is taxed
         book = P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
         shield = PJ_TAX * (P * min(N, PJ_TAX_DEP_YEARS) / PJ_TAX_DEP_YEARS + run) - PJ_TAX * max(0.0, v * .95 - book)
-    return (P - v * .95 + cap + run + st["c"].get("emplac", 0) - shield) / (12 * N)
+    lost = 0.0
+    if c["fuel"] == "ev" and not st["p"].get("recarga") and st["p"].get("app"):  # hours at chargers are rides not given
+        lost = charge_hours(c, st["p"]) * 30 * 12 * N
+    return (P - v * .95 + cap + run + st["c"].get("emplac", 0) - shield + lost) / (12 * N)
 
 
 # ---------------- credit ----------------
@@ -310,8 +315,10 @@ def ann_pv(r, n):
 def cdi_tax(st):
     """Tax on the return of money kept invested. A company in Lucro Real or Presumido pays IRPJ/CSLL (34%) on it, after
     PIS/Cofins on financial income (4.65%); an individual, MEI or Simples company pays the 15% income tax of long investments."""
-    if is_pj(st) and (st["p"].get("regime") in ("real", "presumido")):
-        return 1 - (1 - .0465) * (1 - PJ_TAX)
+    if is_pj(st) and st["p"].get("regime") == "real":
+        return 1 - (1 - .0465) * (1 - PJ_TAX)  # PIS/Cofins on financial income (non-cumulative regime), then IRPJ/CSLL
+    if is_pj(st) and st["p"].get("regime") == "presumido":
+        return PJ_TAX
     return DEFAULT_FINANCE["ir_on_cdi"]
 
 
@@ -343,12 +350,21 @@ def fin_options(c, st, trade_net):
     E = max(0.0, st["p"]["cash"] + trade_net)
     out = []
     pv = P * (1 - f["descVista"] / 100) + emp
+    tiny = max(2000.0, .02 * P)  # a gap this small is completed from the pocket, never financed
+    if 0 < pv - E <= tiny:
+        out.append({"id": "vista", "name": "À vista", "ok": True, "down": pv, "parc": 0, "n": 0, "total": pv, "pv": pv, "cet": 0,
+                    "short": 0, "completar": pv - E,
+                    "note": f"Complete com {_brl(pv - E)} do seu bolso: financiar um valor tão pequeno custaria caro em tarifas e IOF."})
     out.append({"id": "vista", "name": "À vista", "ok": E >= pv, "down": pv, "parc": 0, "n": 0, "total": pv, "pv": pv,
                 "cet": 0, "short": max(0, pv - E),
                 "note": (f"Sobram {_brl(E - pv)} entre usado e dinheiro, já com emplacamento." if E - pv > 500 else "Usa o usado e o dinheiro disponíveis, já com emplacamento.")
                 if E >= pv else f"Faltam {_brl(pv - E)} para pagar à vista, já com emplacamento."})
+    if out[0].get("completar"):
+        out.pop(1)
     i = f["taxa"] / 100
     d1 = min(E, max(trade_net, 0)) if i < r else E
+    if is_pj(st) and E >= pv:  # a company that has the cash still sees financing, keeping the cash invested
+        d1 = min(E, max(trade_net, 0))
     l = loan(P + emp - d1, i, int(f["prazo"]), f["tarifas"])
     if l:
         out.append({"id": "cdc", "name": "Financiamento bancário (CDC)", "ok": True, "down": d1, "parc": l["parc"], "n": l["n"],
@@ -388,13 +404,15 @@ def fin_options(c, st, trade_net):
                         "loan": lc, "source": cap["source"],
                         "note": "Taxa média do banco da montadora sobre o preço negociado; confirme a sua com o banco."})
     ok = [o for o in out if o["ok"]]
-    best = min(ok, key=lambda o: o["pv"]) if ok else next((o for o in out if o["id"] == "cdc"), out[0])
+    # leasing runs on an assumed rate (equal to the CDC's): it is shown and can be chosen, never picked by default
+    pickable = [o for o in ok if o["id"] != "leasing"] or ok
+    best = min(pickable, key=lambda o: o["pv"]) if pickable else next((o for o in out if o["id"] == "cdc"), out[0])
     chosen = next((o for o in out if o["id"] == f.get("escolha") and o["ok"]), best)
     carta = max(0.0, P + emp - E)
     for o in out:
         o["vs_best"] = o["pv"] - best["pv"] if o["ok"] else None
     # a small balance financed carries the bank's fixed fees and IOF on a tiny base: the effective rate explodes
-    falta = out[0]["short"]
+    falta = out[0]["short"] if not out[0].get("completar") else 0
     pequeno = None
     if 0 < falta <= max(10000.0, .1 * P):
         lo = next((o for o in out if o.get("loan")), None)
@@ -433,7 +451,7 @@ def tco(c, st, trade_net):
             "ajuste_km": km_resale_factor(st, N), "valor_mercado": M}
 
 
-def buy_vs_subscribe(c, st, trade_net, fee):
+def buy_vs_subscribe(c, st, trade_net, fee, contract_months=None, readjust=.06):
     """Owning (the chosen payment option, same costs as tco) against subscribing for `fee` a month and keeping the money
     that would go into the purchase in fixed income at the after-tax CDI (opp_rate). Both paths are taken to the end of
     the horizon month by month: every outflow is valued as if it had stayed invested, and the car's resale comes back
@@ -457,7 +475,10 @@ def buy_vs_subscribe(c, st, trade_net, fee):
     own[m] += balance_after(o.get("loan"), m)
     resale = v * .95 * km_resale_factor(st, N)
     own[m] -= resale
-    sub = [0.0] + [fee + fuel_m] * m
+    # after the contract the fee is renewed with a yearly readjustment (about inflation plus the car's own price rise)
+    fee_k = [0.0] + [fee * (1 + readjust) ** (((k - 1 - contract_months) // 12) + 1) if contract_months and k > contract_months else fee
+                     for k in range(1, m + 1)]
+    sub = [0.0] + [fee_k[k] + fuel_m for k in range(1, m + 1)]
     kept = own[0]
     tax = None
     if lucro_real(st):
@@ -475,8 +496,12 @@ def buy_vs_subscribe(c, st, trade_net, fee):
                 if l and k <= l["n"]:
                     ded += balance_after(l, k - 1) * l["i"]
             own_tax[k] = PJ_TAX * ded
-            sub_tax[k] = PJ_TAX * (fee + fuel_m)
-        book = 0.0 if leasing else P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
+            sub_tax[k] = PJ_TAX * (fee_k[k] + fuel_m)
+        if leasing:  # the down payment (VRG) buys the car at the end: it is the book value; installments left are paid off
+            book = o["down"]
+            own_tax[m] += PJ_TAX * balance_after(l, m)
+        else:
+            book = P * max(0.0, 1 - N / PJ_TAX_DEP_YEARS)
         gain_tax = PJ_TAX * max(0.0, resale - book)
         own_tax[m] -= gain_tax
         for k in range(m + 1):
@@ -545,6 +570,7 @@ def _brl(v):
     return f"R$ {v:,.0f}".replace(",", ".")
 
 
+UBER_COMFORT_IN = {"Corolla Cross", "HR-V", "T-Cross", "Creta", "Basalt"}  # accepted from 2023 on (Uber list from 05/01/2026)
 UBER_COMFORT_OUT = {"Kardian", "Peugeot e-2008", "e-2008", "Kona", "Tiggo 3X", "iEV40", "Logan"}  # Uber list in force from 05/01/2026
 
 
@@ -590,7 +616,8 @@ def recommend(st):
         newcomer = c["brand"] in NEWCOMERS and c["dep_source"] != "anuncios"
         if newcomer:  # resale of a brand new to Brazil is a guess: half weight until real resale data exists
             resale = .5 * resale + .5 * max(0, 1 - (median(groups[gk]["revenda"]) - .07) / .15)
-        n = {"economia": 1 - (o - lo) / (hi - lo) if hi > lo else .5, "seguranca": c["safety"] / 5,
+        med_e = median(ge)
+        n = {"economia": min(1.0, max(0.0, .5 + (med_e - o) / med_e * 2.5)) if med_e else .5, "seguranca": c["safety"] / 5,
              "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1)
                        if not (p["pessoas"] > 5 and c["seats"] > 5) else
                        min(1, .35 * {"adulto": 1, "adolescente": .75, "crianca": .45}.get(c.get("third_row"), .6)
@@ -614,6 +641,8 @@ def recommend(st):
                 n["seguranca"] = min(n["seguranca"], {5: 1, 4: .8, 3: .6, 2: .4, 1: .25, 0: .1}.get(sr["stars"], 1))
         elif s_spec:
             n["seguranca"] = s_spec[0]
+        if not sr:  # without a Latin NCAP result, equipment alone is capped below a tested 4-5 star car
+            n["seguranca"] = min(n["seguranca"], .78)
         rep = reps.get(c["id"])
         if rep:  # without reviews the attribute is left out and the other priorities share its weight
             n["avaliacoes"] = rep["reputacao"] / 100
@@ -626,10 +655,16 @@ def recommend(st):
         bonus = []
         if p["uso"] == "terra" and c["body"] in ("picape", "picapem"):
             bonus.append((.08, "Picape ajuda no uso em estrada de terra", "ser picape no uso rural"))
-        cheap_enough = o <= median(ge)  # the electrified bonus only when it does not cost more to have than the typical rival
+        if p["uso"] == "terra" and ("4x4" in c["version"].lower() or "awd" in c["version"].lower()):
+            bonus.append((.05, "Tração 4x4: mais segura no barro e em subida de terra", "ter 4x4"))
+        ice_sib = [oo for cc, oo in zip(cat, own) if cc["brand"] == c["brand"] and cc["model"] == c["model"]
+                   and cc["fuel"] in ("ice", "diesel", "mhev")]
+        # the electrified bonus only when it does not cost more to have than the combustion version (or the typical rival)
+        cheap_enough = o <= (min(ice_sib) if ice_sib else median(ge))
         if p["uso"] == "cidade" and elet and cheap_enough and not (c["fuel"] == "phev" and not p["recarga"]):
             bonus.append((.05, "Eletrificado economiza mais no trânsito da cidade", "ser eletrificado na cidade"))
         cuts = []
+        warn_ev = None
         a_run = annual_costs(c, st, P, use_quote=False)
         run_m = (a_run["ins"] + a_run["ipva"] + a_run["fuel"] + a_run["service"]) / 12
         down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
@@ -643,6 +678,12 @@ def recommend(st):
             f = .4 if parc_est > parc_max * 1.3 else 1 - .5 * over_p / (parc_max * .3)
             cuts.append((f, f"Parcela estimada de {_brl(parc_est)} em {int(st['f'].get('prazo') or 48)}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}",
                          "passar da parcela que cabe"))
+        renda = p.get("renda") or 0
+        bolso = parc_est + run_m - ((a_run["fuel"] + a_run["service"]) / 12 if p.get("app") else 0)
+        if renda and bolso > .35 * renda:  # parcel + running costs above ~35% of income squeezes the household
+            share_r = bolso / renda
+            cuts.append((max(.6, 1 - (share_r - .35) * 1.5), f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento",
+                         "apertar o orçamento"))
         if P > p["orc"]:
             over = P - p["orc"]
             f = .25 if P > p["orc"] * 1.15 else 1 - .5 * over / (p["orc"] * .15)
@@ -662,9 +703,12 @@ def recommend(st):
             cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
         if c["fuel"] == "ev" and not p["recarga"]:
             h = charge_hours(c, p)
-            cost_h = f" (a R$ 30 por hora parada, {_brl(h * 30)} de corridas que deixam de acontecer)" if p.get("app") else ""
-            cuts.append((max(.55, 1 - h / 70), f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos{cost_h}",
-                         "não ter recarga em casa"))
+            if p.get("app"):  # the hours are money for a driver: they are already in the monthly cost, not in points
+                warn_ev = (f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos; "
+                           f"a R$ 30 por hora parada, {_brl(h * 30)} de corridas perdidas já estão no custo mensal")
+            else:
+                cuts.append((max(.8, 1 - h / 120), f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos",
+                             "não ter recarga em casa"))
         if c["fuel"] == "phev" and not p["recarga"]:
             cuts.append((.85, "Plug-in sem tomada em casa: roda quase sempre a gasolina, e você paga pela bateria sem usar",
                          "plug-in sem tomada"))
@@ -675,6 +719,8 @@ def recommend(st):
         if p["uso"] == "terra" and c["body"] not in ("picape", "picapem", "suv", "suvm", "suvg"):
             cuts.append((.7, "Pouco adequado para estrada de terra (altura e suspensão)", "ser pouco adequado para terra"))
 
+        for k in [k for k in n if pr[k] >= 4 and n[k] < .35]:  # weak on something the buyer marked as important
+            cuts.append((.92, f"{ATTR_NAMES[k]}: nível fraco, e você marcou como importante", f"{ATTR_NAMES[k].lower()} fraco"))
         sc = min(1.0, sc0 + sum(b[0] for b in bonus))
         base0 = 100 * max(0, sc0) ** .6
         cur = 100 * max(0, sc) ** .6
@@ -695,14 +741,17 @@ def recommend(st):
         adj = [a for a in adj if a["pontos"] is not None]
 
         cut_msgs = {full for _, full, _ in cuts}
-        warn = [a["motivo"] for a in adj if a["pontos"] < 0 or a["motivo"] in cut_msgs]  # a tiny overrun still gets said
+        warn = [a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0 or a["motivo"] in cut_msgs]  # worst first
+        if warn_ev:
+            warn.append(warn_ev)
         if c["fuel"] == "ev" and p["kmMes"] > 2500:
             warn.append("Rodagem alta: planeje paradas de recarga em viagens")
         if c["brand"] in NEWCOMERS:
             warn.append("Marca recente no Brasil: rede de concessionárias ainda em formação"
                         + ("" if c["dep_source"] == "anuncios" else " e revenda ainda sem histórico"))
-        elif c["dep_rate"] >= .17:
-            warn.append("Desvaloriza mais rápido que a média ao revender")
+        if c["dep_rate"] >= .17:
+            warn.append(f"Desvaloriza mais rápido que a média: cerca de {c['dep_rate']:.0%} ao ano"
+                        + (" (estimativa, sem histórico de revenda)" if c["dep_source"] != "anuncios" else ""))
         if p["pessoas"] > 5 and c["seats"] > 5 and c.get("third_row") == "crianca":
             warn.append("3ª fileira serve só para crianças, segundo testes da imprensa")
         if p.get("app") and (c["model"] in UBER_COMFORT_OUT or f"{c['brand']} {c['model']}" in UBER_COMFORT_OUT):
@@ -743,10 +792,10 @@ def recommend(st):
                               f"(típico {ecopeers}: {_brl(median(ge))})",
                   "seguranca": (f"Latin NCAP{' ' + str(sr['stars']) + ' estrela' + ('s' if sr['stars'] != 1 else '') if sr.get('stars') is not None else ''}: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
                                 f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)") if sr else
-                               s_spec[1] if s_spec else
+                               s_spec[1] if s_spec else "sem teste Latin NCAP recente; " + (
                                "airbags completos e frenagem automática" if c["safety"] >= 5 else
                                "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
-                               "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança",
+                               "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança"),
                   "espaco": (f"{c['seats']} lugares, " if c["body"] not in ("picape", "picapem") else "")
                             + f"{cargo} de {c['trunk_l']} L{space_txt} (típico {peers}: {typ['espaco']:.0f} L)"
                             + (f"; com os 7 lugares em uso, {c['trunk7_l']} L" if c.get("trunk7_l") and c["seats"] > 5 else "")
@@ -774,10 +823,19 @@ def recommend(st):
         fc = fuel_cost(c, p, st["c"])
         if c["flex"] and fc["source"].startswith("etanol"):
             why.append("Flex: hoje o etanol compensa")
+        selos = []  # short facts that must not be cut from the card
         if p["uf"] == "SP" and p["reg"] == "capital" and c["fuel"] in ("ev", "phev", "hev"):
-            why.append("Livre do rodízio na cidade de São Paulo até 2030")
-        if (p.get("idade") or 0) >= 60 and c["body"] in ("suv", "suvm", "suvg", "minivan"):
-            why.append("Banco mais alto: entrar e sair é mais fácil que num sedã ou hatch")
+            selos.append("Livre do rodízio em SP até 2030")
+        if (p.get("idade") or 0) >= 60:
+            selos.append("Banco alto: fácil de entrar e sair" if c["body"] in ("suv", "suvm", "suvg", "minivan", "picape", "picapem")
+                         else "Banco baixo: exige mais para entrar e sair")
+        if p.get("app"):
+            if c["model"] in UBER_COMFORT_IN:
+                selos.append("Aceito no Uber Comfort (modelo 2023 ou mais novo)")
+            elif c["model"] in UBER_COMFORT_OUT:
+                selos.append("Fora do Uber Comfort em 2026")
+        if not sr and pr.get("seguranca", 0) >= 4:
+            selos.append("Sem teste Latin NCAP recente")
         if elet and not any("carregar" in x for x in warn):
             why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada",
                         "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
@@ -790,7 +848,7 @@ def recommend(st):
                        + (f", com bônus por {gains[0]['curto']}." if gains else
                           "." if weak else ", sem nenhum ponto de conflito."))
             if weak:
-                summary += f" Atenção: {' e '.join(weak)} fraco, e você marcou como importante."
+                summary += f" Atenção: nível fraco em {' e '.join(weak)}, que você marcou como importante."
         else:
             parts = [f"{abs(a['pontos'])} por {a['curto']}" for a in losses]
             summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "
@@ -805,7 +863,8 @@ def recommend(st):
                     "safety_test": {"source": "Latin NCAP", "score": sr["score"], "stars": sr.get("stars"), "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
                                     "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
-                    "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "ev_range_km": c.get("ev_range_km") or 0,
+                    "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
+                    "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
                     "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": not any(a["pontos"] < 0 for a in adj),
                     "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
                     "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],

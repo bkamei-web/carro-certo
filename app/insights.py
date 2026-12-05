@@ -131,3 +131,29 @@ def versions(car, st, recs):
                     "dif_custo_mes": by_id[c["id"]]["own_month"] - by_id[car["id"]]["own_month"] if car["id"] in by_id else None,
                     "meses_para_pagar": pays})
     return {"base": car["version"], "opcoes": out}
+
+
+def trip(car, st, km=200):
+    """A road trip with the car full: highway consumption about 10% worse loaded, and for an electric car the real
+    highway range and charging stops."""
+    p = st["p"]
+    loaded = .9 if (p.get("pessoas") or 1) >= 4 else 1.0
+    out = {"km": km}
+    if car["fuel"] == "ev":
+        rng = (car.get("ev_range_km") or 250) * .8  # highway speed takes about 20% of the official range
+        kwh = km * car["kwh_100km"] / 100 * 1.15
+        out.update(tipo="ev", autonomia_estrada=rng, paradas=max(0, int(-(-km // max(1, rng * .8))) - 1),
+                   custo=kwh * (st["c"].get("kwh_pub") or 2.0),
+                   texto=f"Na estrada o {car['model']} roda uns {rng:.0f} km por carga (80% da autonomia oficial). "
+                         + (f"Uma viagem de {km} km cabe sem parar." if rng * .8 >= km else
+                            f"Em {km} km, conte com {max(1, int(-(-km // max(1, rng * .8))) - 1)} parada(s) de recarga rápida."))
+    else:
+        kml = (car["kml_hwy"] or car["kml_city"] or 10) * loaded
+        fuel = "diesel" if car["fuel"] == "diesel" else "gasolina"
+        price = st["c"]["die"] if fuel == "diesel" else st["c"]["gas"]
+        if car["fuel"] == "phev":
+            kml = kml * 1.0
+        out.update(tipo="comb", kml=kml, custo=km / kml * price,
+                   texto=f"Na estrada{' com o carro cheio' if loaded < 1 else ''}, uns {kml:.1f} km/l de {fuel}: "
+                         f"{km} km custam cerca de R$ {km / kml * price:,.0f}.".replace(",", "X").replace(".", ",").replace("X", "."))
+    return out
