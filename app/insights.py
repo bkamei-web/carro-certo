@@ -241,6 +241,27 @@ def versions(car, st, recs):
                                                   if cheaper4 else ", a mais em conta deste modelo.") if mine4
                       else (f" A 4x4 mais em conta deste modelo é a {min(q4, key=lambda x: x['dif_preco'])['versao']}." if q4 else "")))
             concl = (concl + " " + msg) if concl else msg
+    from . import extras as _ex
+    mine = _ex.equipment(car["id"])
+    if mine:
+        tem = [f"{mine['airbags']} airbags" if mine["airbags"] else None,
+               "ar-condicionado " + mine["ar"] if mine["ar"] else None,
+               "frenagem automática de emergência" if mine["aeb"] else None, "alerta de ponto cego" if mine["ponto_cego"] else None,
+               "piloto automático adaptativo" if mine["acc"] else None,
+               "espelhamento do celular sem fio" if mine["sem_fio"] else None, f"rodas de {mine['rodas']}" if mine["rodas"] else None]
+        falta = [t for k, t in (("aeb", "frenagem automática de emergência"), ("acc", "piloto automático adaptativo"),
+                                ("ponto_cego", "alerta de ponto cego")) if mine[k] is False]
+        extra.insert(0, f"A {car['version']} vem com " + ", ".join(x for x in tem if x)
+                     + (". Não tem " + " nem ".join(falta) if falta else "") + f". (itens de série segundo a imprensa, {mine['data'][:7]})")
+    for x in out:
+        oid = next((r["id"] for r in recs if r["brand"] == car["brand"] and r["model"] == car["model"] and r["version"] == x["versao"]), None)
+        other = _ex.equipment(oid) if oid else None
+        if mine and other:
+            mais, menos = _ex.equipment_diff(mine, other), _ex.equipment_diff(other, mine)
+            if mais:
+                extra.append(f"A {x['versao']} tem a mais: " + ", ".join(mais) + ".")
+            if menos:
+                extra.append(f"A {x['versao']} não tem: " + ", ".join(menos) + ".")
     return {"base": car["version"], "opcoes": out, "conclusao": concl, "extras": extra}
 
 

@@ -1052,6 +1052,10 @@ def recommend(st):
             warn.append("Fora da lista do Uber Comfort em 2026: só roda como UberX")
         if p["pessoas"] >= 5 and c["model"] in MINICARS:
             warn.append("Banco traseiro estreito: três adultos atrás vão apertados")
+        from . import extras as _eqx
+        eq = _eqx.equipment(c["id"])
+        if eq and eq["aeb"] is False and pr.get("seguranca", 0) >= 4:
+            warn.append("Esta versão não tem frenagem automática de emergência; as versões acima costumam ter")
         if c["ins_factor"] >= 1.2:
             warn.append("Modelo visado ou caro de reparar: seguro acima da média")
         if rep and rep["consumidores"] and rep["consumidores"]["reputacao"] in ("Ruim", "Não recomendada"):

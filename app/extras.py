@@ -147,6 +147,35 @@ def resale(car):
             "fonte": r["source_url"], "data": r["source_date"], "nota": r.get("notes")}
 
 
+def equipment(car_id):
+    """Standard equipment the press listed for this exact version (data/equipment.csv); None when not researched."""
+    for r in _rows("equipment.csv"):
+        if r["id"] == car_id:
+            b = lambda k: None if r[k] == "" else r[k] == "1"  # noqa: E731
+            return {"airbags": int(r["airbags"]) if r["airbags"] else None, "aeb": b("aeb"), "acc": b("acc"), "ponto_cego": b("blind_spot"),
+                    "ar": r["ac"] or None, "sem_fio": b("wireless"), "rodas": r["wheels"] or None,
+                    "outros": [x for x in r["extras"].split("|") if x], "fonte": r["source_url"], "data": r["source_date"]}
+    return None
+
+
+def equipment_diff(a, b):
+    """What version b has that version a lacks, in plain words."""
+    if not a or not b:
+        return []
+    out = []
+    for k, t in (("aeb", "frenagem automática de emergência"), ("acc", "piloto automático adaptativo"), ("ponto_cego", "alerta de ponto cego"),
+                 ("sem_fio", "espelhamento do celular sem fio")):
+        if b[k] and a[k] is False:
+            out.append(t)
+    if a["airbags"] and b["airbags"] and b["airbags"] > a["airbags"]:
+        out.append(f"{b['airbags']} airbags (contra {a['airbags']})")
+    if a["ar"] == "manual" and b["ar"] == "digital":
+        out.append("ar-condicionado digital")
+    if a["rodas"] and b["rodas"] and "aço" in a["rodas"] and "liga" in b["rodas"]:
+        out.append(f"rodas de {b['rodas']} (contra {a['rodas']})")
+    return out + b["outros"]
+
+
 def brand_resale(car):
     """Without a study of this model, what the press measured for other models of the brand (annualised value change)."""
     out = []
