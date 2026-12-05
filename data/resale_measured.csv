@@ -1,0 +1,20 @@
+brand,model,model_year,new_price,current_value,retention_pct,months,source_url,source_date,notes
+BYD,Dolphin,,,,98.2,12,https://autopapo.com.br/noticia/carros-eletricos-desvalorizam-mais-entre-os-mais-vendidos-a-fipe-mostra-o-contrario/,2026-11-08,"Fipe nov/2025 vs nov/2026 (depreciação 1,8%)."
+BYD,Dolphin,,,,93.3,,https://canaltech.com.br/carros/carros-eletricos-que-mais-e-menos-desvalorizam-no-brasil-em-2026,2026-07-30,"Levantamento Webmotors para Autoesporte 'Qual Comprar 2026' (depreciação 6,7%); período não informado."
+BYD,Dolphin Mini,,,,99.0,12,https://autopapo.com.br/noticia/carros-eletricos-desvalorizam-mais-entre-os-mais-vendidos-a-fipe-mostra-o-contrario/,2026-11-08,"Fipe nov/2025 vs nov/2026 (depreciação 1,0%)."
+BYD,Seal,,,,75.3,,https://canaltech.com.br/carros/carros-eletricos-que-mais-e-menos-desvalorizam-no-brasil-em-2026,2026-07-30,"Webmotors/Autoesporte (depreciação 24,7%); período não informado."
+BYD,Song Plus,,270000,164409,60.9,36,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,Comprado mar/2023 vs Fipe mar/2026.
+BYD,Song Plus,2024,239800,187067,78.0,21,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,jun/2024 vs Fipe mar/2026.
+BYD,Song Plus,2025,,,78.0,12,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,Depreciação de 22% em ~1 ano (artigo não reconcilia com o dado de 2 anos).
+BYD,Song Plus Premium,2026,,,86.1,8,https://canaltech.com.br/carros/veja-quais-carros-eletrificados-mais-desvalorizaram-em-2026/,2026-10-29,"OLX Data Autos, preços anunciados jan-ago/2026 vs mesmo período 2025 (depreciação 13,9%)."
+BYD,Yuan Plus (Atto 3),2025,235990,179900,76.2,8,https://canaltech.com.br/carros/veja-quais-carros-eletrificados-mais-desvalorizaram-em-2026/,2026-10-29,"OLX Data Autos, preços anunciados (não Fipe)."
+GWM,Haval H6,,,,89.1,12,https://autopapo.com.br/noticia/carros-eletricos-desvalorizam-mais-entre-os-mais-vendidos-a-fipe-mostra-o-contrario/,2026-11-08,"Fipe nov/2025 vs nov/2026 (depreciação 10,9%); versão não informada."
+GWM,Haval H6 HEV Premium,,209000,174173,83.3,36,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,mar/2023 vs Fipe mar/2026.
+GWM,Haval H6 PHEV Premium,,269000,203411,75.6,36,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,mar/2023 vs Fipe mar/2026.
+GWM,Haval H6 HEV2,2025,214000,188172,87.9,21,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,jun/2024 vs Fipe mar/2026.
+GWM,Haval H6 PHEV19,2025,229000,209244,91.4,21,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,jun/2024 vs Fipe mar/2026.
+GWM,Haval H6 HEV2,2025,,,81.0,12,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,Depreciação 19% em ~1 ano.
+GWM,Haval H6 PHEV19,2025,,,86.8,12,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,"Depreciação 13,2% em ~1 ano."
+GWM,Haval H6 PHEV AWD,2024,,192530,86.5,8,https://canaltech.com.br/carros/veja-quais-carros-eletrificados-mais-desvalorizaram-em-2026/,2026-10-29,"OLX Data Autos (mediana de anúncio); depreciação 13,5%."
+Caoa Chery,Tiggo 8 PHEV,2023,269990,166832,61.8,36,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,mar/2023 vs Fipe mar/2026.
+Caoa Chery,Tiggo 8 PHEV,2025,,,76.0,12,https://motorshow.com.br/guerra-de-precos-desvalorizacao-suvs,2026-03-19,Depreciação 24% em ~1 ano.

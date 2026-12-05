@@ -369,6 +369,7 @@ def simulate(state: dict):
         "prazos": insights.terms(car, st, trade_net),
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
         "cambio_dica": insights.gearbox_hint(car, st, recs),
+        "referencias": _refs(car, st),
         "versoes": insights.versions(car, st, recs),
         "viagem": insights.trip(car, st),
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
@@ -430,6 +431,15 @@ def _vs_cpf(car, st, trade_net):
     other = _scenario(car, pf, trade_net)
     return {"cnpj": me, "cpf": other, "economia_mes": other["custo_mes"] - me["custo_mes"],
             "economia_total": (other["custo_mes"] - me["custo_mes"]) * 12 * int(st["c"].get("anos") or 4)}
+
+
+def _refs(car, st):
+    from . import extras
+    buyer = st["p"].get("comprador")
+    buyer = "produtor" if buyer == "rural" else ("mei" if st["p"].get("regime") == "mei" else buyer)
+    return {"garantia": extras.warranty(car), "revisoes": extras.revisions(car), "revenda_medida": extras.resale(car),
+            "carga": extras.payload(car), "seguranca_gemeo": extras.safety_twin(car),
+            "desconto_vd": extras.vd_range(car, buyer) if buyer in ("cnpj", "mei", "produtor") else None}
 
 
 def _pj_summary(car, st, sub, trade_net=0.0):

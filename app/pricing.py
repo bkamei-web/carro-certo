@@ -734,6 +734,8 @@ def recommend(st):
                     n["seguranca"] = max(n["seguranca"], .92)
         elif s_spec:
             n["seguranca"] = s_spec[0]
+        from . import extras as _ex
+        twin = _ex.safety_twin(c)
         if not sr:  # without a Latin NCAP result, equipment alone stays below a tested 4-5 star car
             n["seguranca"] = min(n["seguranca"], .6 if pr.get("seguranca", 0) >= 4 else .78)
         rep = reps.get(c["id"])
@@ -788,6 +790,16 @@ def recommend(st):
                                       3: "médio"}.get(sr["stars"], "fraco")
         elif pr.get("seguranca", 0) >= 4:  # no recent crash test: never better than "médio" for a safety-minded buyer
             level["seguranca"] = min(level["seguranca"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
+        if not sr and twin:  # a crash test of the same car sold abroad is a useful hint, weighed less than Latin NCAP
+            if twin["estrelas"] <= 2:
+                level["seguranca"], n["seguranca"] = "fraco", min(n["seguranca"], .3)
+            elif twin["estrelas"] == 3:
+                level["seguranca"], n["seguranca"] = "médio", min(n["seguranca"], .55)
+            elif twin["programa"] == "Latin NCAP":
+                pass
+            else:
+                level["seguranca"] = max(level["seguranca"], "bom", key=["fraco", "médio", "bom", "ótimo"].index)
+                n["seguranca"] = max(min(n["seguranca"], .78), .72)
         # relative levels also move the score, so what the screen calls weak is what loses points
         for k in ("espaco", "desempenho", "revenda"):
             n[k] = .5 * n[k] + .5 * {"ótimo": 1, "bom": .75, "médio": .5, "fraco": .2}[level[k]]
@@ -1000,7 +1012,12 @@ def recommend(st):
                 selos.append("Aceito no Uber Comfort (modelo 2023 ou mais novo)")
             elif c["model"] in UBER_COMFORT_OUT:
                 selos.append("Fora do Uber Comfort em 2026")
-        if not sr:
+        if not sr and twin:
+            selos.append(f"{twin['programa']} {twin['estrelas']}★ ({twin['ano']}) " + ("na ficha do HB20 (hatch e sedã)" if twin["programa"] == "Latin NCAP"
+                                                                                   else "na versão de outro mercado"))
+            if twin["estrelas"] <= 2:
+                warn.append(f"Sem Latin NCAP; o mesmo carro vendido como {twin['gemeo'].split(' (')[0]} teve só {twin['estrelas']} estrela no {twin['programa']} ({twin['ano']})")
+        elif not sr:
             selos.append("Sem teste Latin NCAP recente")
         if elet:
             selos.append("Bateria com garantia de 8 anos")
@@ -1029,6 +1046,7 @@ def recommend(st):
         out.append({"id": c["id"], "brand": c["brand"], "model": c["model"], "version": c["version"], "body": c["body"],
                     "body_label": BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
                     "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
+                    "carga_kg": (_ex.payload(c) or {}).get("kg"),
                     "trunk7": (_seven_seats().get(c["id"]) or {}).get("trunk7"), "third_row": (_seven_seats().get(c["id"]) or {}).get("third_row"),
                     "brand_origin": c["brand_origin"], "consumption": fc["label"],
                     "consumption_source": c.get("consumption_source", "estimate"),

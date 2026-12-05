@@ -1,0 +1,21 @@
+brand,model,buyer_type,min_pct,max_pct,source_url,source_date,notes
+(geral),,cnpj,2.5,30,https://autopapo.com.br/noticia/vendas-diretas-mei-carro-com-desconto-de-cnpj/,2024-08-26,Faixa geral citada pela AutoPapo; maiores descontos em utilitários/picapes compactas. Revenda só após 12 meses (Convênio ICMS 67/18).
+Volkswagen,,cnpj,,21.5,https://autopapo.com.br/noticia/vendas-diretas-mei-carro-com-desconto-de-cnpj/,2024-08-26,"Até 21,5% conforme categoria de atividade do CNPJ."
+Fiat,Strada Endurance Cabine Plus,cnpj,21.5,21.5,https://www.automaistv.com.br/vendas-e-precos/fiat-lanca-descontos-agressivos-de-ate-r-68-mil-para-strada-toro-e-titano/,2026-05-19,R$ 114.990 -> R$ 90.267 (% calculado).
+Fiat,Strada Endurance Cabine Plus,produtor,21.5,21.5,https://www.automaistv.com.br/vendas-e-precos/fiat-lanca-descontos-agressivos-de-ate-r-68-mil-para-strada-toro-e-titano/,2026-05-19,Mesma oferta para inscrição de produtor rural.
+Fiat,Strada Endurance Cabine Plus,mei,22.8,22.8,https://atarde.com.br/autos/fiat-strada-para-cnpj-tem-precos-a-partir-de-r-90-mil-confira-1398120,2026-08-10,"Aproximado: tabela 'acima de R$ 114 mil' -> ~R$ 90 mil (R$ 26 mil). Vale para CNPJ, MEI e produtor; demais versões com desconto variável por rede."
+Fiat,Toro Volcano Turbo 270 diesel,cnpj,18.0,18.0,https://www.automaistv.com.br/vendas-e-precos/fiat-lanca-descontos-agressivos-de-ate-r-68-mil-para-strada-toro-e-titano/,2026-05-19,R$ 217.490 -> R$ 178.340.
+Fiat,Toro Volcano Turbo 270 diesel,produtor,18.0,18.0,https://www.automaistv.com.br/vendas-e-precos/fiat-lanca-descontos-agressivos-de-ate-r-68-mil-para-strada-toro-e-titano/,2026-05-19,
+Fiat,Titano,cnpj,11,18,https://atarde.com.br/autos/fiat-titano-para-cnpj-em-outubro-de-2026-tem-desconto-de-ate-r-52-mil-1405433,2026-10-12,"Endurance MT 11%, Volcano AT 18%, Ranch AT 18% (calc.). Inclui MEI."
+Fiat,Titano,mei,11,18,https://atarde.com.br/autos/fiat-titano-para-cnpj-em-outubro-de-2026-tem-desconto-de-ate-r-52-mil-1405433,2026-10-12,
+Fiat,Titano Ranch,produtor,23.9,23.9,https://www.automaistv.com.br/vendas-e-precos/fiat-lanca-descontos-agressivos-de-ate-r-68-mil-para-strada-toro-e-titano/,2026-05-19,R$ 285.990 -> R$ 217.650 (mai/2026).
+Toyota,Hilux (Chassi/CS/Power Pack),cnpj,23.0,23.0,https://atarde.com.br/autos/toyota-hilux-para-cnpj-tem-desconto-de-r-66544-1403543,2026-09-26,"Chassi MT, Cabine Simples MT e Power Pack AT ~23% (calc.)."
+Toyota,Hilux (Chassi/CS/Power Pack),produtor,23.0,23.0,https://atarde.com.br/autos/toyota-hilux-para-cnpj-tem-desconto-de-r-66544-1403543,2026-09-26,Produtor com Inscrição Estadual ou Cadastro de Produtores.
+Volkswagen,Amarok V6,cnpj,22,24,https://atarde.com.br/autos/vw-amarok-para-cnpj-tem-desconto-de-ate-r-95-mil-em-outubro-de-2026-1405373,2026-10-11,"Highline 22%, Extreme 24% (calc.)."
+Volkswagen,Amarok V6,produtor,22,24,https://atarde.com.br/autos/vw-amarok-para-cnpj-tem-desconto-de-ate-r-95-mil-em-outubro-de-2026-1405373,2026-10-11,
+Volkswagen,Polo,cnpj,7,9,https://atarde.com.br/autos/polo-para-cnpj-tem-preco-a-partir-de-r-895-mil-em-agosto-de-2026-1398859,2026-08-17,"Track 9%, Sense 7%, Highline 9%. Vale para empresas, MEI e frotistas."
+Volkswagen,Polo,mei,7,9,https://atarde.com.br/autos/polo-para-cnpj-tem-preco-a-partir-de-r-895-mil-em-agosto-de-2026-1398859,2026-08-17,
+RAM,Dakota,cnpj,12.6,14.0,https://atarde.com.br/autos/ram-dakota-tem-desconto-de-r-45-mil-para-cnpj-confira-condicoes-1398539,2026-08-13,"Big Horn 12,6%, Warlock 13,0%, Laramie 14,0% (calc.)."
+RAM,Dakota,produtor,12.6,14.0,https://atarde.com.br/autos/ram-dakota-tem-desconto-de-r-45-mil-para-cnpj-confira-condicoes-1398539,2026-08-13,
+Ford,Ranger (Black/XLS/XLT),any,5.1,16.1,https://www.vrum.com.br/bom-negocio/2026/08/7478613-ford-ranger-tem-descontos-de-ate-rs-46-mil-em-agosto-veja-precos.html,2026-08-12,"Campanha venda direta até 31/08/2026 sem restrição de comprador citada: Black 9,5%, XLS 16,1%, XLT V6 5,1% (calc.)."
+Ford,Ranger XL 4x4,cnpj,23.0,23.0,https://www.dgabc.com.br/Noticia/4340781/ford-reduz-precos-da-picape-ranger-valores-partem-de-rs-209-900,2026-08-12,Exclusiva CNPJ: R$ 272.600 -> R$ 209.900 (calc.).

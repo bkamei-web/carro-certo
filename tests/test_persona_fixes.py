@@ -181,3 +181,14 @@ def test_round5_reviews_trip_and_soft_notes(client):
     caru = simulate(CARUARU)
     weak_only = [x for x in caru["recs"] if all(a["pontos"] >= 0 or "nível fraco" in a["motivo"] for a in x["explain"]["adjustments"])]
     assert all(x["dentro_do_perfil"] for x in weak_only)
+
+
+def test_reference_data_and_twin_safety(client):
+    from app import extras, pricing
+    kwid = pricing.car_by_id("rn-kwid-etech")
+    assert extras.safety_twin(kwid)["estrelas"] == 1
+    r = simulate({"car": "byd-songpro-gl"})
+    ref = r["referencias"]
+    assert ref["garantia"]["anos"] >= 5 and ref["garantia"]["bateria_anos"] == 8  # battery: 8 years for every brand
+    assert ref["revisoes"]["precos"] and all(ref["revisoes"]["precos"])
+    assert extras.payload(pricing.car_by_id("fiat-strada-endurance"))["kg"] > 500
