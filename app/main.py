@@ -438,7 +438,14 @@ def _refs(car, st):
     from . import extras
     buyer = st["p"].get("comprador")
     buyer = "produtor" if buyer == "rural" else ("mei" if st["p"].get("regime") == "mei" else buyer)
-    return {"garantia": extras.warranty(car), "revisoes": extras.revisions(car), "revenda_medida": extras.resale(car),
+    rm = extras.resale(car)
+    st_ = car.get("dep_study")
+    if st_:  # show the study the resale math actually uses
+        rm = {"retencao_pct": st_["ret"] * 100, "meses": int(st_["months"]), "sobre_novo": True, "fonte": st_["fonte"], "data": None,
+              "ano_modelo": None, "nota": st_["nome"], "na_conta": True}
+    elif not rm:
+        rm = extras.brand_resale(car)
+    return {"garantia": extras.warranty(car), "revisoes": extras.revisions(car), "revenda_medida": rm,
             "carga": extras.payload(car), "seguranca_gemeo": extras.safety_twin(car),
             "desconto_vd": extras.vd_range(car, buyer) if buyer in ("cnpj", "mei", "produtor") else None}
 
@@ -475,16 +482,17 @@ def _pj_summary(car, st, sub, trade_net=0.0):
             avisos.append("Se o seu carro atual está no seu CPF, o dinheiro da venda entra na empresa como aporte do sócio; registre na contabilidade.")
         else:
             avisos.append("MEI: o carro fica no CNPJ, mas o MEI não abate depreciação nem despesas do imposto (que é fixo no DAS); "
-                          "a vantagem é o desconto de venda direta. O faturamento anual continua limitado a R$ 81 mil.")
+                          "a vantagem é o desconto de venda direta. O teto de faturamento é R$ 81 mil em 2026 e sobe para R$ 110 mil em 2027 "
+                          "e R$ 140 mil a partir de 2028 (Lei Complementar 238/2026).")
             renda = float(st["p"].get("renda") or 0)
-            if renda * 12 > 81000:
+            if renda * 12 > 110000:
                 avisos.append(f"Atenção: a renda informada ({pricing._brl(renda)}/mês) dá {pricing._brl(renda * 12)} por ano, acima do teto do MEI "
-                              "(R$ 81 mil de faturamento). Se o faturamento bruto passar do teto, a empresa sai do MEI; confira com o contador.")
+                              "de 2027 (R$ 110 mil; R$ 140 mil a partir de 2028). Se o faturamento bruto passar do teto, a empresa sai do MEI; confira com o contador.")
             f_parc = pricing.fin_options(car, st, trade_net)
             o = next((x for x in f_parc["options"] if x["id"] == f_parc["chosen"]), None)
             if o and o.get("n"):
                 avisos.append(f"O banco analisa o crédito pelo faturamento do MEI: a parcela de {pricing._brl(o['parc'])} é "
-                              f"{o['parc'] / 6750:.0%} do teto mensal do MEI (R$ 6.750). Na venda direta, o financiamento é feito no CNPJ, "
+                              f"{o['parc'] / (110000 / 12):.0%} do teto mensal do MEI em 2027 (cerca de R$ 9.170). Na venda direta, o financiamento é feito no CNPJ, "
                               "e o banco costuma pedir o seu CPF como garantia.".replace(".", ",", 0))
         avisos.append("Leasing na venda direta: a nota sai em nome do banco (arrendador). Confirme com a concessionária e o banco que o desconto "
                       "de venda direta vale nessa modalidade antes de assinar.")

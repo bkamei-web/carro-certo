@@ -30,8 +30,8 @@ vw-tcross-highline,Volkswagen,T-Cross,Highline 250 TSI,suv,186290,ice,1,auto,5,4
 vw-taos-highline,Volkswagen,Taos,Highline 250 TSI,suvm,209900,ice,1,auto,5,498,150,10.4,12.3,0,0,5,5,0.15,1.10,1700,eu,press_2026
 vw-saveiro-robust,Volkswagen,Saveiro,Robust 1.6 CS,picape,115090,ice,1,manual,2,924,120,10.6,12.3,0,0,2,2,0.11,1.10,1100,eu,press_2026
 vw-amarok-highline,Volkswagen,Amarok,Highline V6 Diesel,picapem,364990,diesel,0,auto,5,1280,258,8.6,10.6,0,0,4,4,0.12,1.20,2200,eu,estimate
-gm-onix-base,Chevrolet,Onix,1.0 MT,hatch,102890,ice,1,manual,5,275,82,13.6,16.0,0,0,3,3,0.12,1.25,1000,us,press_2026
-gm-onix-lt,Chevrolet,Onix,1.0 Turbo MT,hatch,104690,ice,1,manual,5,275,116,13.6,16.0,0,0,3,3,0.12,1.25,1000,us,press_2026
+gm-onix-base,Chevrolet,Onix,1.0 MT,hatch,102890,ice,1,manual,5,275,82,13.9,16.7,0,0,3,3,0.12,1.25,1000,us,press_2026
+gm-onix-lt,Chevrolet,Onix,1.0 Turbo MT,hatch,104690,ice,1,manual,5,275,116,13.7,17.7,0,0,3,3,0.12,1.25,1000,us,press_2026
 gm-onix-premier,Chevrolet,Onix,Premier 1.0 Turbo AT,hatch,121190,ice,1,auto,5,275,116,11.9,15.4,0,0,4,4,0.12,1.25,1200,us,press_2026
 gm-onixplus-lt,Chevrolet,Onix Plus,1.0 Turbo AT,sedan,114190,ice,1,auto,5,469,116,11.9,15.4,0,0,4,3,0.13,1.15,1200,us,press_2026
 gm-onixplus-premier,Chevrolet,Onix Plus,Premier 1.0 Turbo AT,sedan,125290,ice,1,auto,5,469,116,11.9,15.4,0,0,4,4,0.13,1.15,1200,us,press_2026
@@ -81,8 +81,8 @@ ns-kicks-platinum,Nissan,Kicks,Platinum 1.0 Turbo,suv,189990,ice,1,auto,5,470,12
 ns-frontier-pro4x,Nissan,Frontier,PRO-4X 2.3 Diesel,picapem,317990,diesel,0,auto,5,1054,190,9.3,11.1,0,0,5,4,0.12,1.15,1900,jp,estimate
 jeep-renegade-sport,Jeep,Renegade,Altitude T270,suv,129990,ice,1,auto,5,320,185,10.2,11.9,0,0,4,3,0.13,1.10,1400,us,press_2026
 jeep-renegade-longitude,Jeep,Renegade,Longitude T270,suv,158690,ice,1,auto,5,320,185,10.2,11.9,0,0,4,4,0.13,1.10,1400,us,press_2026
-jeep-compass-sport,Jeep,Compass,Sport T270,suvm,174990,ice,1,auto,5,410,185,10.1,11.6,0,0,4,4,0.13,1.10,1600,us,press_2026
-jeep-compass-longitude,Jeep,Compass,Longitude T270,suvm,199990,ice,1,auto,5,410,185,10.1,11.6,0,0,5,5,0.13,1.10,1600,us,press_2026
+jeep-compass-sport,Jeep,Compass,Sport T270,suvm,174990,ice,1,auto,5,410,185,10.1,11.6,0,0,4,4,0.12,1.10,1600,us,press_2026
+jeep-compass-longitude,Jeep,Compass,Longitude T270,suvm,199990,ice,1,auto,5,410,185,10.1,11.6,0,0,5,5,0.12,1.10,1600,us,press_2026
 jeep-commander-longitude,Jeep,Commander,Longitude T270 7 lugares,suvg,228790,ice,1,auto,7,661,185,9.3,10.8,0,0,5,5,0.14,1.10,1700,us,press_2026
 jeep-commander-overland,Jeep,Commander,Overland 2.2 Diesel 4x4,suvg,319990,diesel,0,auto,7,661,200,9.8,11.9,0,0,5,5,0.14,1.10,1900,us,press_2026
 ram-rampage-rebel,Ram,Rampage,Rebel 2.2 Diesel 4x4,picape,259990,diesel,0,auto,5,980,200,10.0,12.0,0,0,4,4,0.13,1.15,1800,us,press_2026
@@ -166,7 +166,7 @@ gm-montana-mt,Chevrolet,Montana,MT 1.2 Turbo,picape,133090,ice,1,manual,5,874,14
 gm-montana-lt,Chevrolet,Montana,LT 1.2 Turbo,picape,139390,ice,1,auto,5,874,141,10.6,12.6,0,0,4,4,0.13,1.15,1300,us,press_2026
 rn-oroch-pro,Renault,Oroch,Pro 1.6 SCe MT,picape,126690,ice,1,manual,5,683,112,11.3,11.7,0,0,4,3,0.13,1.05,1200,eu,press_2026
 rn-oroch-intense,Renault,Oroch,Intense 1.6 SCe MT,picape,134390,ice,1,manual,5,683,112,11.3,11.7,0,0,4,3,0.13,1.05,1200,eu,press_2026
-gm-onixplus-10mt,Chevrolet,Onix Plus,1.0 MT,sedan,110090,ice,1,manual,5,469,82,13.6,16.0,0,0,4,3,0.13,1.15,1200,us,press_2026
+gm-onixplus-10mt,Chevrolet,Onix Plus,1.0 MT,sedan,110090,ice,1,manual,5,469,82,13.6,17.1,0,0,4,3,0.13,1.15,1200,us,press_2026
 hy-hb20s-comfort,Hyundai,HB20S,Comfort 1.0 MT,sedan,105290,ice,1,manual,5,475,80,13.4,15.4,0,0,4,4,0.11,1.15,1100,kr,press_2026
 vw-virtus-sense-mt,Volkswagen,Virtus,Sense 170 TSI MT,sedan,116690,ice,1,manual,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026
 vw-virtus-sense-at,Volkswagen,Virtus,Sense 170 TSI AT,sedan,135690,ice,1,auto,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026

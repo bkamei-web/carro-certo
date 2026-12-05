@@ -181,7 +181,8 @@ def versions(car, st, recs):
             x = die[0]
             extra.append(f"Diesel compensa? A {x['versao']} custa {pricing._brl(x['dif_preco'])} a mais e "
                          + (f"economiza {pricing._brl(-x['dif_combustivel_mes'])}/mês de combustível" if x["dif_combustivel_mes"] < 0 else "não gasta menos")
-                         + "; o diesel vale mais pela força com carga e na terra do que pela conta.")
+                         + "; o diesel vale mais pela força com carga e na terra do que pela conta"
+                         + (f". A {x['versao']} é 4x4, e a {car['version']} é 4x2." if ("4X4" in x["versao"].upper() and "4X4" not in car["version"].upper()) else "."))
         elif car["fuel"] == "diesel":
             extra.append("Diesel: mais torque com carga e reboque, e procura maior no usado em regiões agrícolas (a conta de revenda não conta com isso); a manutenção é mais cara que a do flex.")
     if car["fuel"] in ("ice",) and not any(x["combustivel"].lower().startswith(("híbrido", "elétrico", "plug")) for x in out):
@@ -228,11 +229,14 @@ def versions(car, st, recs):
                          f"{pricing._brl(abs(dpp))} {'a menos' if dpp < 0 else 'a mais'} e "
                          f"{pricing._brl(abs(d))}/mês {'a menos' if d > 0 else 'a mais'} para ter; o turbo ({car['hp']} cv) "
                          "dá mais fôlego com o carro cheio e em subida.")
-    if p.get("uso") == "terra" and car["body"] in ("picape", "picapem") and concl:
-        named = next((x for x in out if x["versao"] in concl), None)
-        v = (named["versao"] if named else car["version"]).upper()
-        if "4X4" not in v and "AWD" not in v:
-            concl += (f" Atenção: a versão {named['versao'] if named else car['version']} é 4x2; em barro e subida de terra a tração 4x4 faz diferença.")
+    if p.get("uso") == "terra" and car["body"] in ("picape", "picapem"):
+        named = next((x for x in out if concl and x["versao"] in concl), None)
+        nv = named["versao"] if named else car["version"]
+        if "4X4" not in nv.upper() and "AWD" not in nv.upper():
+            q4 = [x for x in out if "4X4" in x["versao"].upper() or "AWD" in x["versao"].upper()]
+            msg = (f"Atenção: a versão {nv} é 4x2; em barro e subida de terra a tração 4x4 faz diferença."
+                   + (f" A 4x4 mais em conta deste modelo é a {min(q4, key=lambda x: x['dif_preco'])['versao']}." if q4 else ""))
+            concl = (concl + " " + msg) if concl else msg
     return {"base": car["version"], "opcoes": out, "conclusao": concl, "extras": extra}
 
 

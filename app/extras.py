@@ -21,7 +21,9 @@ def _num(x):
 
 
 MODEL_YEARS = {("Ford", "Ranger"): 5, ("Volkswagen", "Amarok"): 5, ("Nissan", "Frontier"): 6, ("Renault", "Boreal"): 5,
-               ("JAC", "Hunter"): 8, ("Fiat", "Strada"): 5}
+               ("JAC", "Hunter"): 8, ("Fiat", "Strada"): 5,
+               # GM extended to 5 years only Onix, Onix Plus and Tracker; Spin, Montana and Equinox were 3 years (NSC, abr/2025)
+               ("Chevrolet", "Spin"): 3, ("Chevrolet", "Montana"): 3, ("Chevrolet", "Equinox"): 3}
 
 
 @lru_cache(maxsize=1)
@@ -142,6 +144,23 @@ def resale(car):
     return {"retencao_pct": _num(r["retention_pct"]), "meses": int(_num(r["months"]) or 0) or None, "ano_modelo": r["model_year"] or None,
             "sobre_novo": bool(_num(r["new_price"])),
             "fonte": r["source_url"], "data": r["source_date"], "nota": r.get("notes")}
+
+
+def brand_resale(car):
+    """Without a study of this model, what the press measured for other models of the brand (annualised value change)."""
+    out = []
+    for r in _rows("resale_measured.csv"):
+        if r["brand"].lower() != car["brand"].lower():
+            continue
+        ret, m = _num(r["retention_pct"]), _num(r["months"])
+        if not ret or not m or m < 8:
+            continue
+        out.append({"modelo": r["model"], "anual": (1 - (ret / 100) ** (12 / m)) * 100, "fonte": r["source_url"], "data": r["source_date"]})
+    if not out:
+        return None
+    lo, hi = min(o["anual"] for o in out), max(o["anual"] for o in out)
+    return {"marca": True, "faixa_anual": [lo, hi], "modelos": sorted({o["modelo"] for o in out})[:5], "fonte": out[0]["fonte"],
+            "data": out[0]["data"]}
 
 
 @lru_cache(maxsize=1)

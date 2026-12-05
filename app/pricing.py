@@ -199,7 +199,8 @@ def insurance(c, value, p):
     v = max(1500, value * .031 * ag * uf * g * a * b * c["ins_factor"] * ev * fr)
     return {"annual": v, "low": v * .8, "high": v * 1.25, "deductible": value * .055,
             "factors": [["Idade do condutor", ag], [f"Região ({p['uf']}, {'capital/RM' if p['reg'] == 'capital' else 'interior'})", uf],
-                        ["Garagem em casa" if p["garagem"] else "Sem garagem (carro na rua)", g], ["Uso para aplicativo", a], [f"Classe de bônus {p['bonus']}" + (" (primeiro seguro, sem histórico)" if not p.get("bonus") else ""), b],
+                        ["Garagem em casa" if p["garagem"] else "Sem garagem (carro na rua)", g], ["Uso para aplicativo", a], [f"Classe de bônus {p['bonus']}" + ((" (no CNPJ o seguro começa sem bônus; o do sócio pode não passar)" if p.get("comprador") in ("cnpj", "rural")
+                                                                       else " (primeiro seguro, sem histórico)") if not p.get("bonus") else ""), b],
                         ["Risco do modelo (roubo/peças)", c["ins_factor"]], ["Bateria e reparo de eletrificado", ev],
                         ["Picape diesel visada em estado de fronteira", fr]]}
 
@@ -500,10 +501,12 @@ def fin_options(c, st, trade_net):
             if o["id"] == "leasing":
                 # installments are deductible; the down payment works as advance residual value (VRG): it becomes the car's
                 # cost and is depreciated, so only the financed share loses the depreciation shield
-                # the company does not depreciate a leased car: the instalments are the expense, and the VRG becomes the car's cost at the end
-                o["pv_ir"] = o["pv"] - PJ_TAX * l["parc"] * ann_pv(r, l["n"]) + dep_pv
-                o["note"] = (o.get("note") or "") + (" Depois do IR/CSLL: as parcelas abatem do lucro como despesa, mas a empresa não "
-                                                     "deprecia o carro durante o leasing; o VRG pago vira o custo do carro no fim do contrato.")
+                # the instalments are the expense of the financed share; the VRG paid up front becomes the car's cost, so its tax
+                # shield still comes back (as cost against the sale or as depreciation): only the financed share loses it
+                share_fin = min(1.0, max(0.0, l["F"] / P))
+                o["pv_ir"] = o["pv"] - PJ_TAX * l["parc"] * ann_pv(r, l["n"]) + dep_pv * share_fin
+                o["note"] = (o.get("note") or "") + (" Depois do IR/CSLL: as parcelas abatem do lucro como despesa; a parte paga como VRG "
+                                                     "vira custo do carro e reduz o imposto sobre o ganho na venda.")
                 continue
             bal, sh = l["F"], 0.0
             for k in range(1, l["n"] + 1):
