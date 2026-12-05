@@ -370,6 +370,7 @@ def simulate(state: dict):
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
         "cambio_dica": insights.gearbox_hint(car, st, recs),
         "referencias": _refs(car, st),
+        "rede": _rede(st),
         "versoes": insights.versions(car, st, recs),
         "viagem": insights.trip(car, st),
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
@@ -432,6 +433,12 @@ def _vs_cpf(car, st, trade_net):
     return {"cnpj": me, "cpf": other, "economia_mes": other["custo_mes"] - me["custo_mes"],
             "disponivel": float(trade_net or 0) + float(st["p"].get("cash") or 0), "emplac": float(st["c"].get("emplac") or 0),
             "economia_total": (other["custo_mes"] - me["custo_mes"]) * 12 * int(st["c"].get("anos") or 4)}
+
+
+def _rede(st):
+    """Dealer network of every brand in the catalog, for the buyer's state and city."""
+    from . import extras
+    return extras.network_all(sorted({c["brand"] for c in pricing.catalog()}), st["p"].get("uf"), st["p"].get("cidade"))
 
 
 def _refs(car, st):

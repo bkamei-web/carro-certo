@@ -214,3 +214,38 @@ def payload(car):
     words = set(car["version"].lower().replace("-", " ").split())
     r = max(cands, key=lambda r: len(words & set(r["version"].lower().split())))
     return {"kg": int(_num(r["payload_kg"])), "fonte": r["source_url"]}
+
+
+BIG_NETWORK = {"Fiat", "Volkswagen", "Chevrolet", "Renault"}
+MID_NETWORK = {"Hyundai", "Toyota", "Honda", "Jeep", "Nissan", "Ford", "Peugeot", "Citroën"}
+
+
+def _plain(s):
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFD", (s or "").lower().strip()) if unicodedata.category(ch) != "Mn")
+
+
+def network(brand, uf=None, cidade=None):
+    """Dealer network of a brand: national size (press or manufacturer figure, dated) and, when a list by state
+    exists, how many dealers the buyer's state has and whether the buyer's city is on the list."""
+    row = next((r for r in _rows("dealer_network.csv") if r["brand"].lower() == brand.lower()), None)
+    pts = int(_num(row["points"])) if row and _num(row["points"]) else None
+    if pts is not None:
+        nivel = "ampla" if pts >= 400 else "media" if pts >= 200 else "menor"
+    else:
+        nivel = "ampla" if brand in BIG_NETWORK else "media" if brand in MID_NETWORK else "menor"
+    out = {"marca": brand, "nivel": nivel, "pontos": pts, "estados": int(_num(row["states"])) if row and _num(row["states"]) else None,
+           "data": (row or {}).get("date") or None, "fonte": (row or {}).get("source_url") or None,
+           "nota": (row or {}).get("note") or None, "uf": None}
+    rows_uf = [r for r in _rows("dealer_network_uf.csv") if r["brand"].lower() == brand.lower()]
+    if rows_uf and uf:
+        r = next((x for x in rows_uf if x["uf"] == uf.upper()), None)
+        cities = [c.strip() for c in (r["cities"] if r else "").split(";") if c.strip()]
+        out["uf"] = {"uf": uf.upper(), "pontos": int(_num(r["points"])) if r else 0, "cidades": cities,
+                     "na_cidade": (_plain(cidade) in {_plain(c) for c in cities}) if cidade else None,
+                     "data": rows_uf[0]["date"], "fonte": rows_uf[0]["source_url"]}
+    return out
+
+
+def network_all(brands, uf=None, cidade=None):
+    return {b: network(b, uf, cidade) for b in brands}

@@ -231,3 +231,11 @@ def test_monthly_cost_counts_in_score_and_cheaper_alike():
     assert alt and 1 <= len(alt["opcoes"]) <= 2
     for o in alt["opcoes"]:
         assert o["economia_mes"] >= 300 and not o["nome"].startswith("GWM Haval H6")
+
+
+def test_dealer_network_by_brand_and_state():
+    from app import extras
+    n = extras.network("BYD", "PE", "caruaru")
+    assert n["pontos"] and n["uf"]["pontos"] >= 1 and n["uf"]["na_cidade"] is True
+    assert extras.network("BYD", "MT", "Sorriso")["uf"]["na_cidade"] is False
+    assert extras.network("Chevrolet")["nivel"] == "ampla" and extras.network("Fiat")["pontos"] is None
