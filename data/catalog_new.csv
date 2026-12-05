@@ -6,6 +6,7 @@ fiat-cronos-drive,Fiat,Cronos,Drive 1.3,sedan,112990,ice,1,manual,5,525,107,11.9
 fiat-pulse-drive-cvt,Fiat,Pulse,Drive 1.3 CVT,suv,116990,ice,1,auto,5,370,107,11.3,12.6,0,0,3,3,0.14,1.05,1100,eu,press_2026
 fiat-pulse-audace,Fiat,Pulse,Audace T200 Hybrid,suv,137990,mhev,1,auto,5,370,130,12.1,13.6,0,0,3,4,0.14,1.05,1100,eu,press_2026
 fiat-pulse-abarth,Fiat,Pulse,Abarth 1.3 Turbo,suv,163490,ice,1,auto,5,370,185,9.8,11.8,0,0,3,4,0.15,1.15,1300,eu,press_2026
+fiat-fastback-t200,Fiat,Fastback,T200 CVT,suv,119990,ice,1,auto,5,600,130,11.3,13.0,0,0,3,3,0.14,1.05,1100,eu,press_2026
 fiat-fastback-audace,Fiat,Fastback,Audace T200 Hybrid,suv,168490,mhev,1,auto,5,600,130,12.0,13.9,0,0,3,4,0.14,1.05,1100,eu,press_2026
 fiat-fastback-impetus,Fiat,Fastback,Impetus T200 Hybrid,suv,174490,mhev,1,auto,5,600,130,12.0,13.9,0,0,4,4,0.14,1.05,1100,eu,press_2026
 fiat-strada-freedom,Fiat,Strada,Freedom 1.3,picape,123990,ice,1,manual,5,844,107,11.6,12.9,0,0,2,3,0.08,1.15,1000,eu,press_2026
@@ -51,7 +52,9 @@ hy-creta-comfort,Hyundai,Creta,Comfort 1.0 Turbo,suv,156590,ice,1,auto,5,422,120
 hy-creta-limited,Hyundai,Creta,Limited 1.0 Turbo,suv,173390,ice,1,auto,5,422,120,11.4,13.5,0,0,5,4,0.10,1.10,1200,kr,press_2026
 hy-creta-platinum,Hyundai,Creta,Platinum 1.6 Turbo,suv,188990,ice,1,auto,5,422,193,10.4,12.4,0,0,5,5,0.10,1.10,1300,kr,press_2026
 tyt-yaris-cross-xr,Toyota,Yaris Cross,XR 1.5,suv,149990,ice,1,auto,5,466,122,12.0,13.6,0,0,5,4,0.09,1.00,1000,jp,press_2026
+tyt-yaris-cross-xre,Toyota,Yaris Cross,XRE 1.5,suv,161390,ice,1,auto,5,466,122,12.0,13.6,0,0,5,4,0.09,1.00,1000,jp,press_2026
 tyt-yaris-cross-xre-hev,Toyota,Yaris Cross,XRE Hybrid,suv,172390,hev,1,auto,5,466,111,18.5,16.0,0,0,5,4,0.09,1.00,1000,jp,press_2026
+tyt-yaris-cross-xrx,Toyota,Yaris Cross,XRX 1.5,suv,178990,ice,1,auto,5,466,122,12.0,13.6,0,0,5,5,0.09,1.00,1000,jp,press_2026
 tyt-yaris-cross-xrx-hev,Toyota,Yaris Cross,XRX Hybrid,suv,189990,hev,1,auto,5,466,111,18.5,16.0,0,0,5,5,0.09,1.00,1000,jp,press_2026
 tyt-corolla-altis-hev,Toyota,Corolla,Altis Premium Hybrid,sedan,211990,hev,1,auto,5,470,122,17.9,15.6,0,0,5,5,0.09,1.10,1100,jp,press_2026
 tyt-ccross-xre,Toyota,Corolla Cross,XRE 2.0,suvm,194790,ice,1,auto,5,440,175,10.3,12.0,0,0,5,4,0.09,1.05,1100,jp,press_2026
