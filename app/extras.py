@@ -37,8 +37,25 @@ def warranty(car):
     anos = MODEL_YEARS.get((car["brand"], car["model"]), int(_num(r["years_car"])))  # model exceptions noted in the same sources
     return {"anos": anos, "km": None if not km or km == "ilimitado" else int(_num(km)),
             "sem_limite_km": km == "ilimitado", "transferivel": r.get("transferable") or None,
-            "bateria_anos": 8 if car["fuel"] in ("hev", "phev", "ev") else None,  # product decision: 8 years for every brand
-            "observacao": r.get("conditions") or None, "fonte": r["source_url"], "data": r["source_date"]}
+            "bateria_anos": 8 if car["fuel"] in ("hev", "phev", "ev") else None,
+            "bateria_km": int(_num(r.get("km_battery"))) if car["fuel"] in ("hev", "phev", "ev") and _num(r.get("km_battery")) else None,  # product decision: 8 years for every brand
+            "observacao": r.get("conditions") or None, "fonte": r["source_url"], "data": r["source_date"],
+            **_commercial(r.get("conditions") or "")}
+
+
+def _commercial(txt):
+    """Commercial-use terms written in the maker's conditions ("uso comercial 5 anos/100.000 km", "100.000 km comercial")."""
+    import re
+    t = txt.lower()
+    m = re.search(r"comercial[^.;]{0,20}?(\d+)\s*(anos?|meses)\s*/\s*([\d.]+)\s*km", t)
+    if m:
+        anos = int(m.group(1)) / (12 if m.group(2) == "meses" else 1)
+        return {"comercial_anos": anos, "comercial_km": int(m.group(3).replace(".", ""))}
+    m = re.search(r"(\d+)\s*(anos?|meses)\s*/\s*([\d.]+)\s*km\s*comercial", t)
+    if m:
+        anos = int(m.group(1)) / (12 if m.group(2) == "meses" else 1)
+        return {"comercial_anos": anos, "comercial_km": int(m.group(3).replace(".", ""))}
+    return {}
 
 
 BODY_SUFFIX = ("sedan", "sedã", "hatchback", "hatch")
@@ -72,8 +89,10 @@ def revisions(car):
 
 
 def vd_range(car, buyer):
-    """Discount ranges the press reported for this model (or brand) and buyer type."""
+    """Discount ranges the press reported for this model (or brand) and buyer type: the most specific one first."""
+    import re
     out = []
+    ver = set(re.split(r"[\s/()-]+", car.get("version", "").lower()))
     for r in _rows("vd_discount_ranges.csv"):
         if r["brand"].lower() != car["brand"].lower():
             continue
@@ -82,10 +101,15 @@ def vd_range(car, buyer):
         if r["buyer_type"] not in (buyer, "any", "cnpj" if buyer == "mei" else buyer):
             continue
         lo, hi = _num(r["min_pct"]), _num(r["max_pct"])
-        if hi:
-            out.append({"modelo": r["model"] or None, "min": lo, "max": hi, "fonte": r["source_url"], "data": r["source_date"]})
-    out.sort(key=lambda x: (x["modelo"] is None, x["data"]), reverse=False)
-    return out[:2] or None
+        if not hi:
+            continue
+        rest = set(re.split(r"[\s/()-]+", r["model"].lower())) - set(car["model"].lower().split()) - {""} if r["model"] else set()
+        outra = bool(rest) and not (rest & ver)  # e.g. "Hilux (Chassi/CS/Power Pack)" for a Hilux SRV
+        out.append({"modelo": r["model"] or None, "min": lo, "max": hi, "fonte": r["source_url"], "data": r["source_date"],
+                    "tipo": r["buyer_type"], "exato": r["buyer_type"] == buyer, "outra_versao": outra})
+    # one line: same model before brand-wide, same version before another version, this buyer type before the generic one, newest
+    out.sort(key=lambda x: (x["modelo"] is not None, not x["outra_versao"], x["exato"], x["data"]), reverse=True)
+    return out[:1] or None
 
 
 @lru_cache(maxsize=1)
@@ -109,6 +133,11 @@ def resale(car):
     rows = [r for r in rows if _num(r["retention_pct"])]
     if not rows:
         return None
+    ver = set(car.get("version", "").lower().split())
+    extra = lambda r: set(r["model"].split(" (")[0].lower().split()) - set(car["model"].lower().split())  # noqa: E731
+    same = lambda r: not extra(r) or extra(r) <= ver  # noqa: E731  study of this version (or of the model as a whole)
+    if any(same(r) for r in rows):
+        rows = [r for r in rows if same(r)]
     r = max(rows, key=lambda r: (bool(_num(r["new_price"])), _num(r["months"]) or 0))
     return {"retencao_pct": _num(r["retention_pct"]), "meses": int(_num(r["months"]) or 0) or None, "ano_modelo": r["model_year"] or None,
             "sobre_novo": bool(_num(r["new_price"])),

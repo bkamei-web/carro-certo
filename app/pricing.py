@@ -33,8 +33,11 @@ def _measured_resale():
         model = r["model"].split(" (")[0].lower()
         for key in {model, " ".join(model.split()[:2])}:  # "haval h6 hev premium" also counts for "haval h6"
             k = (r["brand"].lower(), key)
-            if k not in out or months > out[k]["months"]:
-                out[k] = {"rate": rate, "months": months, "ret": ret, "fonte": r["source_url"]}
+            exact = key == model
+            o = out.get(k)
+            # a study of this exact version wins over one of a sibling version; between equals, the one that loses more value
+            if o is None or (exact and not o["exact"]) or (exact == o["exact"] and rate > o["rate"]):
+                out[k] = {"rate": rate, "months": months, "ret": ret, "fonte": r["source_url"], "exact": exact, "nome": r["model"]}
     return out
 
 
@@ -85,7 +88,10 @@ def catalog() -> tuple:
         if fid in dep:
             c["dep_rate"], c["dep_source"], c["dep_n"] = dep[fid]["dep_rate"], "anuncios", dep[fid]["n"]
         else:
-            m_ = _measured_resale().get((c["brand"].lower(), c["model"].lower()))
+            ms = _measured_resale()
+            vw = c["version"].lower().split()
+            m_ = next((ms[(c["brand"].lower(), f"{c['model'].lower()} {' '.join(vw[:i])}")] for i in (2, 1)
+                       if (c["brand"].lower(), f"{c['model'].lower()} {' '.join(vw[:i])}") in ms), None) or ms.get((c["brand"].lower(), c["model"].lower()))
             if m_:  # press studies of FIPE value against the price paid new: blended with the estimate (one study is one study)
                 c["dep_rate"], c["dep_source"], c["dep_n"] = round((c["dep_rate"] + m_["rate"]) / 2, 3), "estudo", 0
                 c["dep_study"] = m_
@@ -121,7 +127,14 @@ def car_by_id(cid):
     return next((c for c in catalog() if c["id"] == cid), None)
 
 
+def _pct1(x):
+    """11,5% instead of 12%: a level comparison needs the decimal that separates the car from the typical rival."""
+    return f"{x * 100:.1f}%".replace(".", ",").replace(",0%", "%")
+
+
 def fuel_label(c):
+    if "só etanol" in c.get("version", "").lower():
+        return "Só etanol"
     if c["fuel"] in ("ice", "mhev", "hev"):
         return FUEL[c["fuel"]] + (" flex" if c["flex"] else "")
     return FUEL[c["fuel"]]
@@ -144,6 +157,8 @@ def fuel_cost(c, p, prices):
     if c["fuel"] == "diesel":
         return {"rs_km": prices["die"] / kml, "label": f"{kml:.1f} km/l diesel".replace(".", ","), "source": "diesel"}
     g = prices["gas"] / kml
+    if "só etanol" in c.get("version", "").lower():  # ethanol-only engine (Onix ECO): no choice at the pump
+        return {"rs_km": prices["eta"] / (kml * .7), "label": f"{kml * .7:.1f} km/l etanol".replace(".", ","), "source": "motor só a etanol"}
     if c["flex"]:
         e = prices["eta"] / (kml * .7)
         ratio = prices["eta"] / prices["gas"]
@@ -323,7 +338,7 @@ def own_cost_month(c, st):
     for t in range(1, N + 1):
         run += ipva_year(st, c, t) / 100 * (P if t == 1 else v) + insurance(c, v, st["p"])["annual"] + a0["fuel"] + service_cost(c, st, t)
         cap += (P if t == 1 else v) * r
-        v = M * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
+        v = M * (1 - c["dep_rate"] * (1.15 if c.get("dep_source") == "estudo" else 1.4)) if t == 1 else v * (1 - c["dep_rate"])
     v *= km_resale_factor(st, N)
     shield = 0.0
     if lucro_real(st):  # depreciation for tax (20% a year) and running costs come off taxable profit; a gain on the sale is taxed
@@ -521,7 +536,7 @@ def tco(c, st, trade_net):
         ins += (st["c"]["seg"] * v / M) if (c["id"] == st["car"] and st["c"].get("seg", 0) > 0) else insurance(c, v, st["p"])["annual"]
         fu += a0["fuel"]
         man += service_cost(c, st, t)
-        v = M * (1 - c["dep_rate"] * 1.4) if t == 1 else v * (1 - c["dep_rate"])
+        v = M * (1 - c["dep_rate"] * (1.15 if c.get("dep_source") == "estudo" else 1.4)) if t == 1 else v * (1 - c["dep_rate"])
     m = 12 * N
     acq = o["down"] if o["id"] == "vista" else o["down"] + o["parc"] * min(o["n"], m) + balance_after(o.get("loan"), m)
     acq -= emp  # registration is shown on its own line
@@ -552,7 +567,7 @@ def buy_vs_subscribe(c, st, trade_net, fee, contract_months=None, readjust=.06):
         per = (ipva_year(st, c, y) / 100 * (P if y == 1 else v) + ins + service_cost(c, st, y)) / 12 + fuel_m
         for k in range(12 * (y - 1) + 1, 12 * y + 1):
             own[k] += per + (o["parc"] if o.get("n") and k <= o["n"] else 0)
-        v = M * (1 - c["dep_rate"] * 1.4) if y == 1 else v * (1 - c["dep_rate"])
+        v = M * (1 - c["dep_rate"] * (1.15 if c.get("dep_source") == "estudo" else 1.4)) if y == 1 else v * (1 - c["dep_rate"])
     run = [0.0] + [own[k] - (o["parc"] if o.get("n") and k <= o["n"] else 0) for k in range(1, m + 1)]  # IPVA, insurance, service, energy
     own[m] += balance_after(o.get("loan"), m)
     resale = v * .95 * km_resale_factor(st, N)
@@ -796,6 +811,12 @@ def recommend(st):
                 level[k] = "bom"
             elif level[k] in ("bom", "ótimo") and k in ("espaco", "desempenho", "revenda") and r_ < 1.02:
                 level[k] = "médio"  # at the typical rival's level: average, not good
+        # monthly cost: a label that flips with a couple of percent (or with the holding period) is noise; weak needs ~18% above typical
+        r_e = median(ge) / max(1.0, o)
+        if level.get("economia") == "fraco" and r_e > .85:
+            level["economia"] = "médio"
+        elif level.get("economia") == "ótimo" and r_e < 1.08:
+            level["economia"] = "bom"
         if p["pessoas"] >= 5 and c["model"] in MINICARS:  # three adults in the back of a city car ride shoulder to shoulder
             level["espaco"] = min(level["espaco"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
         if p["pessoas"] >= 6 and c["seats"] >= 7:  # a big family measures space by the third row, not by the boot
@@ -941,7 +962,11 @@ def recommend(st):
         elif p["orc"] >= 150000 and P < .5 * p["orc"]:
             cuts.append((.95, f"Custa menos da metade do seu orçamento: categoria abaixo do que ele permite", "categoria abaixo da sua"))
         # for a driver, resale is already inside the cost per km: do not charge it twice
-        for k in [k for k in n if pr[k] >= 4 and level[k] == "fraco" and not (p.get("app") and k == "revenda")]:
+        stars = sr.get("stars") if sr else (twin["estrelas"] if twin else None)
+        if pr.get("seguranca", 0) >= 4 and stars is not None and stars <= 1:  # 0-1 star crash test for a buyer who put safety first
+            cuts.append((.85, f"Teste de colisão com {stars}★: proteção ruim, e segurança é prioridade para você", "nível fraco em segurança"))
+        for k in [k for k in n if pr[k] >= 4 and level[k] == "fraco" and not (p.get("app") and k == "revenda")
+                  and not (k == "seguranca" and stars is not None and stars <= 1 and pr.get("seguranca", 0) >= 4)]:
             cuts.append((.92, f"{ATTR_NAMES[k]}: nível fraco, e você marcou como importante", f"nível fraco em {ATTR_NAMES[k].lower()}"))
         sc = min(1.0, sc0 + sum(b[0] for b in bonus))
         base0 = 100 * max(0, sc0) ** .6
@@ -1009,7 +1034,7 @@ def recommend(st):
                                s_spec[1] if s_spec else (f"{twin['programa']} {twin['estrelas']}★ ({twin['ano']}) "
                                                          + ("na ficha do HB20, que cita hatch e sedã" if twin["programa"] == "Latin NCAP"
                                                             else f"para {twin['gemeo'].split(' (')[0]}, vendido em outro mercado")
-                                                         + "; ") if twin else "sem teste Latin NCAP recente; " + (
+                                                         if twin else "sem teste Latin NCAP recente") + "; " + (
                                "airbags completos e frenagem automática" if c["safety"] >= 5 else
                                "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
                                "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança"),
@@ -1022,7 +1047,7 @@ def recommend(st):
                                 {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples")
                                 + " (estimativa)",
                   "desempenho": f"{c['hp']} cv{perf_txt} (típico {peers}: {typ['desempenho']:.0f} cv)",
-                  "revenda": f"perde cerca de {c['dep_rate']:.0%} do valor por ano (típico {peers}: {typ['revenda']:.0%}; "
+                  "revenda": f"perde cerca de {_pct1(c['dep_rate'])} do valor por ano (típico {peers}: {_pct1(typ['revenda'])}; "
                              + (f"medido em {c['dep_n']} anúncios de seminovos)" if c["dep_source"] == "anuncios" else
                                 f"média da estimativa com um estudo da imprensa: {c['dep_study']['ret']:.0%} do preço de novo após {c['dep_study']['months']:.0f} meses)"
                                 if c["dep_source"] == "estudo" else
@@ -1051,8 +1076,8 @@ def recommend(st):
         if p.get("app"):
             if c["model"] in UBER_COMFORT_IN:
                 selos.append("Aceito no Uber Comfort (modelo 2023 ou mais novo)")
-            elif c["model"] in UBER_COMFORT_OUT:
-                selos.append("Fora do Uber Comfort em 2026")
+            else:  # only models on the Comfort list qualify: the rest run as UberX/99Pop, with lower fares
+                selos.append("Fora do Uber Comfort: roda como UberX/99Pop")
         if not sr and twin:
             selos.append(f"{twin['programa']} {twin['estrelas']}★ ({twin['ano']}) " + ("na ficha do HB20 (hatch e sedã)" if twin["programa"] == "Latin NCAP"
                                                                                    else "na versão de outro mercado"))
@@ -1112,7 +1137,16 @@ def recommend(st):
     def top_level(x):
         a = next((a for a in x["explain"]["attributes"] if a["nome"] == ATTR_NAMES.get(top_k)), None)
         return lv.get(a["nivel"], 1) if a else 1
-    return sorted(out, key=lambda x: (-(x["score"] + (2.5 if x["dentro_do_perfil"] else 0)), -top_level(x), x["own_month"]))
+    out = sorted(out, key=lambda x: (-(x["score"] + (2.5 if x["dentro_do_perfil"] else 0)), -top_level(x), x["own_month"]))
+    # a 1-2 point gap is noise next to a real difference on the priority the buyer rated highest (e.g. safety 5)
+    if top_k and pr[top_k] >= 4:
+        for _ in range(2):
+            for i in range(len(out) - 1):
+                a_, b_ = out[i], out[i + 1]
+                if (a_["dentro_do_perfil"] == b_["dentro_do_perfil"] and a_["score"] - b_["score"] <= 2
+                        and top_level(b_) > top_level(a_)):
+                    out[i], out[i + 1] = b_, a_
+    return out
 
 
 def cheaper_alike(recs, car_id, used_family=None):

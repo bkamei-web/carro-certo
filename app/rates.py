@@ -29,7 +29,7 @@ SQL = "CREATE TABLE IF NOT EXISTS market_rates (key TEXT PRIMARY KEY, value TEXT
 
 # Captive (automaker) banks as named by the Banco Central -> brands they finance
 CAPTIVE = [("BCO GM", "Banco GM", ["Chevrolet"]), ("HYUNDAI CAPITAL", "Banco Hyundai", ["Hyundai"]),
-           ("RCI", "Banco RCI", ["Renault", "Nissan"]),
+           ("RCI", "Banco Renault (RCI)", ["Renault", "Nissan"]),
            ("STELLANTIS", "Banco Stellantis", ["Fiat", "Jeep", "Peugeot", "Citroën", "Ram"]),
            ("BCO VOLKSWAGEN", "Banco Volkswagen", ["Volkswagen"]), ("TOYOTA", "Banco Toyota", ["Toyota"]),
            ("BCO HONDA", "Banco Honda", ["Honda"]), ("MERCEDES-BENZ", "Banco Mercedes-Benz", ["Mercedes-Benz"]),

@@ -430,6 +430,7 @@ def _vs_cpf(car, st, trade_net):
     pf["f"] = {**pf["f"], "escolha": pricing.fin_options(car, st, trade_net)["chosen"]}  # and it is paid the same way
     other = _scenario(car, pf, trade_net)
     return {"cnpj": me, "cpf": other, "economia_mes": other["custo_mes"] - me["custo_mes"],
+            "disponivel": float(trade_net or 0) + float(st["p"].get("cash") or 0), "emplac": float(st["c"].get("emplac") or 0),
             "economia_total": (other["custo_mes"] - me["custo_mes"]) * 12 * int(st["c"].get("anos") or 4)}
 
 

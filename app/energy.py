@@ -93,7 +93,7 @@ def charging_options(car: dict, st: dict, today: date | None = None) -> dict | N
                          f"na falta de luz. A bateria dura cerca de {P['battery_life_years']} anos.")})
     out.append({"id": "assinatura_solar", "nome": "Energia solar por assinatura", "mensal": grid * (1 - P["subscription_discount"]),
                 "investimento": 0, "casa": True,  # the credits discount the home electricity bill, so it needs charging at home
-                "nota": f"Créditos de uma usina solar descontados na conta (média de {P['subscription_discount']:.0%} de desconto). Serve para apartamento."})
+                "nota": f"Créditos de uma usina solar descontados na conta de luz de casa (média de {P['subscription_discount']:.0%} de desconto). Serve para apartamento com tomada na vaga; não abate a recarga em carregador público."})
     pt = partners()
     for o in out:
         o["economia_vs_rede"] = grid - o["mensal"]

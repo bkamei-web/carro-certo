@@ -183,7 +183,7 @@ def versions(car, st, recs):
                          + (f"economiza {pricing._brl(-x['dif_combustivel_mes'])}/mês de combustível" if x["dif_combustivel_mes"] < 0 else "não gasta menos")
                          + "; o diesel vale mais pela força com carga e na terra do que pela conta.")
         elif car["fuel"] == "diesel":
-            extra.append("Diesel: mais torque com carga e reboque, e revenda melhor nas regiões agrícolas; a manutenção é mais cara que a do flex.")
+            extra.append("Diesel: mais torque com carga e reboque, e procura maior no usado em regiões agrícolas (a conta de revenda não conta com isso); a manutenção é mais cara que a do flex.")
     if car["fuel"] in ("ice",) and not any(x["combustivel"].lower().startswith(("híbrido", "elétrico", "plug")) for x in out):
         weak = lambda r: any(at["peso"] >= 4 and at["nivel"] == "fraco" for at in r["explain"]["attributes"])  # noqa: E731
         hyb = [r for r in recs if r["body"] == car["body"] and r["fuel"] in ("hev", "phev") and r["id"] != car["id"] and not weak(r)]
@@ -202,19 +202,21 @@ def versions(car, st, recs):
     is_turbo = lambda v: bool(re.search(r"turbo|tsi|tgdi|\bt\d{3}\b|\bthp\b|\btgi\b|\becoboost\b|diesel|hybrid|\b1\.\dt\b", v.lower()))  # noqa: E731
     cat = {c["id"]: c for c in pricing.catalog()}
     turbo = [x for x in out if is_turbo(x["versao"]) != is_turbo(car["version"]) and x["dif_cv"] != 0
-             and cat[x["id"]]["fuel"] == car["fuel"] and car["fuel"] != "diesel"]
+             and cat[x["id"]]["fuel"] == car["fuel"] and car["fuel"] in ("ice", "mhev")]
     if turbo:
         x = turbo[0]
         extra.append(f"Turbo x aspirado: a {x['versao']} tem {x['cv']} cv ({'+' if x['dif_cv'] >= 0 else '−'}{abs(x['dif_cv'])} cv) e custa "
                      f"{pricing._brl(abs(x['dif_preco']))} {'a mais' if x['dif_preco'] > 0 else 'a menos'}; o turbo dá mais força em subida "
                      "e ultrapassagem e costuma gastar parecido na estrada.")
-    elif is_turbo(car["version"]) and car["trans"] == "auto":  # no aspirated sibling: the closest aspirated automatic of the same type
+    elif is_turbo(car["version"]) and car["trans"] == "auto" and car["fuel"] in ("ice", "mhev"):  # no aspirated sibling: the closest aspirated automatic of the same type
         orc = p.get("orc") or 0
         bad = lambda r: any(at["peso"] >= 4 and at["nivel"] == "fraco" for at in r["explain"]["attributes"]) or any(  # noqa: E731
             "mal avaliado" in w or "Latin NCAP: só" in w for w in r["warn"])
         asp = [r for r in recs if r["body"] == car["body"] and r["trans"] == "auto" and r["fuel"] == car["fuel"] and car["fuel"] != "diesel"
-               and not is_turbo(r["version"]) and r["id"] != car["id"] and not bad(r) and (not orc or r["preco_efetivo"] <= orc * 1.05)]
+               and not is_turbo(r["version"]) and r["id"] != car["id"] and not bad(r) and (not orc or r["preco_efetivo"] <= orc)]
         me = by_id.get(car["id"])
+        if me:  # the question is "is the turbo worth paying more": only a cheaper aspirated car answers it
+            asp = [r for r in asp if r["preco_efetivo"] < me["preco_efetivo"]]
         if asp and me:
             a = min(asp, key=lambda r: abs(r["price"] - car["price"]))
             d = me["own_month"] - a["own_month"]

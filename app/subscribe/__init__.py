@@ -167,13 +167,18 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     limit = pricing.subscribe_break_even(car, st, trade_net, contract_months=months)
     # A verdict needs a real fee: with only an estimate the buyer gets the limit to compare a quote against.
     # Within 5% of the limit the two paths are a tie: fees, km franchise and resale move more than that.
+    motivo_depende = None
     if origem == "estimativa":
         veredito = "sem_cotacao"
+    elif origem == "oficial" and generico and fee > limit * 1.05:
+        veredito = "comprar"  # the "from" price already costs more than the limit: the buyer's trim only costs more
     elif (franquia and (franquia.get("km_mes") is None or franquia.get("presumida")) and km_user > 1500) or (
             origem == "cotacao" and km_user > 1500 and not st["c"].get("assinatura_franquia")):
-        veredito = "depende"  # unknown km allowance and a lot of driving: the extra km can turn the result
+        veredito, motivo_depende = "depende", "franquia"  # unknown km allowance and a lot of driving: the extra km can turn the result
+    elif origem == "oficial" and generico and fee <= limit * .7:
+        veredito = "assinar"  # even if the buyer's trim costs a good deal more, it stays under the limit
     elif origem == "oficial" and (generico or fee < _np_price(car) * MARKET_LOW * .9):
-        veredito = "depende"  # far below what the market charges: probably the smallest plan or another version
+        veredito, motivo_depende = "depende", "versao"  # far below what the market charges: probably the smallest plan or another version
     elif abs(cmp["ganho_assinando"]) < 5000:
         veredito = "empate"
     else:
@@ -185,7 +190,7 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
                            "do preço do carro por mês; informe a cotação que você receber para ter o veredito."}[origem]
     return {"programas": progs, "mensalidade": fee, "oficial": origem == "oficial", "origem": origem,
             "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
-            "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito,
+            "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito, "motivo_depende": motivo_depende, "generico": generico,
             "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": (d.get("investimento_pj") if st["p"].get("regime") in ("real", "presumido") else
                                 {**d.get("investimento_pj", {}), "aviso": "Simulação com o CDI líquido de IR, não é recomendação de investimento."})
                                if pricing.is_pj(st) else d.get("investimento"),

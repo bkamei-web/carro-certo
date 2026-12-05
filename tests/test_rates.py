@@ -38,7 +38,7 @@ def live():
 def test_parse_bcb_snapshot():
     s = rates.snapshot()
     names = [b["label"] for b in s["banks"]]
-    assert names == ["Caixa", "Banco GM", "Banco RCI", "Itaú"]  # latest week only; 0% and truck banks dropped
+    assert names == ["Caixa", "Banco GM", "Banco Renault (RCI)", "Itaú"]  # latest week only; 0% and truck banks dropped
     assert s["market_avg"]["month_pct"] == 1.96 and s["selic_pct"] == 13.75 and s["cdi_est_pct"] == 13.65  # future-dated Selic ignored
     assert rates.captive_for("Chevrolet", s)["month_pct"] == 1.17 and rates.captive_for("BYD", s) is None
 
@@ -59,7 +59,7 @@ def test_effective_assumptions_by_brand():
     assert info["best_retail"][0]["label"] == "Caixa"
     st = _state(); rates.apply_effective(st, pricing.car_by_id("ns-kicks-advance"))
     assert rates.promotion_for(pricing.car_by_id("ns-kicks-advance")) is None  # official site: taxa zero is on the Kait, not the Kicks
-    assert st["f"]["promo"] == 1.01 and "Banco RCI" in st["f"]["_promo"]["name"]
+    assert st["f"]["promo"] == 1.01 and "Banco Renault (RCI)" in st["f"]["_promo"]["name"]
     st = _state(); rates.apply_effective(st, pricing.car_by_id("byd-dolphin-gs"))
     assert st["f"]["_promo"] is None and st["f"]["_captive"] is None
     st = _state(); st["f"].update(taxa=1.5, promo=0.49, promoEnt=40)

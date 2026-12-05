@@ -38,8 +38,8 @@ gm-onixplus-premier,Chevrolet,Onix Plus,Premier 1.0 Turbo AT,sedan,125290,ice,1,
 gm-tracker-base,Chevrolet,Tracker,1.0 Turbo AT,suv,119990,ice,1,auto,5,393,116,11.4,13.8,0,0,4,3,0.12,1.15,1200,us,press_2026
 gm-tracker-lt,Chevrolet,Tracker,LT 1.0 Turbo,suv,145490,ice,1,auto,5,393,116,11.4,13.8,0,0,4,4,0.12,1.15,1200,us,press_2026
 gm-tracker-premier,Chevrolet,Tracker,Premier 1.2 Turbo,suv,177990,ice,1,auto,5,393,141,10.9,13.1,0,0,5,5,0.12,1.15,1300,us,press_2026
-gm-spin-ltz,Chevrolet,Spin,LTZ 1.8 7 lugares,minivan,154090,ice,1,auto,7,553,111,9.4,11.2,0,0,2,3,0.12,1.00,1200,us,press_2026
-gm-spin-premier,Chevrolet,Spin,Premier 1.8 7 lugares,minivan,165590,ice,1,auto,7,553,111,9.4,11.2,0,0,2,4,0.12,1.00,1200,us,press_2026
+gm-spin-ltz,Chevrolet,Spin,LTZ 1.8 7 lugares,minivan,154090,ice,1,auto,7,553,111,9.4,11.2,0,0,4,3,0.12,1.00,1200,us,press_2026
+gm-spin-premier,Chevrolet,Spin,Premier 1.8 7 lugares,minivan,165590,ice,1,auto,7,553,111,9.4,11.2,0,0,4,4,0.12,1.00,1200,us,press_2026
 gm-montana-premier,Chevrolet,Montana,Premier 1.2 Turbo,picape,164190,ice,1,auto,5,874,141,10.6,12.6,0,0,4,4,0.13,1.15,1300,us,press_2026
 gm-s10-hc,Chevrolet,S10,High Country 2.8 Diesel,picapem,348790,diesel,0,auto,5,1061,207,9.2,11.0,0,0,4,4,0.11,1.20,2000,us,press_2026
 gm-spark-euv,Chevrolet,Spark EUV,Activ,suv,152790,ev,0,auto,5,355,102,0,0,13.5,258,4,4,0.18,1.15,600,cn,press_2026
@@ -166,7 +166,7 @@ gm-montana-mt,Chevrolet,Montana,MT 1.2 Turbo,picape,133090,ice,1,manual,5,874,14
 gm-montana-lt,Chevrolet,Montana,LT 1.2 Turbo,picape,139390,ice,1,auto,5,874,141,10.6,12.6,0,0,4,4,0.13,1.15,1300,us,press_2026
 rn-oroch-pro,Renault,Oroch,Pro 1.6 SCe MT,picape,126690,ice,1,manual,5,683,112,11.3,11.7,0,0,4,3,0.13,1.05,1200,eu,press_2026
 rn-oroch-intense,Renault,Oroch,Intense 1.6 SCe MT,picape,134390,ice,1,manual,5,683,112,11.3,11.7,0,0,4,3,0.13,1.05,1200,eu,press_2026
-gm-onixplus-10mt,Chevrolet,Onix Plus,1.0 MT,sedan,110090,ice,1,manual,5,469,82,11.9,15.4,0,0,4,3,0.13,1.15,1200,us,press_2026
+gm-onixplus-10mt,Chevrolet,Onix Plus,1.0 MT,sedan,110090,ice,1,manual,5,469,82,13.6,16.0,0,0,4,3,0.13,1.15,1200,us,press_2026
 hy-hb20s-comfort,Hyundai,HB20S,Comfort 1.0 MT,sedan,105290,ice,1,manual,5,475,80,13.4,15.4,0,0,4,4,0.11,1.15,1100,kr,press_2026
 vw-virtus-sense-mt,Volkswagen,Virtus,Sense 170 TSI MT,sedan,116690,ice,1,manual,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026
 vw-virtus-sense-at,Volkswagen,Virtus,Sense 170 TSI AT,sedan,135690,ice,1,auto,5,521,116,11.9,14.6,0,0,4,4,0.12,1.10,1300,eu,press_2026
