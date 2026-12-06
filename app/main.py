@@ -9,7 +9,8 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, UploadFile, Form
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
+from urllib.parse import quote
 from pydantic import BaseModel, Field
 from . import db, pricing, rates, rental, insights
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR, CONDITION_ADJ
@@ -127,6 +128,24 @@ def health():
         n_t = con.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
     return {"ok": True, "as_of": AS_OF, "catalog_versions": len(pricing.catalog()), "listings": n_l[0], "transactions": n_t,
             "synthetic_share": round(n_l[1] or 0, 2)}
+
+
+@app.get("/api/car-image")
+def car_image(brand: str, model: str):
+    """Photo of one catalog model, via CarImagesAPI (studio render).
+
+    The key lives only in the environment (Railway variable CARIMAGES_API_KEY) and
+    is never written to a file. The browser is 302-redirected to the provider's
+    image URL (front34 angle, 800 px); the frontend hides the <img> on error, so
+    a missing render never breaks the card.
+    """
+    key = os.environ.get("CARIMAGES_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(503, "Imagens de carros não configuradas (CARIMAGES_API_KEY)")
+    url = ("https://carimagesapi.com/image?make=" + quote(brand)
+           + "&model=" + quote(model)
+           + f"&year={REF_YEAR}&view=front34&width=800&key=" + quote(key))
+    return RedirectResponse(url, status_code=302)
 
 
 @app.get("/api/catalog")

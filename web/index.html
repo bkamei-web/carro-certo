@@ -103,6 +103,7 @@ main{display:flex;flex-direction:column;gap:14px;min-width:0}
 .match{font:700 .9rem var(--f-display);color:var(--accent);white-space:nowrap}
 .match small{display:block;font:500 .66rem var(--f-body);color:var(--muted);letter-spacing:.05em;text-transform:uppercase;text-align:right}
 .car svg{width:100%;max-width:100%;height:46px}
+.car img.photo{width:100%;height:auto;max-height:130px;object-fit:contain;display:block}
 .specs{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.78rem;color:var(--muted)}
 .price{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px dashed var(--line);padding-top:8px}
 .price b{font:600 1.05rem var(--f-display)}
@@ -385,11 +386,6 @@ function txtIn(k,label,o={}){return`<div class="field"><label for="${fid(k)}">${
 function sel(k,label,opts,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><select id="${fid(k)}" data-k="${k}"${o.full?' data-full':''}>${opts.map(([val,l])=>`<option value="${esc(val)}"${String(val)===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function chips(k,opts,o={}){const v=get(k);return`<div class="field"><span class="lbl">${o.label||''}</span><div class="chips" role="group" aria-label="${o.label||''}">${opts.map(([val,l])=>{const on=o.multi?v.includes(val):String(v)===String(val);return`<button type="button" class="chip" aria-pressed="${on}" data-chip="${k}" data-v="${val}"${o.multi?' data-multi':''}${o.num?' data-num':''}>${l}</button>`;}).join('')}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function tog(k,label){return`<label class="tog" for="${fid(k)}"><input type="checkbox" id="${fid(k)}" data-k="${k}"${get(k)?' checked':''}><span>${label}</span></label>`;}
-const SIL={hatch:'M6,36 L8,27 L22,23 L38,13 L78,12 L96,24 L110,27 L112,36 Z',sedan:'M4,36 L6,28 L24,24 L40,14 L74,13 L90,23 L112,26 L116,36 Z',
-  suv:'M6,36 L7,24 L20,21 L32,10 L86,9 L98,21 L112,23 L114,36 Z',suvm:'M4,36 L5,22 L18,19 L30,7 L90,6 L102,19 L114,21 L116,36 Z',
-  suvg:'M3,36 L4,21 L16,18 L27,6 L95,5 L105,18 L115,20 L117,36 Z',picape:'M4,36 L5,24 L18,21 L30,10 L62,10 L66,21 L114,21 L116,36 Z',
-  picapem:'M3,36 L4,22 L17,19 L29,8 L62,8 L66,19 L115,19 L117,36 Z',minivan:'M4,36 L5,22 L14,12 L26,8 L96,8 L104,20 L114,23 L116,36 Z'};
-const sil=t=>`<svg viewBox="0 0 120 46" aria-hidden="true"><path d="${SIL[t]||SIL.hatch}" fill="var(--car)"/><circle cx="28" cy="36" r="8" fill="var(--ink)"/><circle cx="92" cy="36" r="8" fill="var(--ink)"/><circle cx="28" cy="36" r="3" fill="var(--surface)"/><circle cx="92" cy="36" r="3" fill="var(--surface)"/></svg>`;
 const dl=rows=>`<dl class="kv">${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 const head=(t,p,pill)=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>${t}</h3>${pill||''}</div>${p||''}`;
 
@@ -439,7 +435,7 @@ function oPerfil(){const ok=R.recs.filter(x=>x.score>=65),t=R.recs[0],cn=ok.filt
 function carCard(x,top){const sel=S.car===x.id,L=R.limite_assinatura&&R.limite_assinatura[x.id],cmp=(S.comparar||[]).includes(x.id),vd=R.cnpj&&R.cnpj.desconto_pct>0;
  const key=x.explain.attributes.filter(a=>a.peso>=4),good=[...key,...x.explain.attributes.filter(a=>a.peso<4&&(a.nivel==='ótimo'||a.nivel==='bom'))].slice(0,Math.max(3,key.length));
  return`<article class="car${sel?' sel':''}"><div class="head"><div><div class="brand">${esc(x.brand)}</div><h3>${esc(x.model)}</h3><div class="ver">${esc(x.version)}</div></div><div class="match">${x.score}<small>${x.fit_label}</small></div></div>
- ${sil(x.body)}
+ <img class="photo" src="/api/car-image?brand=${encodeURIComponent(x.brand)}&model=${encodeURIComponent(x.model)}" alt="${esc(x.brand)} ${esc(x.model)}" loading="lazy" onerror="this.style.display='none'">
  <div class="specs"><span>${x.body_label}</span><span>${x.fuel_label}</span><span>${x.trans==='auto'?'Automático':'Manual'}</span><span>${x.seats} lugares</span><span>${x.hp} cv</span>${x.consumption&&x.fuel!=='ev'?`<span>${esc(x.consumption)}</span>`:''}${x.fuel==='ev'&&x.ev_range_km?`<span>${nf(x.ev_range_km)} km de autonomia</span>`:x.fuel==='phev'&&x.ev_range_km?`<span>${nf(x.ev_range_km)} km só na tomada</span>`:''}${x.safety_test?`<span>Latin NCAP ${x.safety_test.stars!=null?x.safety_test.stars+(x.safety_test.stars===1?' estrela':' estrelas'):nf(x.safety_test.adult_pct)+'% adultos'}</span>`:''}</div>
  ${x._tie?'<p class="hint">Aparece antes de um carro com nota um pouco maior porque é melhor no que você marcou como mais importante.</p>':''}${x.dentro_do_perfil?'':`<p class="hint" style="color:var(--warn)">Fora de algo que você pediu: ${esc(x.motivo_fora||(x.warn||[])[0]||'')}${(()=>{const p=(x.warn||[]).find(w=>/^Parcela estimada/.test(w)&&w!==x.motivo_fora);return p?`<br>${esc(p)}`:'';})()}</p>`}
  ${(x.selos||[]).length?`<div class="selos">${x.selos.map(t=>`<span${/^(Fora|Sai do|Sem teste|Banco baixo|Latin NCAP: só|\d★)/.test(t)&&!/^[45]★/.test(t)?' class="neg"':''}>${esc(t)}</span>`).join('')}</div>`:''}
