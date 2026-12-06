@@ -40,6 +40,31 @@ class FamilyResolver:
         return None
 
 
+# Version level of a listing, from its free-text trim. Conservative on purpose: only strong
+# keywords classify; anything else is None (the ad is kept, but it does not join a
+# version-filtered median). Mixing entry and top trims in one median would move the value
+# by 30% or more (e.g. Toro Endurance vs. Volcano), so the median prefers same-level ads.
+_VERSION_TOP = ("volcano", "ultra", "ranch", "limited", "srx", "highline", "pro-4x", "z71",
+                "high country", "ltz", "srv", "xlt", "wildtrak", "platinum", "titanium", "aventure",
+                "cross", "premier", "hype", "iconic", "audace", "tech", "gt")
+_VERSION_MID = ("freedom", "comfort", "lt", "xls", "lxs", "ex", "exl", "advance", "intense",
+                "zen", "attraction")
+_VERSION_ENTRY = ("endurance", "like", "drive", "work", "wt", "sr", "pro",
+                  "attractive", "easy", "life", "standard", "base", "express", "cargo")
+
+
+def classify_version(version_text: str | None) -> str | None:
+    """'entrada' | 'intermediaria' | 'topo' | None, from the trim text of one ad."""
+    v = f" {norm(version_text or '')} "
+    if any(f" {k} " in v or v.startswith(f" {k} ") or f" {k}" in v for k in _VERSION_TOP):
+        return "topo"
+    if any(f" {k} " in v or f" {k}" in v for k in _VERSION_MID):
+        return "intermediaria"
+    if any(f" {k} " in v or f" {k}" in v for k in _VERSION_ENTRY):
+        return "entrada"
+    return None
+
+
 class Source(Protocol):
     name: str
     def listings(self) -> Iterable[dict]: ...
@@ -131,6 +156,11 @@ def market_coverage() -> dict:
             srcs = [dict(r) for r in con.execute(f"SELECT source, COUNT(*) n FROM {t} WHERE synthetic=0 GROUP BY source ORDER BY n DESC")]
             out[t] = {"reais": real, "simulados": sim, "familias_com_dado_real": fam, "fontes": srcs}
         out["familias"] = con.execute("SELECT COUNT(*) FROM used_families").fetchone()[0]
+        try:
+            last = con.execute("SELECT * FROM feed_runs ORDER BY id DESC LIMIT 1").fetchone()
+            out["ultima_coleta"] = dict(last) if last else None
+        except Exception:
+            out["ultima_coleta"] = None
         names = {r["family_id"]: f"{r['brand']} {r['model']}" for r in con.execute("SELECT family_id, brand, model FROM used_families")}
     from .depreciation import measured
     out["depreciacao_medida"] = [{"modelo": names.get(k, k), "perda_ano": v["dep_rate"], "anuncios": v["n"]}

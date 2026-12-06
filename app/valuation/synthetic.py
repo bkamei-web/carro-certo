@@ -5,6 +5,7 @@ The generator has known ground-truth parameters, so tests can check the engine r
 """
 from __future__ import annotations
 import math
+import os
 import random
 from datetime import date, timedelta
 from .. import db
@@ -26,6 +27,10 @@ def true_log_ratio(dep, age, km, uf, dealer, days_ago):
 
 
 def generate(today: date | None = None, seed=7, scale=1.0):
+    if os.environ.get("CARROCERTO_SYNTHETIC", "1") == "0":
+        # Defense in depth, beyond the guard in main.startup(): synthetic data must never be
+        # generated in production, even if something calls generate() directly.
+        raise RuntimeError("CARROCERTO_SYNTHETIC=0: synthetic market generation is disabled.")
     rnd = random.Random(seed)
     today = today or date(REF_YEAR, 11, 15)
     ufs, weights = zip(*UF_WEIGHTS.items())

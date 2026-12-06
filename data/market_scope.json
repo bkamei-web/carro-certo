@@ -1,0 +1,11 @@
+{
+  "collect": "daily",
+  "families": "all",
+  "max_pages_per_family": 3,
+  "note": "Escopo da v1 decidido pelo Breno em 06/12/2026: Brasil inteiro, todo o mercado — todas as marcas e modelos do catálogo, não só picapes e não só MG, nada a ver com o tema Titano. Este arquivo controla o custo do agregador: cada página de busca custa 1-2 créditos no ReefAPI.",
+  "page_size": 100,
+  "region": "BR",
+  "version": 1,
+  "year_max": 2026,
+  "year_min": 2021
+}

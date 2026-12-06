@@ -1,0 +1,238 @@
+"""Tests for the real-listings valuation path (median of Webmotors ads, ReefAPI).
+
+The shared test DB comes from tests/test_core.py (CARROCERTO_DB) and conftest pins
+VALUATION_MODE=regression for the suite, so these tests exercise the median path
+directly and, for the endpoint, by monkeypatching config.VALUATION_MODE. They seed
+real (synthetic=0) listings for fiat-toro and fiat-strada only — no other test uses
+those families as used cars — and never touch the synthetic bootstrap.
+"""
+import os
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config, db
+from app.main import app
+from app.valuation import engine, ingest, median, synthetic
+from app.valuation.collect import collect_once
+from app.valuation.webmotors import normalize
+
+TORO = "fiat-toro"
+STRADA = "fiat-strada"
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture(scope="module")
+def real_listings():
+    """Real Webmotors-style ads for Toro (SE) and Strada (SE + S), dated near the newest
+    listing in the DB so they are inside the 120-day window."""
+    db.init_db()
+    with db.session() as con:
+        if con.execute("SELECT COUNT(*) FROM listings").fetchone()[0] == 0:
+            synthetic.generate()
+        base = date.fromisoformat(con.execute("SELECT MAX(listed_on) FROM listings").fetchone()[0])
+    day = (base - timedelta(days=5)).isoformat()
+    toro = [
+        # 5 intermediate (Freedom) + 3 entry (Endurance) + 2 outliers, all in SE, year 2022
+        ("WM-T1", "Freedom 1.8 AT", 40000, "MG", "dealer", 132000),
+        ("WM-T2", "Freedom 1.8 AT", 45000, "SP", "private", 129000),
+        ("WM-T3", "Freedom 1.8 AT", 50000, "RJ", "dealer", 126000),
+        ("WM-T4", "Freedom 1.8 AT", 55000, "MG", "private", 123000),
+        ("WM-T5", "Freedom 1.8 AT", 60000, "SP", "dealer", 120000),
+        ("WM-T6", "Endurance 2.0 Diesel", 42000, "MG", "private", 118000),
+        ("WM-T7", "Endurance 2.0 Diesel", 52000, "SP", "dealer", 113000),
+        ("WM-T8", "Endurance 2.0 Diesel", 58000, "RJ", "private", 110000),
+        ("WM-T9", "Freedom 1.8 AT", 50000, "MG", "private", 60000),    # outlier: too cheap
+        ("WM-T10", "Freedom 1.8 AT", 45000, "SP", "dealer", 250000),   # outlier: too expensive
+    ]
+    strada = [
+        ("WM-S1", "Freedom 1.3", 40000, "SP", "dealer", 90000),
+        ("WM-S2", "Freedom 1.3", 40000, "MG", "private", 92000),
+        ("WM-S3", "Freedom 1.3", 40000, "RJ", "dealer", 94000),
+        ("WM-S4", "Freedom 1.3", 45000, "PR", "dealer", 88000),
+        ("WM-S5", "Freedom 1.3", 45000, "RS", "private", 89000),
+        ("WM-S6", "Freedom 1.3", 45000, "SC", "dealer", 91000),
+        ("WM-S7", "Freedom 1.3", 45000, "PR", "private", 93000),
+        ("WM-S8", "Freedom 1.3", 45000, "RS", "dealer", 95000),
+        ("WM-S9", "Freedom 1.3", 45000, "SC", "private", 96000),
+    ]
+    rows = [{"source": "webmotors", "external_id": eid, "brand": "Fiat", "model": "Toro", "version": ver,
+             "model_year": 2022, "km": km, "uf": uf, "seller_type": st, "asking_price": p, "listed_on": day}
+            for eid, ver, km, uf, st, p in toro]
+    rows += [{"source": "webmotors", "external_id": eid, "brand": "Fiat", "model": "Strada", "version": ver,
+              "model_year": 2022, "km": km, "uf": uf, "seller_type": st, "asking_price": p, "listed_on": day}
+             for eid, ver, km, uf, st, p in strada]
+    res = ingest.ingest_listings(rows, replace_synthetic=False)
+    assert res["inserted"] == len(rows), res
+    return {"day": day}
+
+
+# ---------- median core ----------
+
+def test_median_uses_real_ads_and_drops_outliers(real_listings):
+    v = median.value_used_median(TORO, 2022, 50000, "MG")
+    assert v["valuation_source"] == "anuncios_reais"
+    assert v["model"]["level"] == "median" and v["model"]["synthetic_share"] == 0.0
+    assert v["n_ads"] == 8  # the 60k and 250k outliers are dropped
+    assert 120000 < v["ads_median"] < 128000
+    assert v["ads_low"] < v["ads_median"] < v["ads_high"]
+    assert v["region"] == "SE" and v["market_value"] == v["ads_median"]
+
+
+def test_median_prefers_same_version_level(real_listings):
+    v = median.value_used_median(TORO, 2022, 50000, "MG", version_level="intermediaria")
+    assert v["n_ads"] == 5 and not v["model"]["version_mixed"]  # only the 5 Freedom ads
+    assert 124000 < v["ads_median"] < 128000
+    v = median.value_used_median(TORO, 2022, 50000, "MG", version_level="topo")
+    assert v["n_ads"] == 8 and v["model"]["version_mixed"]  # no Volcano ads: falls back, and says so
+
+
+def test_median_widens_to_whole_country_when_region_is_thin(real_listings):
+    v = median.value_used_median(STRADA, 2022, 45000, "SP")
+    assert v["region"] == "BR" and v["n_ads"] == 9  # only 3 ads in SE, so it uses all 9
+    assert 89000 < v["ads_median"] < 93000
+
+
+def test_median_refuses_without_enough_ads(real_listings):
+    with pytest.raises(LookupError):
+        median.value_used_median("vw-gol", 2015, 100000, "MG")  # synthetic rows only: no real ads
+    with pytest.raises(LookupError):
+        median.value_used_median(TORO, 2019, 80000, "MG")  # family exists, but no real 2019 ads
+
+
+def test_channels_are_labelled_estimates(real_listings):
+    v = median.value_used_median(TORO, 2022, 50000, "MG")
+    ch = v["channels"]
+    assert ch["private_sale"]["value"] > ch["dealer_tradein"]["value"] > ch["instant_buyer"]["value"]
+    assert ch["dealer_tradein"]["value"] == pytest.approx(v["ads_median"] * 0.82, abs=2)
+    assert ch["instant_buyer"]["value"] == pytest.approx(v["ads_median"] * 0.79, abs=2)
+    assert ch["private_sale"]["ratio_source"] == "median"
+    assert ch["dealer_tradein"]["ratio_source"] == "prior" and ch["instant_buyer"]["ratio_source"] == "prior"
+    assert any("estimativa" in p for p in v["priors_used"])
+
+
+def test_fipe_never_enters_the_calculation(real_listings):
+    base = median.value_used_median(TORO, 2022, 50000, "MG")
+    with_fipe = median.value_used_median(
+        TORO, 2022, 50000, "MG",
+        fipe_reference={"value": 999999, "month": "novembro de 2026",
+                        "code_fipe": "001234-5", "label": "FIPE (média nacional)"})
+    assert base["market_value"] == with_fipe["market_value"]
+    assert base["ads_median"] == with_fipe["ads_median"]
+    assert with_fipe["fipe_reference"]["value"] == 999999
+    assert [k for k in base if "fipe" in k] == ["fipe_reference"]
+    assert base["fipe_reference"] is None
+
+
+def test_version_classifier_three_levels():
+    assert ingest.classify_version("Volcano 2.2 Diesel") == "topo"
+    assert ingest.classify_version("Freedom 1.8 AT") == "intermediaria"
+    assert ingest.classify_version("Endurance 2.0 Diesel") == "entrada"
+    assert ingest.classify_version("1.8 AT") is None
+
+
+# ---------- webmotors adapter ----------
+
+def test_webmotors_normalize_keeps_only_public_ad_data():
+    raw = {"listing_id": 501234567, "make": "Fiat", "model": "Toro", "trim": "Freedom 1.8 AT",
+           "year_manufacture": 2022, "year_model": 2022, "mileage_km": 48000, "price": 128900,
+           "fipe_code": "001234-5", "fipe_price": 132000, "transmission": "Automática",
+           "fuel": "Flex", "body_type": "Picape",
+           "seller": {"type": "dealer", "is_dealer": True, "city": "Belo Horizonte", "state_code": "MG",
+                      "street": "Av. X, 123", "zip": "30100-000", "cnpj": "12.345.678/0001-90"},
+           "created_at": None}
+    row = normalize(raw)
+    assert row["uf"] == "MG" and row["seller_type"] == "dealer" and row["asking_price"] == 128900
+    assert row["model_year"] == 2022 and row["km"] == 48000 and row["version"] == "Freedom 1.8 AT"
+    assert row["source"] == "webmotors" and row["external_id"] == "501234567"
+    assert not any(k in row for k in ("street", "zip", "cnpj", "phone", "plate"))
+    assert normalize({**raw, "price": None}) is None
+    assert normalize({**raw, "seller": {"is_dealer": False, "state_code": ""}}) is None
+
+
+# ---------- synthetic guard ----------
+
+def test_synthetic_generate_refuses_when_disabled(monkeypatch):
+    monkeypatch.setenv("CARROCERTO_SYNTHETIC", "0")
+    with pytest.raises(RuntimeError):
+        synthetic.generate()
+
+
+# ---------- endpoint in median mode ----------
+
+def test_endpoint_median_mode_shows_range_and_fipe_reference(client, real_listings, monkeypatch):
+    monkeypatch.setattr(config, "VALUATION_MODE", "median")
+    monkeypatch.setattr("app.valuation.fipe_ref.get_reference",
+                        lambda b, m, y: {"value": 130000, "month": "novembro de 2026",
+                                         "code_fipe": "001234-5", "label": "FIPE (média nacional)"})
+    r = client.post("/api/used/valuation",
+                    json={"family_id": TORO, "model_year": 2022, "km": 50000, "uf": "MG"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["valuation_source"] == "anuncios_reais"
+    assert body["ads_low"] < body["ads_median"] < body["ads_high"]
+    assert body["fipe_reference"]["value"] == 130000
+    assert body["market_value"] == body["ads_median"]
+
+
+def test_endpoint_median_mode_refuses_without_ads(client, real_listings, monkeypatch):
+    monkeypatch.setattr(config, "VALUATION_MODE", "median")
+    monkeypatch.setattr("app.valuation.fipe_ref.get_reference", lambda b, m, y: None)
+    r = client.post("/api/used/valuation",
+                    json={"family_id": "vw-gol", "model_year": 2015, "km": 100000, "uf": "MG"})
+    assert r.status_code == 422  # no valuation instead of an invented number
+
+
+def test_engine_dispatches_by_mode(real_listings, monkeypatch):
+    monkeypatch.setattr(config, "VALUATION_MODE", "regression")
+    v = engine.value_used(TORO, 2022, 50000, "MG")
+    assert v["model"]["level"] in ("family", "pooled-body")
+    monkeypatch.setattr(config, "VALUATION_MODE", "median")
+    v = engine.value_used(TORO, 2022, 50000, "MG")
+    assert v["model"]["level"] == "median"
+
+
+# ---------- daily collection (last: it writes real rows) ----------
+
+class _FakeClient:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def search_all(self, make, model=None, year_min=None, max_pages=3, page_size=50):
+        return [r for r in self.rows
+                if r["brand"].upper() == make.upper() and (model is None or r["model"].upper() == model.upper())]
+
+
+def test_collect_dry_run_counts_without_writing(real_listings):
+    rows = [{"source": "webmotors", "external_id": "WM-DRY-1", "brand": "Fiat", "model": "Strada",
+             "version": "Freedom 1.3", "model_year": 2022, "km": 30000, "uf": "SP",
+             "seller_type": "dealer", "asking_price": 95000, "listed_on": "2026-11-12"}]
+    with db.session() as con:
+        before = con.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
+    out = collect_once(families=[STRADA], dry_run=True, client=_FakeClient(rows))
+    assert out["status"] == "ok" and out["inserted"] == 1 and out["families"] == 1
+    with db.session() as con:
+        assert con.execute("SELECT COUNT(*) FROM listings").fetchone()[0] == before
+
+
+def test_collect_writes_rows_and_records_the_run(real_listings):
+    rows = [{"source": "webmotors", "external_id": "WM-C1", "brand": "Fiat", "model": "Strada",
+             "version": "Freedom 1.3", "model_year": 2022, "km": 30000, "uf": "SP",
+             "seller_type": "dealer", "asking_price": 95000, "listed_on": "2026-11-12"},
+            {"source": "webmotors", "external_id": "WM-C2", "brand": "Fiat", "model": "Strada",
+             "version": "Endurance 1.4", "model_year": 2022, "km": 45000, "uf": "MG",
+             "seller_type": "private", "asking_price": 88000, "listed_on": "2026-11-12"}]
+    out = collect_once(families=[STRADA], client=_FakeClient(rows))
+    assert out["status"] == "ok" and out["inserted"] == 2
+    with db.session() as con:
+        run = con.execute("SELECT * FROM feed_runs WHERE source='webmotors' ORDER BY id DESC LIMIT 1").fetchone()
+        assert run["status"] == "ok" and run["listings_inserted"] >= 2
+        assert con.execute(
+            "SELECT COUNT(*) FROM listings WHERE source='webmotors' AND family_id=? AND synthetic=0",
+            (STRADA,)).fetchone()[0] >= 2

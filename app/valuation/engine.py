@@ -9,6 +9,11 @@ Pipeline (market data only; FIPE is not used anywhere):
     (licensed indices, dealer appraisal logs, auctions, user-reported deals), shrunk toward
     pooled ratios and then toward priors when data is thin.
  4. Adjustments that listings can't observe (condition, accident/auction history) are priors.
+
+In production value_used() delegates to median.py instead (VALUATION_MODE=median): the
+median of real regional ads, minimum 5 ads, outliers outside 70-130% of the median
+dropped, shown as a P25-P75 range. The regression below stays as value_used_regression()
+for the existing tests and for when closed-transaction data exists.
 """
 from __future__ import annotations
 import math
@@ -18,6 +23,7 @@ from functools import lru_cache
 import numpy as np
 from ..config import (REGION, REF_YEAR, CHANNEL_PRIORS, CHANNEL_PRIOR_WEIGHT,
                       CONDITION_ADJ, HISTORY_ADJ)
+from .. import config
 from .. import db
 
 HALF_LIFE_DAYS = 45
@@ -165,6 +171,24 @@ def channel_ratios(family_id: str):
 
 
 def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
+               dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
+               private_sale_costs=450.0, debts=0.0, history_verified=False, version_level=None):
+    """The valuation the buyer sees. VALUATION_MODE=median (default in production) uses the
+    median of real regional ads (median.py); "regression" keeps the hedonic ridge model below
+    for the existing tests and for when closed-transaction data exists. Both return the same
+    response shape, so the API, the agent and the frontend do not care which one ran.
+    MIN_FAMILY_N=40 and the pooled-body fallback below do NOT apply in median mode."""
+    if config.VALUATION_MODE == "median":
+        from . import median
+        return median.value_used_median(family_id, model_year, km, uf, condition, single_owner,
+                                        dealer_service, history, outstanding_loan, dealer_offer,
+                                        private_sale_costs, debts, history_verified, version_level)
+    return value_used_regression(family_id, model_year, km, uf, condition, single_owner, dealer_service,
+                                 history, outstanding_loan, dealer_offer, private_sale_costs, debts,
+                                 history_verified, version_level)
+
+
+def value_used_regression(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
                dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
                private_sale_costs=450.0, debts=0.0, history_verified=False, version_level=None):
     """history_verified: history came from a plate lookup (auction/accident records), not from the buyer's word.

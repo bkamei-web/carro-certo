@@ -159,6 +159,8 @@ input[type=password],input[type=text],select{border:1px solid var(--line);backgr
         <p class="muted small">Os valores de seminovos vêm daqui. Enquanto não houver dado real de um modelo, o app usa dados <b>simulados</b> e avisa o comprador. Um arquivo de parceiro (portal de anúncios, estoque de concessionária, leilão) substitui os simulados de cada modelo que ele cobrir.</p></div>
         <button class="btn sm" id="mkRefresh">Atualizar</button></header>
       <div class="small" id="mkCov">Carregando…</div>
+      <div class="small" id="mkCollect" style="margin-top:8px"></div>
+      <div style="margin-top:8px"><button class="btn sm" id="mkCollectBtn">Coletar anúncios agora (Webmotors)</button> <span class="muted small" id="mkCollectOut"></span></div>
       <div class="imports" style="margin-top:10px">
         <div class="imp">
           <h3>Anúncios</h3>
@@ -498,11 +500,23 @@ async function loadMarket() {
     const m = await api("/api/admin/market");
     const line = (t, n) => `<b>${n}:</b> ${m[t].reais.toLocaleString("pt-BR")} reais e ${m[t].simulados.toLocaleString("pt-BR")} simulados · ${m[t].familias_com_dado_real} de ${m.familias} modelos com dado real${m[t].fontes.length ? " · fontes: " + m[t].fontes.map(f => esc(f.source) + " (" + f.n + ")").join(", ") : ""}`;
     const dm = m.depreciacao_medida || [];
+    const last = m.ultima_coleta;
+    $("#mkCollect").innerHTML = last
+      ? `<b>Última coleta (Webmotors):</b> ${esc(String(last.started_at || "").replace("T", " ").slice(0, 16))} · ${esc(last.status)} · ${nf(last.listings_inserted || 0, 0)} anúncios novos${last.error ? ` · erro: ${esc(last.error)}` : ""}`
+      : "<b>Última coleta (Webmotors):</b> nenhuma ainda — a coleta diária roda pelo Cron do Railway; use o botão abaixo para rodar agora.";
     $("#mkCov").innerHTML = line("listings", "Anúncios") + "<br>" + line("transactions", "Vendas") + "<br>" +
       (dm.length ? `<b>Revenda medida nos anúncios:</b> ${dm.map(d => `${esc(d.modelo)} ${nf(d.perda_ano * 100, 0)}%/ano (${d.anuncios})`).join(", ")}`
                  : "<b>Revenda:</b> ainda estimada em todos os modelos; cada modelo passa a ser medido com 20 anúncios reais de pelo menos 9 meses de uso.");
   } catch (e) { $("#mkCov").textContent = e.message; }
 }
+$("#mkCollectBtn").onclick = async () => {
+  const out = $("#mkCollectOut"); out.textContent = "Coletando…";
+  try {
+    await api("/api/admin/listings/collect", {method: "POST"});
+    out.textContent = "Coleta iniciada em segundo plano; atualize em alguns minutos.";
+    setTimeout(loadMarket, 15000);
+  } catch (e) { out.textContent = e.message; }
+};
 $$(".mkTpl").forEach(a => a.onclick = ev => {
   ev.preventDefault();
   const url = URL.createObjectURL(new Blob([MK_TPL[a.dataset.kind]], {type: "text/csv"}));

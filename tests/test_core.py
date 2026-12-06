@@ -52,6 +52,34 @@ def test_valuation_ordering_and_no_fipe(client):
     assert not any("fipe" in k for k in a)                 # FIPE is not part of the valuation at all
 
 
+def test_valuation_median_mode_shows_fipe_reference_without_using_it(client, monkeypatch):
+    """Sibling of the test above, in median mode: the endpoint shows the FIPE reference for
+    comparison, but the valuation is identical with or without it — FIPE never enters the calculation."""
+    from app import config, db
+    from app.valuation import fipe_ref, ingest
+    monkeypatch.setattr(config, "VALUATION_MODE", "median")
+    with db.session() as con:
+        day = con.execute("SELECT MAX(listed_on) FROM listings").fetchone()[0]
+    rows = [{"source": "webmotors", "external_id": f"WM-ONIX-{i}", "brand": "Chevrolet", "model": "Onix",
+             "version": "LT 1.0", "model_year": 2021, "km": 55000 + 2000 * i, "uf": "SP",
+             "seller_type": "dealer", "asking_price": 62000 + 1000 * i, "listed_on": day}
+            for i in range(5)]
+    assert ingest.ingest_listings(rows, replace_synthetic=False)["inserted"] == 5
+    payload = {"family_id": "gm-onix", "model_year": 2021, "km": 60000, "uf": "SP"}
+    monkeypatch.setattr(fipe_ref, "get_reference",
+                        lambda b, m, y: {"value": 99999, "month": "novembro de 2026",
+                                         "code_fipe": "004278-0", "label": "FIPE (média nacional)"})
+    a = client.post("/api/used/valuation", json=payload)
+    assert a.status_code == 200
+    body = a.json()
+    assert body["valuation_source"] == "anuncios_reais"
+    assert body["fipe_reference"]["value"] == 99999
+    monkeypatch.setattr(fipe_ref, "get_reference", lambda b, m, y: None)
+    again = client.post("/api/used/valuation", json=payload).json()
+    assert again["market_value"] == body["market_value"] and again["ads_median"] == body["ads_median"]
+    assert again["fipe_reference"] is None
+
+
 def test_more_km_and_worse_history_lower_value(client):
     base = dict(family_id="byd-dolphin", model_year=2024, uf="SP")
     lo_km = engine.value_used(km=20000, **base)["market_value"]

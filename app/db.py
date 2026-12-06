@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS catalog_versions (
   brand_origin TEXT, price_source TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS used_families (
   family_id TEXT PRIMARY KEY, brand TEXT, model TEXT, body TEXT, first_year INTEGER, last_year INTEGER,
-  ref_new_price REAL, dep_rate REAL, brand_origin TEXT, aliases TEXT);
+  ref_new_price REAL, dep_rate REAL, brand_origin TEXT, aliases TEXT, fipe_code TEXT);
 -- Asking prices from classifieds / dealer stock feeds. delisted_on = proxy for sale.
 CREATE TABLE IF NOT EXISTS listings (
   id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, external_id TEXT, family_id TEXT NOT NULL,
@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS listings (
   listed_on TEXT NOT NULL, delisted_on TEXT, synthetic INTEGER DEFAULT 0,
   UNIQUE(source, external_id));
 CREATE INDEX IF NOT EXISTS ix_listings_family ON listings(family_id, model_year);
+CREATE INDEX IF NOT EXISTS ix_listings_family_uf ON listings(family_id, uf, listed_on);
+-- One row per run of the daily listings collection (scripts/collect_listings.py / Railway Cron).
+CREATE TABLE IF NOT EXISTS feed_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, started_at TEXT NOT NULL,
+  finished_at TEXT, listings_inserted INTEGER DEFAULT 0, duplicates INTEGER DEFAULT 0,
+  unmatched INTEGER DEFAULT 0, invalid INTEGER DEFAULT 0, families INTEGER DEFAULT 0,
+  status TEXT NOT NULL, error TEXT);
 -- Closed prices: licensed transaction indices, dealer appraisal logs, auctions, user-reported deals.
 CREATE TABLE IF NOT EXISTS transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, channel TEXT NOT NULL
@@ -95,6 +102,11 @@ def add_missing_families(con):
 
 def init_db():
     with session() as con:
+        # Columns added after the first deploy: SQLite has no "ADD COLUMN IF NOT EXISTS".
+        # Runs before load_reference_data, which inserts the CSV columns (including fipe_code).
+        cols = [r[1] for r in con.execute("PRAGMA table_info(used_families)")]
+        if cols and "fipe_code" not in cols:
+            con.execute("ALTER TABLE used_families ADD COLUMN fipe_code TEXT")
         load_reference_data(con)
         add_missing_families(con)
         n = con.execute("SELECT COUNT(*) FROM listings").fetchone()[0]

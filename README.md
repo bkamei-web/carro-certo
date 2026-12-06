@@ -24,13 +24,19 @@ The repo deploys as-is from GitHub with the Dockerfile; `railway.json` sets the 
    - WhatsApp notices outside a 24 h conversation need approved utility templates in Meta: `WHATSAPP_TEMPLATE_DEALER` (body variables: car, hours, link) and `WHATSAPP_TEMPLATE_CUSTOMER` (dealer, car, link); `WHATSAPP_TEMPLATE_LANG` defaults to `pt_BR`.
    - `CARROCERTO_DEALER_SLA_HOURS` (optional, default 4): how long a partner dealer has to accept an order before it moves to the next one.
    - `YOUTUBE_API_KEY`: optional; review videos are then refreshed weekly inside the app.
-   - Leave `CARROCERTO_SYNTHETIC` unset while there are no licensed market feeds: the used-car valuation runs on a synthetic market and the site says so.
+   - `REEF_API_KEY`: the ReefAPI key for the Webmotors listings engine (create a free account at reefapi.com, copy the key from the dashboard — it is not emailed). Without it the daily collection cannot run and the valuation reports "sem dados suficientes".
+   - `CARROCERTO_SYNTHETIC=0`: production never generates the synthetic market. Leave it unset (or `1`) only while there are no real listings: the used-car valuation then runs on a synthetic market and the site says so.
+   - `CARROCERTO_VALUATION_MODE=median`: the valuation is the median of real regional ads (see "Trade-in valuation"). `regression` keeps the older hedonic model and is what the tests use.
+   - `CARROCERTO_LISTINGS_COLLECT=daily`: how often the collection job runs (the schedule itself is the Railway Cron below).
    - `CARROCERTO_VAULT_KEY` and `CARROCERTO_HASH_SALT` are optional: if unset they are generated on first start and kept in `/srv/state/secrets.json`. Back up the volume: losing them makes stored plate hashes unreadable.
 4. Click the service card → **Settings → Networking → Public Networking → Generate Domain** for a public `https://….up.railway.app` address (WhatsApp needs HTTPS), or add your own domain.
 
 5. Open `https://<your-domain>/admin` and sign in with `CARROCERTO_ADMIN_TOKEN`: upload the Consumidor.gov.br CSV, the Latin NCAP and Inmetro PDFs and recall CSVs. Latin NCAP and Inmetro are decided by rule ("Manter só os mais recentes" re-applies the rules to everything already imported); the queues are for checking and undoing.
 
 The first start builds a synthetic market of ~42k listings (about a minute). Chromium for the offer crawler makes the image large; the crawler runs only with `CARROCERTO_OFFER_CRAWL=weekly`.
+
+### Daily listings collection (separate Railway Cron)
+The used-car valuation reads ads collected once a day — never per click, so the wizard stays fast and the aggregator credits are not burned on every valuation. The job is a **separate Cron service**, not a thread in the web service: create a second service in the same Railway project from the same repo, set its start command to `python -m scripts.collect_listings`, add a Cron schedule (`0 3 * * *`, 03:00 Brasília) and the same `REEF_API_KEY` and `CARROCERTO_DB` volume variables. It fetches every family in `data/market_scope.json` (v1: the whole of Brazil, every model in the catalog) from Webmotors through ReefAPI and replaces the synthetic rows family by family; every run is recorded in `feed_runs` and visible on `/admin` ("Última coleta"). The admin panel also has a "Coletar anúncios agora" button, which starts the same job in the background (`POST /api/admin/listings/collect`).
 
 ## Conversational agent (no frontend)
 
@@ -151,23 +157,28 @@ Each catalog version can carry its automaker's **ficha técnica**: dimensions, t
 
 ## Trade-in valuation: based on the market, not on FIPE
 
-FIPE is a monthly national average of asking prices. Throughout 2026 it has run ahead of closed deals: transaction indices and dealer appraisal data show popular models, Onix, Hilux and Civic among them, trading 10–15% below it. The engine therefore does not use FIPE at all: not as an input, not as a reference shown to the buyer. If a buyer brings up FIPE, the agent explains why the valuation is based on the market instead.
+FIPE is a monthly national average of asking prices. Throughout 2026 it has run ahead of closed deals: transaction indices and dealer appraisal data show popular models, Onix, Hilux and Civic among them, trading 10–15% below it. The valuation therefore never uses FIPE as an input — but the buyer sees the FIPE figure on screen as a reference they know (`fipe_reference`, fetched from the free FipeAPI mirror and hidden when it is unavailable), so they can compare it with the market range. If a buyer brings up FIPE, the agent explains why the valuation is based on the ads instead.
+
+In production (`CARROCERTO_VALUATION_MODE=median`, the default) the valuation is the **median of real regional Webmotors ads** (`app/valuation/median.py`):
 
 | Step | What it does | Data |
 |---|---|---|
-| 1. Comparable listings | Takes the last 120 days of asking prices for the same model family. Recent listings carry more weight (half-life of 45 days). Outliers more than 4× the robust spread are dropped (typos, scams, cars matched to the wrong model). | `listings` |
-| 2. Price model | Weighted ridge regression of `log(price / reference new price)` on age, age², km, region (N/NE/CO/S vs. SE), private vs. dealer seller, and listing date. It yields the asking price for the user's exact car, the price trend per month, and an 80% interval. Models with fewer than 40 listings fall back to a model pooled across their body type, and confidence is shown as low. | `listings` |
-| 3. Asking price → closed price | Per sales channel (private sale, dealer trade-in, instant buyer, auction), the closed price is expressed as a share of the predicted private asking price. The ratio is estimated from that model's own transactions, falls back to all models when there are few, and finally to fixed reference values. | `transactions` |
-| 4. What listings can't show | Condition and accident or auction history are reference adjustments for now, and the response flags them as such (`priors_used`). They should be replaced with inspection data. | — |
+| 1. Comparable ads | Takes the last 120 days of real ads (`synthetic=0`) for the same model family and year, in the buyer's macro-region first, widened to the whole country when the region has fewer than 5 ads. Ads of the same version level (entry / intermediate / top, from the trim text) are preferred; when there are too few, the range mixes versions and says so. | `listings` |
+| 2. Km adjustment | Each ad is adjusted to the buyer's km (−2.5% per 10,000 km above the ad's km, the same rate the resale curve uses). | `listings` |
+| 3. Median and range | The median of the adjusted prices, after dropping outliers outside 70–130% of it. The result is shown as a P25–P75 range, not a single "true" price. **With fewer than 5 ads after cleaning there is no valuation at all** (HTTP 422) — the app never invents a number and never falls back to FIPE. | `listings` |
+| 4. Sales channels | Private sale is the median itself. Dealer trade-in is the median × 0.82 and instant purchase × 0.79 — fixed reference values, labelled as estimates, because there is no closed-transaction feed in v1. | `transactions` (none yet) |
+| 5. What listings can't show | Condition and accident or auction history are reference adjustments for now, and the response flags them as such (`priors_used`). They should be replaced with inspection data. | — |
 
-The response includes the value for each channel with a range, the net amount after any outstanding loan, the recommended channel, the typical days to sell, the monthly price trend, retention vs. a new car, the number of comparable listings, the confidence level and the share of synthetic data used.
+The older hedonic model (`app/valuation/engine.py`, `value_used_regression()`) is kept for the tests and for when closed-transaction data exists: weighted ridge regression of `log(price / reference new price)` on age, age², km, region, seller type and recency, with per-channel ratios learned from transactions and a pooled-body fallback below 40 listings. `engine.value_used()` dispatches between the two by `VALUATION_MODE`; both return the same response shape.
+
+The response includes the value for each channel with a range, the net amount after any outstanding loan, the recommended channel, the typical days to sell, the number of comparable ads, the confidence level and the share of synthetic data used. In median mode there is no monthly trend estimate (the field is `null` and the screen shows "—").
 
 **Data the buyers themselves provide:** `POST /api/deals/report` stores the trade-in offers buyers type in the app as transactions. These feed the closing ratios directly, so the more people use the app, the better the dealer trade-in estimates get. The web client asks for this in step 3.
 
 ### Data sources for production (to be licensed; do not scrape)
-- **Asking prices:** partner APIs from classifieds sites and stock feeds from dealer management systems.
+- **Asking prices:** Webmotors through ReefAPI (`app/valuation/webmotors.py`, key in `REEF_API_KEY`), collected daily by `scripts/collect_listings.py` (see "Daily listings collection" above). Partner APIs from classifieds sites and stock feeds from dealer management systems can be added the same way. OLX is phase 2 (`app/valuation/olx.py` is a stub that fails loudly until a feed exists).
 - **Closed prices:** transaction indices built from registered financing contracts (B3 vehicle liens) and dealer appraisal platforms; auction results for the instant-buyer and wholesale channels.
-- **Matching listings to models:** `FamilyResolver` uses alias lists (longest alias wins, so "Onix Plus" is matched before "Onix"). It should be extended to the version level with a FIPE code ↔ version map; the FIPE code is used here only as an identifier, not as a price.
+- **Matching listings to models:** `FamilyResolver` uses alias lists (longest alias wins, so "Onix Plus" is matched before "Onix"). Version level comes from the trim text (`classify_version`: entry / intermediate / top). The `fipe_code` column in `data/used_families.csv` is a join key for a future FIPE code ↔ version map; the FIPE code is used here only as an identifier, not as a price.
 
 Feed formats: `data/feed_templates/*.csv`. Load with `python -m scripts.ingest listings file.csv`, or `POST /api/admin/ingest/{listings|transactions}` with the `x-admin-token` header. Then run `python -m scripts.ingest purge-synthetic`.
 
@@ -196,6 +207,7 @@ The annual depreciation assumed for each brand (`dep_rate`) drives the cost-of-o
 | GET | `/api/reviews/ranking` | Versions ranked by expert and owner reviews |
 | GET | `/api/reviews/{car_id}` | Every review behind one version's reputation |
 | POST | `/api/admin/ingest/{kind}` | Feed upload (token required) |
+| POST | `/api/admin/listings/collect` | Start the daily listings collection in the background (token required) |
 
 ## Live financing conditions (`app/rates.py`)
 - **Banco Central:** three public sources with no API key, cached in SQLite for 24 h. If the Banco Central is down, the last good data is used, then the fallback values in `config.py`.

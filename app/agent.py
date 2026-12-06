@@ -40,7 +40,7 @@ Placa do usado e pré-análise de crédito
 Regras sobre números
 - Nunca invente preço, taxa, valor de usado ou custo: use as ferramentas. Se a ferramenta não tiver o dado, diga isso.
 - Preços de tabela são referências de nov/2026; os marcados como estimativa precisam ser confirmados na concessionária.
-- A avaliação do usado vem de anúncios e negócios fechados recentes. Não use a Tabela FIPE nem peça o valor dela. Se o cliente citar a FIPE, explique que ela é uma média de preços pedidos e hoje está descolada dos negócios reais, por isso a avaliação usa o mercado. Se a ferramenta indicar dados sintéticos (ambiente de demonstração), avise o cliente que os valores do usado são ilustrativos.
+- A avaliação do usado vem da mediana de anúncios reais do Webmotors, coletados 1x/dia: com pelo menos 5 anúncios da região, mostre a faixa P25-P75 e diga que é o preço pedido, não o preço de fechamento; troca e compra instantânea são valores de referência (estimativa), diga isso. Se não houver anúncios suficientes, não há avaliação: não invente número, não use a FIPE como substituto e não use dados simulados sem avisar. A FIPE aparece na tela só como referência que o cliente conhece; ela nunca entra no cálculo e nunca pode ser citada como preço do carro. Se o cliente citar a FIPE, explique que ela é uma média nacional de preços pedidos e hoje está descolada dos negócios reais, por isso a avaliação usa os anúncios. Se a ferramenta indicar dados sintéticos (ambiente de demonstração), avise o cliente que os valores do usado são ilustrativos.
 - Compare pagamentos pelo custo em valor presente, não pela parcela. Explique o "troco" (preço do 0 km menos a avaliação do usado) ao falar de propostas.
 - Taxas de financiamento: quando o cliente não informa, o sistema usa dados atuais do Banco Central (média do mercado, taxa média do banco da montadora) e campanhas vigentes das montadoras. Diga sempre de onde veio a taxa e que é média: a taxa dele depende de score, entrada e prazo. Mostre campanhas com a validade e a entrada exigida. Se o cliente tiver uma proposta de banco ou loja, use a taxa dela.
 - Ofertas das montadoras (preço promocional, bônus no usado, taxa especial) vêm de ofertas_vigentes, coletadas toda semana dos sites oficiais. Cite validade e condições; se a oferta exigir entrada ou público específico (CPF, CNPJ, PcD), diga.
@@ -485,6 +485,12 @@ def t_avaliar_usado(st, args):
                               debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")))
     except LookupError as e:
         return {"erro": str(e)}
+    # FIPE is display only and only in median mode, same as the HTTP endpoint: a reference
+    # the buyer knows, never an input to the valuation. If the lookup fails, it stays None.
+    from . import config
+    if config.VALUATION_MODE == "median":
+        from .valuation import fipe_ref
+        v["fipe_reference"] = fipe_ref.reference_for_family(u["family_id"], int(u["ano"]))
     m = v["model"]
     return {"carro": v["label"], "valor_mercado_venda_particular": v["market_value"],
             "anunciado_por_particulares": v["asking_private"], "anunciado_por_lojas": v["asking_dealer"],
@@ -493,7 +499,11 @@ def t_avaliar_usado(st, args):
             "canal_recomendado": v["recommended"], "diferenca_particular_vs_troca": v["gap_private_vs_dealer"],
             "dias_para_vender": v["days_to_sell_private"], "tendencia_preco_mes_pct": v["monthly_trend_pct"],
             "confianca": m["confidence"], "anuncios_comparaveis": m["n_listings"],
-            "base": "modelo próprio" if m["level"] == "family" else "modelos parecidos da mesma categoria",
+            "base": "mediana de anuncios reais" if v.get("valuation_source") == "anuncios_reais"
+                    else ("modelo próprio" if m["level"] == "family" else "modelos parecidos da mesma categoria"),
+            "faixa_anuncios": [v["ads_low"], v["ads_high"]] if v.get("valuation_source") == "anuncios_reais" else None,
+            "anuncios_mediana": v.get("ads_median"), "regiao": v.get("region"),
+            "fipe_referencia_apenas_para_comparar": (v.get("fipe_reference") or {}).get("value"),
             "historico_verificado_pela_placa": v["history_verified"], "debitos_descontados": v["debts_deducted"],
             "dados_sinteticos_demo": m["synthetic_share"] > 0, "premissas": v["priors_used"]}
 

@@ -1,0 +1,138 @@
+"""Used-car valuation by the median of real regional ads.
+
+This is the valuation the buyer sees in production (VALUATION_MODE=median):
+ 1. Real listings only (synthetic=0), same family and model year, from the last 120 days,
+    in the buyer's macro-region first, widened to the whole country when the region is thin.
+ 2. Same version level when the buyer told us one (entry/intermediate/top); otherwise the
+    sample mixes versions and says so.
+ 3. Each ad is adjusted to the buyer's km (-2.5% per 10,000 km above the ad's km, the
+    same KM_LOG_PER_10K the new-car resale curve uses).
+ 4. Outliers outside 70-130% of the median are dropped; at least 5 ads must remain,
+    otherwise there is NO valuation (LookupError) — never an invented number, never FIPE.
+ 5. The result is a range (P25-P75), not a single "true" price. Trade-in and instant-buyer
+    channels are the median times fixed priors (0.82 / 0.79), labelled as estimates,
+    because there is no closed-transaction feed in v1.
+
+FIPE is never imported here and never enters the calculation. The caller may pass a
+fipe_reference dict (display only) that is echoed in the response.
+"""
+from __future__ import annotations
+import math
+from datetime import date
+import numpy as np
+from ..config import REGION, REF_YEAR, CONDITION_ADJ, HISTORY_ADJ
+from .. import db
+from .ingest import classify_version
+from ..pricing import KM_LOG_PER_10K
+from .engine import VERSION_ADJ, VERSION_LABEL, CHANNEL_LABEL, WINDOW_DAYS
+
+MIN_ADS = 5  # overridden by CARROCERTO_VALUATION_MIN_ADS (config.VALUATION_MIN_ADS)
+TRADEIN_PRIOR = 0.82   # dealer trade-in appraisal as a share of the median asking price
+INSTANT_PRIOR = 0.79   # instant-buyer purchase as a share of the median asking price
+DEALER_ASK_PREMIUM = 0.08  # dealer asking prices run ~8% above private ones (CHANNEL_PRIORS basis)
+
+
+def _today(con) -> date:
+    row = con.execute("SELECT MAX(listed_on) FROM listings").fetchone()[0]
+    return date.fromisoformat(row) if row else date.today()
+
+
+def _percentile(values, pct):
+    return float(np.percentile(np.array(values, dtype=float), pct))
+
+
+def value_used_median(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
+                      dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
+                      private_sale_costs=450.0, debts=0.0, history_verified=False, version_level=None,
+                      fipe_reference=None, min_ads: int | None = None):
+    """Same signature as engine.value_used, plus fipe_reference (display only, never used)."""
+    from ..config import VALUATION_MIN_ADS
+    need = min_ads if min_ads is not None else VALUATION_MIN_ADS
+    with db.session() as con:
+        fam = con.execute("SELECT * FROM used_families WHERE family_id=?", (family_id,)).fetchone()
+        if not fam:
+            raise KeyError(family_id)
+        today = _today(con)
+        rows = [dict(r) for r in con.execute(
+            "SELECT * FROM listings WHERE family_id=? AND synthetic=0 AND model_year=?",
+            (family_id, model_year))]
+    region = REGION.get(uf, "SE")
+    region_ufs = {u for u, r in REGION.items() if r == region}
+    fresh = [r for r in rows if (today - date.fromisoformat(r["listed_on"])).days <= WINDOW_DAYS]
+    in_region = [r for r in fresh if r["uf"] in region_ufs]
+    sample, region_label = (in_region, region) if len(in_region) >= need else (fresh, "BR")
+    version_mixed = False
+    if version_level:
+        same_level = [r for r in sample if classify_version(r.get("version_text")) == version_level]
+        if len(same_level) >= need:
+            sample = same_level
+        else:
+            version_mixed = True
+    if len(sample) < need:
+        raise LookupError("Sem anúncios suficientes nesta região para avaliar este modelo")
+
+    # Adjust every ad to the buyer's km, then take the median and drop outliers.
+    adjusted = [r["asking_price"] * math.exp(KM_LOG_PER_10K * (km - r["km"]) / 10000) for r in sample]
+    med = float(np.median(adjusted))
+    clean = [p for p in adjusted if 0.7 * med <= p <= 1.3 * med]
+    if len(clean) < need:
+        raise LookupError("Sem anúncios suficientes nesta região para avaliar este modelo")
+    med = float(np.median(clean))
+    low, high = _percentile(clean, 25), _percentile(clean, 75)
+    sigma = float(np.std(np.log(np.array(clean, dtype=float)))) if len(clean) > 1 else 0.0
+
+    adj = [("Estado de conservação", CONDITION_ADJ[condition]),
+           ("Histórico (verificado pela placa)" if history_verified else "Histórico (informado pelo cliente)", HISTORY_ADJ[history]),
+           ("Único dono", 0.02 if single_owner else 0.0), ("Revisões em concessionária", 0.02 if dealer_service else 0.0)]
+    if version_level in VERSION_ADJ:
+        adj.append((f"Versão ({VERSION_LABEL[version_level]})", VERSION_ADJ[version_level]))
+    adj_factor = 1 + sum(a for _, a in adj)
+    ref = fam["ref_new_price"]
+    asking_private = round(med * adj_factor)
+    asking_dealer = round(med * adj_factor * (1 + DEALER_ASK_PREMIUM))
+    ratios = {"private_sale": (1.0, "median"), "dealer_tradein": (TRADEIN_PRIOR, "prior"),
+              "instant_buyer": (INSTANT_PRIOR, "prior")}
+    z = 1.2816  # 80% interval, kept for shape compatibility with the regression path
+    channels = {}
+    for c, (ratio, source) in ratios.items():
+        mid = med * ratio * adj_factor
+        val = dealer_offer if (c == "dealer_tradein" and dealer_offer > 0) else mid
+        costs = private_sale_costs if c == "private_sale" else 0.0
+        channels[c] = {"label": CHANNEL_LABEL[c], "value": round(val),
+                       "low": round(low * ratio * adj_factor), "high": round(high * ratio * adj_factor),
+                       "ratio_to_ask": round(ratio, 3), "ratio_source": source, "n_transactions": 0,
+                       "costs": costs, "net": round(val - costs - outstanding_loan - debts),
+                       "from_dealer_offer": bool(c == "dealer_tradein" and dealer_offer > 0)}
+    market = channels["private_sale"]["value"]
+    gap = channels["private_sale"]["net"] - channels["dealer_tradein"]["net"]
+    rec = "private_sale" if gap > max(4000, 0.06 * channels["dealer_tradein"]["net"]) else "dealer_tradein"
+    n = len(clean)
+    confidence = "alta" if n >= 50 and sigma < 0.12 else "média" if n >= 15 else "baixa"
+    dom = [ (date.fromisoformat(r["delisted_on"]) - date.fromisoformat(r["listed_on"])).days
+            for r in sample if r.get("delisted_on")]
+    collected_on = max(r["listed_on"] for r in sample)
+    priors = ["Estado de conservação e histórico são ajustes de referência (ainda sem dados de vistoria nem consulta da placa)."
+              if not history_verified else
+              "Estado de conservação é ajuste de referência (sem vistoria); o histórico foi verificado pela placa.",
+              "O valor é a mediana dos preços pedidos nos anúncios; a venda costuma fechar um pouco abaixo do anunciado.",
+              "Troca e compra instantânea usam valores de referência (estimativa, sem transações fechadas na base)."]
+    if version_mixed:
+        priors.append("Poucos anúncios desta versão na região: a faixa mistura versões de entrada, intermediárias e topo.")
+    return {
+        "family_id": family_id, "label": f"{fam['brand']} {fam['model']} {model_year}",
+        "market_value": market, "asking_private": asking_private, "asking_dealer": asking_dealer,
+        "adjustments": [{"label": l, "pct": a} for l, a in adj if a],
+        "channels": channels, "recommended": rec, "gap_private_vs_dealer": round(gap),
+        "debts_deducted": round(debts), "history_verified": history_verified,
+        "days_to_sell_private": round(float(np.median(dom))) if dom else None,
+        "monthly_trend_pct": None,  # the median path does not estimate a trend; the screen shows "—"
+        "retention_vs_new": round(market / ref, 3), "ref_new_price": ref,
+        "model": {"level": "median", "n_listings": n, "sigma": round(sigma, 3), "confidence": confidence,
+                  "as_of": collected_on, "synthetic_share": 0.0, "region": region_label,
+                  "version_mixed": version_mixed, "valuation_source": "anuncios_reais"},
+        "priors_used": priors,
+        # Median-path fields (display): range of real asking prices, never a single "true" price.
+        "ads_median": round(med * adj_factor), "ads_low": round(low * adj_factor), "ads_high": round(high * adj_factor),
+        "n_ads": n, "collected_on": collected_on, "region": region_label,
+        "fipe_reference": fipe_reference, "valuation_source": "anuncios_reais",
+    }

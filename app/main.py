@@ -44,6 +44,10 @@ def _merge(base, over):
 
 def startup():
     n = db.init_db()
+    # Dev/test bootstrap only. In production CARROCERTO_SYNTHETIC=0 (Railway variable) and the
+    # database starts empty until the first daily collection (scripts/collect_listings.py, run
+    # by the separate Railway Cron) fills it with real Webmotors ads; the valuation then
+    # reports "sem dados suficientes" instead of inventing a number.
     if n == 0 and os.environ.get("CARROCERTO_SYNTHETIC", "1") == "1":  # dev bootstrap; production loads real feeds via /api/admin/ingest
         from .valuation import synthetic
         synthetic.generate()
@@ -166,11 +170,18 @@ class UsedIn(BaseModel):
 @app.post("/api/used/valuation")
 def used_valuation(x: UsedIn):
     try:
-        return engine.value_used(**x.model_dump())
+        out = engine.value_used(**x.model_dump())
     except KeyError:
         raise HTTPException(404, "Modelo não encontrado")
     except LookupError as e:
         raise HTTPException(422, str(e))
+    # FIPE is display only and only in median mode: a reference the buyer knows, never an
+    # input to the valuation. If the lookup fails, the line is simply not shown.
+    from .config import VALUATION_MODE
+    if VALUATION_MODE == "median":
+        from .valuation import fipe_ref
+        out["fipe_reference"] = fipe_ref.reference_for_family(x.family_id, x.model_year)
+    return out
 
 
 @app.get("/api/used/market/{family_id}")
@@ -586,6 +597,17 @@ def admin_review(kind: Literal["offer", "bank_rate"], item_id: int, x: Review, x
     if not n:
         raise HTTPException(404, "Item não encontrado")
     return {"id": item_id, "status": x.decision}
+
+
+@app.post("/api/admin/listings/collect")
+def admin_listings_collect(x_admin_token: str = Header("")):
+    """Starts the daily listings collection in the background (same job the Railway Cron runs
+    with `python -m scripts.collect_listings`). The scheduled job itself is the Cron, not a
+    thread in this service, so it never runs twice on scaled replicas."""
+    _auth(x_admin_token)
+    from .valuation import collect as listings_collect
+    threading.Thread(target=listings_collect.collect_once, daemon=True).start()
+    return {"started": True, "job": "scripts/collect_listings.py"}
 
 
 @app.post("/api/admin/offers/crawl")

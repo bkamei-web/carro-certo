@@ -1,0 +1,77 @@
+"""Daily collection of real Webmotors listings (Railway Cron, never per click).
+
+Runs once a day as `python -m scripts.collect_listings` (see scripts/collect_listings.py).
+Reads the scope from data/market_scope.json — v1 is the whole of Brazil, every model in
+the catalog — fetches each family from the ReefAPI Webmotors engine and ingests the ads
+with replace_synthetic=True, so real ads replace the simulated bootstrap family by
+family. Every run is recorded in feed_runs, success or failure; a failed run never
+writes a valuation and never falls back to synthetic data.
+"""
+from __future__ import annotations
+import json
+import logging
+from datetime import datetime, timezone
+from .. import db
+from ..config import DATA_DIR, REF_YEAR
+from . import ingest
+from .webmotors import WebmotorsClient, ReefAPIError
+
+log = logging.getLogger("carrocerto.collect")
+
+
+def load_scope() -> dict:
+    path = DATA_DIR / "market_scope.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"families": "all", "year_min": REF_YEAR - 5, "page_size": 100, "max_pages_per_family": 3}
+
+
+def _record_run(con, source: str, started: str, stats: dict, status: str, error: str | None = None) -> int:
+    cur = con.execute(
+        """INSERT INTO feed_runs (source, started_at, finished_at, listings_inserted, duplicates,
+                                  unmatched, invalid, families, status, error)
+           VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (source, started, datetime.now(timezone.utc).isoformat(timespec="seconds"),
+         stats.get("inserted", 0), stats.get("duplicates", 0), stats.get("unmatched", 0),
+         stats.get("invalid", 0), stats.get("families", 0), status, error))
+    return cur.lastrowid
+
+
+def collect_once(families: list[str] | None = None, dry_run: bool = False,
+                 client: WebmotorsClient | None = None) -> dict:
+    """One collection pass. Returns the ingest stats plus the feed_runs id. Dry-run counts only."""
+    scope = load_scope()
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    stats: dict = {"inserted": 0, "unmatched": 0, "invalid": 0, "duplicates": 0, "families": 0}
+    try:
+        client = client or WebmotorsClient()
+        with db.session() as con:
+            fams = [dict(r) for r in con.execute("SELECT family_id, brand, model FROM used_families")]
+        if families:
+            wanted = set(families)
+            fams = [f for f in fams if f["family_id"] in wanted]
+        year_min = scope.get("year_min", REF_YEAR - 5)
+        page_size = int(scope.get("page_size", 100))
+        max_pages = int(scope.get("max_pages_per_family", 3))
+        for fam in fams:
+            rows = client.search_all(fam["brand"], fam["model"], year_min=year_min,
+                                     max_pages=max_pages, page_size=page_size)
+            if dry_run:
+                stats["inserted"] += len(rows)
+                stats["families"] += 1
+                continue
+            res = ingest.ingest_listings(rows, replace_synthetic=True)
+            for k in ("inserted", "unmatched", "invalid", "duplicates"):
+                stats[k] += res.get(k, 0)
+            stats["families"] += 1
+        status = "ok"
+        error = None
+    except Exception as e:  # a failed run is recorded, never hidden, and writes nothing partial
+        status, error = "error", f"{type(e).__name__}: {e}"
+        log.exception("listings collection failed")
+    with db.session() as con:
+        run_id = _record_run(con, "webmotors", started, stats, status, error)
+    out = {"run_id": run_id, "status": status, **stats}
+    if error:
+        out["error"] = error
+    return out

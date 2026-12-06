@@ -8,6 +8,16 @@ DATA_DIR = ROOT / "data"
 DB_PATH = Path(os.environ.get("CARROCERTO_DB", ROOT / "carrocerto.db"))
 ADMIN_TOKEN = os.environ.get("CARROCERTO_ADMIN_TOKEN", "")  # empty = admin routes disabled
 
+# Real market feeds (see README, "Trade-in valuation"). No key is ever written to a file:
+# the ReefAPI key (Webmotors listings) lives only in the Railway variables as REEF_API_KEY.
+REEF_API_KEY = os.environ.get("REEF_API_KEY", "")
+# Valuation rule: "median" = median of real regional ads (production); "regression" = hedonic ridge model.
+VALUATION_MODE = os.environ.get("CARROCERTO_VALUATION_MODE", "median")
+VALUATION_MIN_ADS = int(os.environ.get("CARROCERTO_VALUATION_MIN_ADS", "5"))
+# Daily listings collection runs as a separate Railway Cron (scripts/collect_listings.py),
+# never as a thread inside the web service, so it never runs twice on scaled replicas.
+LISTINGS_COLLECT = os.environ.get("CARROCERTO_LISTINGS_COLLECT", "daily")
+
 
 def persistent_secret(env_name: str, make) -> str:
     """A secret from the environment, or else one generated once and kept in secrets.json next to the database
