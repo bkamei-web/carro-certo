@@ -375,9 +375,12 @@ def simulate(state: dict):
                             "compare com o aluguel para motorista logo abaixo.")
     limits = {r["id"]: _sub_limit(pricing.car_by_id(r["id"]), st, f_user, trade_net) for r in recs[:6]}
     limits[car["id"]] = sub["limite_mensal"]
+    from .integrations import images
+    for r in recs:
+        r["img"] = images.image(r)
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
-        "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
+        "recs": recs, "car": {**car, "img": images.image(car), **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
         "destravar": insights.unlock(recs, st, st["_trade_net"]),
         "prazos": insights.terms(car, st, trade_net),

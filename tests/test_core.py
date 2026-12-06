@@ -248,3 +248,13 @@ def test_municipios_ibge():
     mg = c.get("/api/municipios/mg").json()
     assert "Belo Horizonte" in mg and len(mg) == 853
     assert c.get("/api/municipios/XX").status_code == 404
+
+
+def test_images_only_from_licensed_sources(monkeypatch):
+    from app.integrations import images
+    car = {"id": "vw-tcross-sense", "brand": "Volkswagen", "model": "T-Cross", "body": "suv"}
+    monkeypatch.delenv("CARROCERTO_IMAGE_PROVIDER", raising=False)
+    assert images.image(car) is None  # nothing licensed: the app keeps the silhouette
+    monkeypatch.setenv("CARROCERTO_IMAGE_PROVIDER", "imagin"); monkeypatch.setenv("IMAGIN_CUSTOMER", "k")
+    u = images.image(car)["url"]
+    assert "make=volkswagen" in u and "modelFamily=t-cross" in u
