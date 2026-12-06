@@ -86,10 +86,17 @@ def normalize(raw: dict) -> dict | None:
                "brand": raw["make"], "model": raw["model"], "version": raw.get("trim") or "",
                "model_year": int(raw["year_model"]), "km": int(raw["mileage_km"]), "uf": uf,
                "seller_type": seller_type, "asking_price": float(raw["price"]),
-               "listed_on": (raw.get("created_at") or "")[:10] or date.today().isoformat(),
+               "listed_on": (raw.get("created_at") or "")[:10],
                "delisted_on": None}
     except (KeyError, TypeError, ValueError):
         return None
+    # created_at is copied verbatim above, so a non-ISO date ("2026/11/01")
+    # would slip through and break every valuation in fromisoformat.
+    # The listing is real; only its date is unusable, so fall back to today.
+    try:
+        date.fromisoformat(row["listed_on"])
+    except ValueError:
+        row["listed_on"] = date.today().isoformat()
     if not row["uf"] or row["asking_price"] <= 0 or row["km"] < 0:
         return None
     return row

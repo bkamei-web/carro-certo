@@ -187,6 +187,68 @@ def test_collect_once_all_queries_failing_is_error():
     assert out["status"] == "error" and out["queries"] == 0
 
 
+def test_collect_once_run_row_is_visible_while_running():
+    """Audit #1: the run row is written up front with status='running', so a
+    sweep killed mid-run still shows up and keeps its finished queries."""
+    seen = {}
+
+    class WatchingClient(FakeClient):
+        def run_search(self, terms, country="BR", max_ads=100, **kwargs):
+            with db.session() as con:
+                row = con.execute(
+                    "SELECT status FROM dealer_ad_runs ORDER BY id DESC LIMIT 1").fetchone()
+            seen["during"] = row[0] if row else None
+            return super().run_search(terms, country=country, max_ads=max_ads)
+
+    fake = WatchingClient(rows_by_term={"Fiat Toro": [RAW_TORO]})
+    with db.session() as con:
+        con.execute("DELETE FROM dealer_ads")
+        con.execute("DELETE FROM dealer_ad_runs")
+    out = dealer_collect.collect_once(
+        queries=[q for q in DEFAULT_QUERIES if q["model"] == "Toro"], client=fake)
+    assert out["status"] == "ok"
+    assert seen["during"] == "running"
+    with db.session() as con:
+        run = con.execute("SELECT status, finished_at FROM dealer_ad_runs").fetchone()
+    assert run["status"] == "ok" and run["finished_at"]
+
+
+def test_collect_once_missing_token_records_error_run(monkeypatch):
+    monkeypatch.setattr(config, "APIFY_TOKEN", "")
+    with db.session() as con:
+        con.execute("DELETE FROM dealer_ad_runs")
+    out = dealer_collect.collect_once(
+        queries=[q for q in DEFAULT_QUERIES if q["model"] == "Toro"])
+    assert out["status"] == "error" and "APIFY_TOKEN" in out["error"]
+    with db.session() as con:
+        run = con.execute("SELECT status FROM dealer_ad_runs").fetchone()
+    assert run[0] == "error"
+
+
+def test_collect_once_interrupted_sweep_keeps_finished_queries():
+    """Audit #1: a kill mid-sweep (BaseException, e.g. a redeploy) keeps the
+    queries already committed and leaves the run row as an error."""
+    class DyingClient(FakeClient):
+        def run_search(self, terms, country="BR", max_ads=100, **kwargs):
+            if any("Titano" in t for t in terms):
+                raise KeyboardInterrupt("redeploy")
+            return super().run_search(terms, country=country, max_ads=max_ads)
+
+    fake = DyingClient(rows_by_term={"Fiat Toro": [RAW_TORO],
+                                     "Fiat Titano": [dict(RAW_TORO, ad_archive_id="444")]})
+    by_model = {q["model"]: q for q in DEFAULT_QUERIES}
+    queries = [by_model["Toro"], by_model["Titano"]]  # Toro first: it must commit before the kill
+    with db.session() as con:
+        con.execute("DELETE FROM dealer_ads")
+        con.execute("DELETE FROM dealer_ad_runs")
+    with pytest.raises(KeyboardInterrupt):
+        dealer_collect.collect_once(queries=queries, client=fake)
+    with db.session() as con:
+        assert con.execute("SELECT COUNT(*) FROM dealer_ads").fetchone()[0] == 1
+        run = con.execute("SELECT status, ads_new FROM dealer_ad_runs").fetchone()
+    assert tuple(run) == ("error", 1)
+
+
 # ---------- Apify client (mocked transport) ----------
 
 def _mock_transport(status_map):

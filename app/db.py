@@ -57,9 +57,11 @@ CREATE TABLE IF NOT EXISTS dealer_ad_runs (
 
 
 def connect():
-    con = sqlite3.connect(DB_PATH, check_same_thread=False)
+    # timeout=30 + busy_timeout: a concurrent writer (a sweep, a collection)
+    # waits instead of failing instantly with "database is locked".
+    con = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA busy_timeout=30000")
     return con
 
 
@@ -120,6 +122,9 @@ def add_missing_families(con):
 
 def init_db():
     with session() as con:
+        # WAL is a property of the database file, so it is set once here (startup
+        # always runs init_db) instead of on every connection.
+        con.execute("PRAGMA journal_mode=WAL")
         # Columns added after the first deploy: SQLite has no "ADD COLUMN IF NOT EXISTS".
         # Runs before load_reference_data, which inserts the CSV columns (including fipe_code).
         cols = [r[1] for r in con.execute("PRAGMA table_info(used_families)")]

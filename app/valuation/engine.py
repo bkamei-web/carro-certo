@@ -253,6 +253,10 @@ def market_stats(family_id: str):
     fit = get_fit(family_id)
     with db.session() as con:
         fam = con.execute("SELECT * FROM used_families WHERE family_id=?", (family_id,)).fetchone()
+        if fam is None:
+            # same as value_used: unknown family is KeyError, mapped to 404
+            # by the endpoint instead of 500ing on fam["brand"] below.
+            raise KeyError(family_id)
         rows = con.execute("""SELECT model_year, COUNT(*) n, AVG(asking_price) avg_ask, AVG(km) avg_km
                               FROM listings WHERE family_id=? GROUP BY model_year ORDER BY model_year""", (family_id,)).fetchall()
     return {"family_id": family_id, "brand": fam["brand"], "model": fam["model"],

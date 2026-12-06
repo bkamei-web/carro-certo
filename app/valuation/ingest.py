@@ -12,6 +12,7 @@ import csv
 import io
 import re
 import unicodedata
+from datetime import date
 from typing import Iterable, Protocol
 from .. import db
 from ..config import REGION
@@ -72,6 +73,12 @@ class Source(Protocol):
 
 
 def _valid_listing(r) -> bool:
+    # listed_on must be a real ISO date: a bad date ("2026/11/01") ingests
+    # fine and then breaks every valuation with ValueError in fromisoformat.
+    try:
+        date.fromisoformat(r["listed_on"])
+    except (TypeError, ValueError):
+        return False
     return (r["uf"] in REGION and r["seller_type"] in ("private", "dealer") and 1990 <= r["model_year"] <= 2027
             and 0 <= r["km"] < 600_000 and 8_000 <= r["asking_price"] < 3_000_000)
 
@@ -99,7 +106,9 @@ def ingest_listings(rows: Iterable[dict], synthetic=False, replace_synthetic=Fal
                      "version_text": raw.get("version", ""), "model_year": int(raw["model_year"]), "km": int(float(raw["km"])),
                      "uf": raw["uf"].upper(), "seller_type": raw["seller_type"], "asking_price": float(raw["asking_price"]),
                      "listed_on": raw["listed_on"], "delisted_on": raw.get("delisted_on") or None, "synthetic": int(synthetic)}
-            except (KeyError, ValueError):
+            except (KeyError, ValueError, TypeError):
+                # int(float(None)) is TypeError, not ValueError: one bad row
+                # (e.g. km None) used to abort the whole family's batch.
                 stats["invalid"] += 1
                 continue
             if not _valid_listing(r):
@@ -130,7 +139,8 @@ def ingest_transactions(rows: Iterable[dict], synthetic=False, replace_synthetic
             try:
                 r = (raw["source"], raw["channel"], fid, int(raw["model_year"]), int(float(raw.get("km") or 0)) or None,
                      (raw.get("uf") or "").upper() or None, float(raw["price"]), raw["closed_on"], int(synthetic))
-            except (KeyError, ValueError):
+            except (KeyError, ValueError, TypeError):
+                # same as listings above: a None in a numeric field is TypeError.
                 stats["invalid"] += 1
                 continue
             if r[1] not in ("private_sale", "dealer_tradein", "instant_buyer", "auction") or r[6] < 5000:

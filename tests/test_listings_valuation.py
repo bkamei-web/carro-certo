@@ -159,6 +159,48 @@ def test_webmotors_normalize_keeps_only_public_ad_data():
     assert normalize({**raw, "seller": {"is_dealer": False, "state_code": ""}}) is None
 
 
+def _ingest_row(**over):
+    # Corolla: no other test values it from listings, so the extra row cannot
+    # move the Toro/Strada medians the other tests assert.
+    row = {"source": "webmotors", "external_id": "WM-C1", "brand": "Toyota", "model": "Corolla",
+           "version": "XEi 2.0", "model_year": 2021, "km": 50000, "uf": "SP",
+           "seller_type": "dealer", "asking_price": 118000, "listed_on": "2026-11-10"}
+    row.update(over)
+    return row
+
+
+def test_ingest_bad_row_does_not_abort_batch(real_listings):
+    """Audit #6: km None is TypeError (int(float(None))), not ValueError —
+    it used to roll back the whole family's batch."""
+    res = ingest.ingest_listings([_ingest_row(external_id="WM-C-GOOD"),
+                                  _ingest_row(external_id="WM-C-BAD", km=None)])
+    assert res["inserted"] == 1 and res["invalid"] == 1
+
+
+def test_ingest_rejects_bad_listed_on(real_listings):
+    """Audit #7: a non-ISO date must be invalid at ingest, not a 500 in
+    every later valuation."""
+    res = ingest.ingest_listings([_ingest_row(external_id="WM-C-DATE", listed_on="2026/11/01")])
+    assert res["inserted"] == 0 and res["invalid"] == 1
+
+
+def test_webmotors_normalize_falls_back_to_today_on_bad_date():
+    """Audit #7: the listing is real, only its date is unusable — keep the
+    ad, date it today, instead of copying created_at verbatim."""
+    raw = {"listing_id": 501234568, "make": "Fiat", "model": "Toro", "trim": "Freedom 1.8 AT",
+           "year_model": 2022, "mileage_km": 48000, "price": 128900,
+           "seller": {"is_dealer": True, "state_code": "MG"},
+           "created_at": "2026/11/01T10:00:00"}
+    row = normalize(raw)
+    assert row is not None and row["listed_on"] == date.today().isoformat()
+
+
+def test_market_endpoint_404_for_unknown_family(client):
+    """Audit #4: unknown family is a 404, not a 500 on fam["brand"]."""
+    assert client.get("/api/used/market/nao-existe").status_code == 404
+    assert client.get("/api/used/market/fiat-toro").status_code == 200
+
+
 # ---------- synthetic guard ----------
 
 def test_synthetic_generate_refuses_when_disabled(monkeypatch):

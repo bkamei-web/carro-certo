@@ -186,7 +186,10 @@ def used_valuation(x: UsedIn):
 
 @app.get("/api/used/market/{family_id}")
 def used_market(family_id: str):
-    return engine.market_stats(family_id)
+    try:
+        return engine.market_stats(family_id)
+    except KeyError:
+        raise HTTPException(404, "Modelo não encontrado")
 
 
 class DealReport(BaseModel):
@@ -216,12 +219,14 @@ def vehicle_lookup(x: PlateIn):
         rep = vehicle.lookup(x.plate)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    except vehicle.ProviderNotConfigured as e:
+        # a RuntimeError subclass: it must come before the generic handler,
+        # or it is unreachable and every provider failure becomes a 500.
+        raise HTTPException(503, str(e))
     except Exception as e:  # never a bare 500: say what failed so it can be fixed
         import logging
-        logging.getLogger("carrocerto.admin").exception("import %s failed", kind)
-        raise HTTPException(500, f"Falha ao processar o arquivo ({type(e).__name__}: {e}). Confira se é o arquivo certo para este cartão.")
-    except vehicle.ProviderNotConfigured as e:
-        raise HTTPException(503, str(e))
+        logging.getLogger("carrocerto.vehicle").exception("vehicle lookup failed")
+        raise HTTPException(500, f"Falha na consulta veicular ({type(e).__name__}: {e})")
     privacy.record_consent(x.subject, "consulta_veicular")
     fid = vehicle.resolve_family(rep)
     fam = None
@@ -295,8 +300,22 @@ def _used_from_state(st):
                                  bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
                                  debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")),
                                  version_level=u.get("versao"))
+    except (KeyError, ValueError, TypeError) as e:
+        # KeyError is a LookupError subclass, so this must come first: an
+        # unknown family or history, or a non-numeric ano/km/saldo, is bad
+        # saved input (422), not "no data" (LookupError -> None below).
+        raise HTTPException(422, f"Dados do usado inválidos: {e}")
     except LookupError:
         return None
+
+
+def _trade_channel(used, st):
+    """The trade-in channel for a saved session: the chosen one when it
+    exists, else the recommended one. A stale saved channel must not 500."""
+    if not used:
+        return None
+    canal = st["u"].get("canal") or used["recommended"]
+    return canal if canal in used["channels"] else used["recommended"]
 
 
 def _seed_quotes(car, st, used):
@@ -333,7 +352,8 @@ def simulate(state: dict):
         # a policy in a company's name starts without bonus: insurers seldom move an individual's bonus to a CNPJ
         st["p"]["bonus"] = 0 if pricing.is_pj(st) else 3 if st["u"].get("tem") else 0
     pre_used = _used_from_state(st)  # the used car's value goes into the down payment that every car's installment is estimated with
-    st["_trade_net"] = pre_used["channels"][st["u"].get("canal") or pre_used["recommended"]]["net"] if pre_used else 0.0
+    _canal = _trade_channel(pre_used, st)
+    st["_trade_net"] = pre_used["channels"][_canal]["net"] if pre_used else 0.0
     recs = pricing.recommend({**st, "_vd_all": True, "f": {**st["f"], "taxa": rates.base_rate(st)}})
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
@@ -341,9 +361,10 @@ def simulate(state: dict):
     f_user = copy.deepcopy(st["f"])
     rate_info = rates.apply_effective(st, car)
     used = _used_from_state(st)
-    trade_net = used["channels"][st["u"].get("canal") or used["recommended"]]["net"] if used else 0.0
+    _canal = _trade_channel(used, st)
+    trade_net = used["channels"][_canal]["net"] if used else 0.0
     if used:
-        used["chosen"] = st["u"].get("canal") or used["recommended"]
+        used["chosen"] = _canal
     fo = pricing.fin_options(car, st, trade_net)
     chosen = fo.pop("_chosen")
     a = pricing.annual_costs(car, st)
@@ -561,6 +582,29 @@ def _auth(token):
         raise HTTPException(403, "Admin desativado ou token inválido")
 
 
+# ---------------- background jobs ----------------
+_JOB_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _run_background(job: str, target, *args, **kwargs) -> bool:
+    """Start a background job unless it is already running. Returns False
+    (and starts nothing) when the job is in flight: a double-click or a
+    manual trigger overlapping the scheduled Cron must not double-pay API
+    costs or contend for the SQLite writer."""
+    lock = _JOB_LOCKS.setdefault(job, threading.Lock())
+    if not lock.acquire(blocking=False):
+        return False
+
+    def _wrapped():
+        try:
+            target(*args, **kwargs)
+        finally:
+            lock.release()
+
+    threading.Thread(target=_wrapped, daemon=True).start()
+    return True
+
+
 @app.get("/api/offers")
 def current_offers(brand: str | None = None):
     """Approved, unexpired offers from automaker and bank sites (weekly crawl) plus manual campaigns."""
@@ -612,7 +656,8 @@ def admin_listings_collect(families: str | None = None, x_admin_token: str = Hea
     _auth(x_admin_token)
     from .valuation import collect as listings_collect
     wanted = [f.strip() for f in families.split(",") if f.strip()] if families else None
-    threading.Thread(target=listings_collect.collect_once, kwargs={"families": wanted}, daemon=True).start()
+    if not _run_background("listings-collect", listings_collect.collect_once, families=wanted):
+        raise HTTPException(409, "Coleta de anúncios já em andamento")
     return {"started": True, "job": "scripts/collect_listings.py", "families": wanted}
 
 
@@ -638,7 +683,8 @@ def admin_crawl(sources: str | None = None, x_admin_token: str = Header("")):
     _auth(x_admin_token)
     from .offers import run as offers_run
     ids = [s.strip() for s in sources.split(",")] if sources else None
-    threading.Thread(target=offers_run.crawl_all, args=(ids,), daemon=True).start()
+    if not _run_background("offers-crawl", offers_run.crawl_all, ids):
+        raise HTTPException(409, "Varredura de ofertas já em andamento")
     return {"started": True, "sources": ids or "all"}
 
 
@@ -713,7 +759,8 @@ def admin_dealer_ads_collect(x_admin_token: str = Header("")):
     never runs twice on scaled replicas. Needs APIFY_TOKEN in the env."""
     _auth(x_admin_token)
     from .dealer_ads import collect as dealer_collect
-    threading.Thread(target=dealer_collect.collect_once, daemon=True).start()
+    if not _run_background("dealer-ads-collect", dealer_collect.collect_once):
+        raise HTTPException(409, "Varredura de anúncios de concessionárias já em andamento")
     return {"started": True, "job": "scripts/collect_dealer_ads.py"}
 
 
@@ -851,7 +898,8 @@ def admin_specs_collect(brand: str | None = None, x_admin_token: str = Header(""
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise HTTPException(400, "ANTHROPIC_API_KEY não está configurada no servidor.")
     from .specs import collect as spec_collect
-    threading.Thread(target=spec_collect.main, args=((["--brand", brand] if brand else []),), daemon=True).start()
+    if not _run_background("specs-collect", spec_collect.main, ["--brand", brand] if brand else []):
+        raise HTTPException(409, "Coleta de fichas técnicas já em andamento")
     return {"started": True, "brand": brand or "all"}
 
 
@@ -862,7 +910,8 @@ def admin_specs_links(x_admin_token: str = Header("")):
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise HTTPException(400, "ANTHROPIC_API_KEY não está configurada no servidor.")
     from .specs import collect as spec_collect
-    threading.Thread(target=spec_collect.main, args=(["--links"],), daemon=True).start()
+    if not _run_background("specs-links", spec_collect.main, ["--links"]):
+        raise HTTPException(409, "Leitura de fichas por link já em andamento")
     return {"started": True, "links": len(spec_collect.links())}
 
 
@@ -873,7 +922,8 @@ def admin_reviews_youtube(x_admin_token: str = Header("")):
     if not os.environ.get("YOUTUBE_API_KEY"):
         raise HTTPException(400, "YOUTUBE_API_KEY não está configurada no servidor.")
     from .reviews import youtube
-    threading.Thread(target=youtube.main, args=([],), daemon=True).start()
+    if not _run_background("reviews-youtube", youtube.main, []):
+        raise HTTPException(409, "Atualização de vídeos já em andamento")
     return {"started": True}
 
 
@@ -883,7 +933,8 @@ def admin_reviews_collect(kind: Literal["consumer", "expert"], brand: str | None
     _auth(x_admin_token)
     from .reviews import collect
     args = [kind] + (["--brand", brand] if brand else [])
-    threading.Thread(target=collect.main, args=(args,), daemon=True).start()
+    if not _run_background("reviews-collect", collect.main, args):
+        raise HTTPException(409, "Coleta de avaliações já em andamento")
     return {"started": True, "kind": kind, "brand": brand or "all"}
 
 

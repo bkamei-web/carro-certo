@@ -106,6 +106,24 @@ def test_api_endpoints_and_no_cpf_at_rest(client):
     assert {"consulta_veicular", "pre_analise_credito"} <= purposes
 
 
+def test_vehicle_lookup_provider_failure_is_not_a_name_error(client, monkeypatch):
+    """Audit #3: ProviderNotConfigured is a RuntimeError subclass, so the
+    generic handler used to swallow it — and then NameError on `kind`.
+    An unconfigured provider is a 503; any other failure is a 500 that
+    says what failed."""
+
+    def _raise(exc):
+        def _lookup(plate):
+            raise exc
+        return _lookup
+
+    monkeypatch.setattr(vehicle, "lookup", _raise(vehicle.ProviderNotConfigured("no provider")))
+    assert client.post("/api/vehicle/lookup", json={"plate": "CRT2C26", "consent": True}).status_code == 503
+    monkeypatch.setattr(vehicle, "lookup", _raise(RuntimeError("boom")))
+    r = client.post("/api/vehicle/lookup", json={"plate": "CRT2C26", "consent": True})
+    assert r.status_code == 500 and "consulta veicular" in r.json()["detail"]
+
+
 def test_cpf_never_reaches_claude_or_history():
     from app.agent import CarroCertoAgent, load_session
     sent = []

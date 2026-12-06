@@ -69,14 +69,26 @@ def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
     return new, updated
 
 
-def _record_run(con, source: str, started: str, stats: dict, status: str, error: str | None) -> int:
+def _start_run(con, source: str, started: str) -> int:
+    """The run row is written up front with status='running': a sweep killed
+    by a redeploy still shows up (and keeps the queries already stored),
+    instead of vanishing without a trace."""
     cur = con.execute(
         """INSERT INTO dealer_ad_runs (source, started_at, finished_at, ads_seen, ads_new,
                ads_updated, queries, status, error) VALUES (?,?,?,?,?,?,?,?,?)""",
-        (source, started, _now(), stats["seen"], stats["new"], stats["updated"],
-         stats["queries"], status, error),
+        (source, started, None, 0, 0, 0, 0, "running", None),
     )
     return cur.lastrowid
+
+
+def _update_run(con, run_id: int, stats: dict, status: str, error: str | None,
+                finished: bool = False) -> None:
+    con.execute(
+        """UPDATE dealer_ad_runs SET finished_at=?, ads_seen=?, ads_new=?, ads_updated=?,
+               queries=?, status=?, error=? WHERE id=?""",
+        (_now() if finished else None, stats["seen"], stats["new"], stats["updated"],
+         stats["queries"], status, error, run_id),
+    )
 
 
 def collect_once(queries: list[dict] | None = None, max_ads: int | None = None,
@@ -87,43 +99,65 @@ def collect_once(queries: list[dict] | None = None, max_ads: int | None = None,
     failed_queries and the sweep continues; the run is "error" only when
     no query succeeded. The APIFY_TOKEN check happens up front, before
     any run starts, so a missing token costs nothing.
+
+    Each query commits in its own session (like listings per family): a
+    killed sweep keeps the queries already done instead of losing the
+    whole sweep, and it never holds the SQLite write lock for ~65 minutes.
     """
     source = "apify-meta-ad-library"
     started = _now()
     stats = {"seen": 0, "new": 0, "updated": 0, "queries": 0}
     failed: list[dict] = []
     max_ads = max_ads if max_ads is not None else config.DEALER_ADS_MAX_ADS
+    run_id = None
+    try:
+        with db.session() as con:
+            run_id = _start_run(con, source, started)
+    except Exception:
+        # run tracking failed (DB locked/unreachable): the sweep still runs,
+        # it just has no run row to update.
+        log.exception("dealer ads: could not record the run start")
+    # Default if the sweep dies mid-run (killed process, KeyboardInterrupt):
+    # the run row stays as evidence instead of vanishing.
+    status, error = "error", "interrupted: sweep did not finish"
     try:
         # Built inside the try on purpose: a missing APIFY_TOKEN becomes a
         # recorded "error" run instead of a traceback (same as listings).
         client = client or ApifyClient()
-        with db.session() as con:
-            for q in (queries if queries is not None else DEFAULT_QUERIES):
-                label = f"{q['brand']} {q['model']}"
-                try:
-                    raw_rows = client.run_search(q["terms"], country=config.DEALER_ADS_COUNTRY,
-                                                 max_ads=max_ads)
-                    rows = [r for raw in raw_rows
-                            if (r := normalize_ad(raw, label, q["brand"], q["model"])) is not None
-                            and is_instagram(r)]
-                    stats["seen"] += len(rows)
-                    stats["queries"] += 1
-                    if not dry_run:
+        for q in (queries if queries is not None else DEFAULT_QUERIES):
+            label = f"{q['brand']} {q['model']}"
+            try:
+                raw_rows = client.run_search(q["terms"], country=config.DEALER_ADS_COUNTRY,
+                                             max_ads=max_ads)
+                rows = [r for raw in raw_rows
+                        if (r := normalize_ad(raw, label, q["brand"], q["model"])) is not None
+                        and is_instagram(r)]
+                stats["seen"] += len(rows)
+                stats["queries"] += 1
+                if not dry_run:
+                    with db.session() as con:
                         n, u = store_ads(con, rows, label, q["brand"], q["model"])
-                        stats["new"] += n
-                        stats["updated"] += u
-                    log.info("dealer ads %s: %d ads (%d new)", label, len(rows), stats["new"])
-                except Exception as e:  # one bad query must not kill the sweep
-                    failed.append({"query": label, "error": f"{type(e).__name__}: {e}"})
-                    log.exception("dealer ads %s failed", label)
+                    stats["new"] += n
+                    stats["updated"] += u
+                log.info("dealer ads %s: %d ads (%d new)", label, len(rows), stats["new"])
+            except Exception as e:  # one bad query must not kill the sweep
+                failed.append({"query": label, "error": f"{type(e).__name__}: {e}"})
+                log.exception("dealer ads %s failed", label)
+            if run_id is not None:
+                with db.session() as con:
+                    _update_run(con, run_id, stats, "running",
+                                None if not failed else "failed queries: " + "; ".join(
+                                    f"{f['query']}: {f['error']}" for f in failed))
         status = "ok" if stats["queries"] else "error"
         error = ("failed queries: " + "; ".join(f"{f['query']}: {f['error']}" for f in failed)
                  if failed else None)
     except Exception as e:  # a failed run is recorded, never hidden, and writes nothing partial
         status, error = "error", f"{type(e).__name__}: {e}"
         log.exception("dealer ads collection failed")
-    with db.session() as con:
-        run_id = _record_run(con, source, started, stats, status, error)
+    finally:
+        if run_id is not None:
+            with db.session() as con:
+                _update_run(con, run_id, stats, status, error, finished=True)
     out = {"run_id": run_id, "status": status, **stats}
     if failed:
         out["failed_queries"] = failed

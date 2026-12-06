@@ -120,6 +120,48 @@ def test_simulate_default_and_electrified(client):
     assert j["recs"][0]["fuel_label"] in ("Híbrido", "Híbrido flex", "Híbrido plug-in", "Elétrico")
 
 
+def test_simulate_rejects_stale_tradein_instead_of_500(client):
+    """Audit #5: a saved session pointing at a removed family, a non-numeric
+    year, or an unknown history value is bad input (422), not a 500."""
+    base = {"u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000,
+                  "estado": "bom", "hist": "nenhum", "saldo": 0, "oferta": 0}}
+    assert client.post("/api/simulate", json={"u": {**base["u"], "family_id": "nao-existe"}}).status_code == 422
+    assert client.post("/api/simulate", json={"u": {**base["u"], "ano": "abc"}}).status_code == 422
+    assert client.post("/api/simulate", json={"u": {**base["u"], "km": None}}).status_code == 422
+    assert client.post("/api/simulate", json={"u": {**base["u"], "saldo": "abc"}}).status_code == 422
+    assert client.post("/api/simulate", json={"u": {**base["u"], "hist": "alienigena"}}).status_code == 422
+    # a stale saved channel falls back to the recommended one instead of 500ing
+    j = client.post("/api/simulate", json={"u": {**base["u"], "canal": "nunca-existe"}})
+    assert j.status_code == 200 and j.json()["used"]["chosen"] in ("private_sale", "dealer_tradein")
+
+
+def test_background_jobs_reject_concurrent_runs(client, monkeypatch):
+    """Audit #2: the same job twice at once is a 409; a different job is
+    not blocked by the first one's lock."""
+    import threading
+    import time
+    import app.main
+    from app.dealer_ads import collect as dealer_collect
+    from app.valuation import collect as listings_collect
+    monkeypatch.setattr(app.main, "ADMIN_TOKEN", "test-token")
+    started = threading.Event()
+
+    def slow_collect(families=None, dry_run=False, client=None):
+        started.set()
+        time.sleep(1.5)
+
+    monkeypatch.setattr(listings_collect, "collect_once", slow_collect)
+    monkeypatch.setattr(dealer_collect, "collect_once", lambda *a, **k: None)
+    h = {"x-admin-token": "test-token"}
+    assert client.post("/api/admin/listings/collect", headers=h).status_code == 200
+    assert started.wait(timeout=5)
+    assert client.post("/api/admin/listings/collect", headers=h).status_code == 409
+    assert client.post("/api/admin/dealer-ads/collect", headers=h).status_code == 200
+    time.sleep(2)  # let the slow fake finish so its lock is free for later tests
+    assert client.post("/api/admin/listings/collect", headers=h).status_code == 200
+    time.sleep(2)
+
+
 def test_admin_ingest_requires_token(client, monkeypatch):
     import app.main
     monkeypatch.setattr(app.main, "ADMIN_TOKEN", "test-token")
