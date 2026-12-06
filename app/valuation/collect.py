@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from .. import db
 from ..config import DATA_DIR, REF_YEAR
 from . import ingest
-from .webmotors import WebmotorsClient, ReefAPIError
+from .webmotors import WebmotorsClient, ReefAPIError, normalize_model
 
 log = logging.getLogger("carrocerto.collect")
 
@@ -37,6 +37,36 @@ def _record_run(con, source: str, started: str, stats: dict, status: str, error:
     return cur.lastrowid
 
 
+def _attribute_row(resolver, fam, row):
+    """Family id for one collected row, or None to let ingest_listings resolve it.
+
+    Webmotors returns some models in a form the free-text resolver cannot tell
+    apart or cannot place at all (probed 2026-12-06):
+    - ONIX: hatch and sedan come back as model ONIX; the trim text separates
+      them ("PLUS" in the trim -> Onix Plus sedan, gm-onixplus). Without this
+      split every ONIX row would land in the hatch family and the sedan family
+      would never get real data.
+    - CITY: hatch and sedan come back as model CITY; "HATCH" in the trim ->
+      City Hatchback, otherwise City Sedan.
+    - Omoda/Jaecoo come back as bare numbers ("5"/"7"): the resolver has no
+      alias for a bare number, but the search is make-scoped, so a row the
+      resolver cannot place belongs to the family that was searched.
+    Rows with no trim text are left to the resolver (no guess from nothing).
+    """
+    brand = ingest.norm(row.get("brand") or "")
+    model = ingest.norm(row.get("model") or "")
+    trim = ingest.norm(row.get("version") or "")
+    if brand == "chevrolet" and model == "onix" and trim:
+        return "gm-onixplus" if " plus " in f" {trim} " else "gm-onix"
+    if brand == "honda" and model == "city" and trim:
+        return "auto-honda-city-hatchback" if " hatch " in f" {trim} " else "auto-honda-city-sedan"
+    if resolver.resolve(row.get("brand") or "", row.get("model") or "") is None:
+        sent = normalize_model(fam["model"])
+        if sent and brand == ingest.norm(fam["brand"]) and model == ingest.norm(sent):
+            return fam["family_id"]
+    return None
+
+
 def collect_once(families: list[str] | None = None, dry_run: bool = False,
                  client: WebmotorsClient | None = None) -> dict:
     """One collection pass. Returns the ingest stats plus the feed_runs id. Dry-run counts only.
@@ -53,6 +83,7 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
         client = client or WebmotorsClient()
         with db.session() as con:
             fams = [dict(r) for r in con.execute("SELECT family_id, brand, model FROM used_families")]
+            resolver = ingest.FamilyResolver(con)
         if families:
             wanted = set(families)
             fams = [f for f in fams if f["family_id"] in wanted]
@@ -67,6 +98,10 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
                     stats["inserted"] += len(rows)
                     stats["families"] += 1
                     continue
+                for row in rows:
+                    fid = _attribute_row(resolver, fam, row)
+                    if fid is not None:
+                        row["family_id"] = fid
                 res = ingest.ingest_listings(rows, replace_synthetic=True)
                 for k in ("inserted", "unmatched", "invalid", "duplicates"):
                     stats[k] += res.get(k, 0)

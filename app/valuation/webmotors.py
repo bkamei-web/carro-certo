@@ -26,19 +26,46 @@ class ReefAPIError(RuntimeError):
     """The aggregator is down, the key is missing/invalid, or the call was rejected."""
 
 
+# Catalog spellings Webmotors does not accept, mapped to the exact model the
+# ReefAPI makes_models action lists (probed 2026-12-06, 1 credit per call).
+# Keys are the catalog spelling upper-cased; values are the exact Webmotors
+# spelling, already upper-cased. The search sends make and model separately,
+# so a bare number ("5") is unambiguous there.
+_MODEL_MAP = {
+    # No separate Onix Plus model on Webmotors: the ONIX search returns hatch
+    # and sedan ads mixed as model ONIX. collect.py splits them back apart by
+    # trim text ("PLUS" -> sedan); without that split the sedan family would
+    # get nothing, because the ingest resolver matches "ONIX" to the hatch.
+    "ONIX PLUS": "ONIX",
+    "SW4": "HILUX SW4",
+    # A single CITY model on Webmotors: hatch and sedan come back mixed as
+    # model CITY. collect.py splits them by trim ("HATCH" -> hatchback).
+    "CITY HATCHBACK": "CITY",
+    "CITY SEDAN": "CITY",
+    # Omoda/Jaecoo are listed under bare numbers on Webmotors.
+    "OMODA 5": "5",
+    "OMODA 7": "7",
+    "JAECOO 5": "5",
+    "JAECOO 7": "7",
+}
+
+
 def normalize_model(model: str | None) -> str | None:
     """Model name as the ReefAPI Webmotors engine expects it.
 
     Webmotors rejects some catalog spellings with INVALID_PARAM — e.g. the
     Volkswagen 'UP!' must be sent as 'UP' (the '!' is a marketing spelling,
     not part of the model name on Webmotors). Strip whitespace and drop a
-    trailing '!' so one bad spelling cannot abort a whole collection run.
-    Returns None when nothing usable is left.
+    trailing '!', then apply the _MODEL_MAP above for catalog names that
+    differ from the Webmotors spelling. Returns None when nothing usable
+    is left.
     """
     if model is None:
         return None
     cleaned = model.strip().rstrip("!").strip()
-    return cleaned or None
+    if not cleaned:
+        return None
+    return _MODEL_MAP.get(cleaned.upper(), cleaned)
 
 
 def _key() -> str:

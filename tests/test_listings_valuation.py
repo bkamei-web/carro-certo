@@ -8,6 +8,7 @@ those families as used cars — and never touch the synthetic bootstrap.
 """
 import json
 import os
+import threading
 from datetime import date, timedelta
 
 import httpx
@@ -17,7 +18,7 @@ from fastapi.testclient import TestClient
 from app import config, db
 from app.main import app
 from app.valuation import engine, ingest, median, synthetic
-from app.valuation.collect import collect_once
+from app.valuation.collect import _attribute_row, collect_once
 from app.valuation.webmotors import ReefAPIError, WebmotorsClient, normalize, normalize_model
 
 TORO = "fiat-toro"
@@ -298,3 +299,160 @@ def test_collect_errors_when_every_family_fails(real_listings):
     with db.session() as con:
         run = con.execute("SELECT * FROM feed_runs WHERE id=?", (out["run_id"],)).fetchone()
         assert run["status"] == "error"
+
+
+# ---------- model-name mapping (makes_models spellings, probed 2026-12-06) ----------
+
+@pytest.mark.parametrize("catalog,expected", [
+    ("Onix Plus", "ONIX"),
+    ("SW4", "HILUX SW4"),
+    ("City Hatchback", "CITY"),
+    ("City Sedan", "CITY"),
+    ("Omoda 5", "5"),
+    ("Omoda 7", "7"),
+    ("Jaecoo 5", "5"),
+    ("Jaecoo 7", "7"),
+    ("Toro", "Toro"),       # unchanged names pass through
+    ("  up! ", "up"),       # trailing '!' still stripped first
+])
+def test_normalize_model_maps_catalog_names_to_webmotors(catalog, expected):
+    assert normalize_model(catalog) == expected
+
+
+def test_client_sends_mapped_model_spellings():
+    """SW4 goes out as HILUX SW4 and Omoda 5 as bare '5' (the exact makes_models spellings)."""
+    sent = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True, "data": {"listings": []}, "meta": {}})
+
+    client = WebmotorsClient(api_key="test-key",
+                             client=httpx.Client(transport=httpx.MockTransport(handler)))
+    client.search_listings("Toyota", "SW4")
+    assert sent["model"] == "HILUX SW4"
+    client.search_listings("Omoda", "Omoda 5")
+    assert sent["model"] == "5"
+    client.search_listings("Honda", "City Hatchback")
+    assert sent["model"] == "CITY"
+
+
+# ---------- shared-model attribution ----------
+
+def _resolver(real_listings):
+    with db.session() as con:
+        return ingest.FamilyResolver(con)
+
+
+def test_attribute_row_splits_onix_by_trim(real_listings):
+    resolver = _resolver(real_listings)
+    fam = {"family_id": "gm-onixplus", "brand": "Chevrolet", "model": "Onix Plus"}
+    sedan = {"brand": "Chevrolet", "model": "ONIX", "version": "1.0 Turbo Flex Plus LT Automático"}
+    hatch = {"brand": "Chevrolet", "model": "ONIX", "version": "1.0 Turbo Flex LT Automático"}
+    assert _attribute_row(resolver, fam, sedan) == "gm-onixplus"
+    assert _attribute_row(resolver, fam, hatch) == "gm-onix"
+    assert _attribute_row(resolver, fam, {"brand": "Chevrolet", "model": "ONIX", "version": ""}) is None
+
+
+def test_attribute_row_splits_city_by_trim(real_listings):
+    resolver = _resolver(real_listings)
+    fam = {"family_id": "auto-honda-city-hatchback", "brand": "Honda", "model": "City Hatchback"}
+    hatch = {"brand": "Honda", "model": "CITY", "version": "1.5 i-VTEC Flex Hatch EX CVT"}
+    sedan = {"brand": "Honda", "model": "CITY", "version": "1.5 EXL 16V Flex 4P Automático"}
+    assert _attribute_row(resolver, fam, hatch) == "auto-honda-city-hatchback"
+    assert _attribute_row(resolver, fam, sedan) == "auto-honda-city-sedan"
+    assert _attribute_row(resolver, fam, {"brand": "Honda", "model": "CITY", "version": ""}) is None
+
+
+def test_attribute_row_falls_back_to_searched_family_for_bare_models(real_listings):
+    resolver = _resolver(real_listings)
+    fam = {"family_id": "auto-omoda-omoda-5", "brand": "Omoda", "model": "Omoda 5"}
+    row = {"brand": "Omoda", "model": "5", "version": "1.5 TGDI HEV Prestige DHT"}
+    assert resolver.resolve("Omoda", "5") is None  # no alias matches a bare number
+    assert _attribute_row(resolver, fam, row) == "auto-omoda-omoda-5"
+
+
+def test_attribute_row_leaves_resolvable_rows_to_the_resolver(real_listings):
+    resolver = _resolver(real_listings)
+    fam = {"family_id": TORO, "brand": "Fiat", "model": "Toro"}
+    row = {"brand": "Fiat", "model": "Toro", "version": "Freedom 1.8 AT"}
+    assert _attribute_row(resolver, fam, row) is None
+
+
+class _NormalizingFakeClient:
+    """Mimics the real client: normalizes the requested model, then returns the
+    rows of that (normalized) model for the requested make."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def search_all(self, make, model=None, year_min=None, max_pages=3, page_size=50):
+        sent = normalize_model(model) if model else None
+        return [r for r in self.rows
+                if r["brand"].upper() == make.upper()
+                and (sent is None or r["model"].upper() == sent.upper())]
+
+
+_MAP_FAMILIES = ["gm-onix", "gm-onixplus", "tyt-sw4", "auto-honda-city-hatchback",
+                 "auto-honda-city-sedan", "auto-omoda-omoda-5", "auto-omoda-omoda-7",
+                 "auto-jaecoo-jaecoo-5", "auto-jaecoo-jaecoo-7"]
+
+_MAP_ROWS = [
+    ("WM-M1", "Chevrolet", "ONIX", "1.0 Turbo Flex Plus LT Automático", 115000, "gm-onixplus"),
+    ("WM-M2", "Chevrolet", "ONIX", "1.0 Turbo Flex LT Automático", 98000, "gm-onix"),
+    ("WM-M3", "Toyota", "HILUX SW4", "2.8 SRX Diesel", 320000, "tyt-sw4"),
+    ("WM-M4", "Honda", "CITY", "1.5 i-VTEC Flex Hatch EX CVT", 105000, "auto-honda-city-hatchback"),
+    ("WM-M5", "Honda", "CITY", "1.5 EXL 16V Flex 4P Automático", 108000, "auto-honda-city-sedan"),
+    ("WM-M6", "Omoda", "5", "1.5 TGDI HEV Prestige DHT", 175000, "auto-omoda-omoda-5"),
+    ("WM-M7", "Omoda", "7", "1.5 TGDI HEV Luxury DHT", 210000, "auto-omoda-omoda-7"),
+    ("WM-M8", "Jaecoo", "5", "1.6 Turbo Comfort", 165000, "auto-jaecoo-jaecoo-5"),
+    ("WM-M9", "Jaecoo", "7", "1.5 TGDI PHEV Luxury DHT", 230000, "auto-jaecoo-jaecoo-7"),
+]
+
+
+def test_collect_attributes_all_eight_mapped_families(real_listings):
+    rows = [{"source": "webmotors", "external_id": eid, "brand": b, "model": m, "version": ver,
+             "model_year": 2024, "km": 20000, "uf": "MG", "seller_type": "dealer",
+             "asking_price": p, "listed_on": "2026-11-12"}
+            for eid, b, m, ver, p, _ in _MAP_ROWS]
+    out = collect_once(families=_MAP_FAMILIES, client=_NormalizingFakeClient(rows))
+    assert out["status"] == "ok" and out["inserted"] == len(_MAP_ROWS)
+    assert out["families"] == len(_MAP_FAMILIES)
+    assert not out.get("failed_families")
+    with db.session() as con:
+        for eid, _b, _m, _ver, _p, fid in _MAP_ROWS:
+            n = con.execute(
+                "SELECT COUNT(*) FROM listings WHERE source='webmotors' AND external_id=? AND family_id=? AND synthetic=0",
+                (eid, fid)).fetchone()[0]
+            assert n == 1, (eid, fid)
+
+
+# ---------- collect endpoint: families param ----------
+
+def test_collect_endpoint_accepts_families_param(client, monkeypatch):
+    calls = {}
+
+    def fake_collect_once(families=None, dry_run=False, client=None):
+        calls["families"] = families
+        return {"run_id": 1, "status": "ok", "inserted": 0, "families": len(families or [])}
+
+    class _SyncThread:
+        def __init__(self, target=None, kwargs=None, daemon=None):
+            self._target, self._kwargs = target, kwargs or {}
+
+        def start(self):
+            self._target(**self._kwargs)
+
+    monkeypatch.setattr("app.valuation.collect.collect_once", fake_collect_once)
+    monkeypatch.setattr("threading.Thread", _SyncThread)
+    # In tests ADMIN_TOKEN is empty (no env var, no secrets.json entry), so the
+    # admin is disabled; give the app a token for this test only.
+    monkeypatch.setattr("app.main.ADMIN_TOKEN", "test-admin-token")
+    headers = {"X-Admin-Token": "test-admin-token"}
+    r = client.post("/api/admin/listings/collect?families=gm-onixplus,tyt-sw4", headers=headers)
+    assert r.status_code == 200
+    assert calls["families"] == ["gm-onixplus", "tyt-sw4"]
+    assert r.json()["families"] == ["gm-onixplus", "tyt-sw4"]
+    r = client.post("/api/admin/listings/collect", headers=headers)
+    assert r.status_code == 200
+    assert calls["families"] is None  # no param -> full run, unchanged behavior

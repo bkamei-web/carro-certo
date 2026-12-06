@@ -600,14 +600,20 @@ def admin_review(kind: Literal["offer", "bank_rate"], item_id: int, x: Review, x
 
 
 @app.post("/api/admin/listings/collect")
-def admin_listings_collect(x_admin_token: str = Header("")):
+def admin_listings_collect(families: str | None = None, x_admin_token: str = Header("")):
     """Starts the daily listings collection in the background (same job the Railway Cron runs
     with `python -m scripts.collect_listings`). The scheduled job itself is the Cron, not a
-    thread in this service, so it never runs twice on scaled replicas."""
+    thread in this service, so it never runs twice on scaled replicas.
+
+    `families` is an optional comma-separated list of family ids for a targeted
+    re-run (e.g. just the families a fix touched, instead of paying for a full
+    collection); without it the run covers every family.
+    """
     _auth(x_admin_token)
     from .valuation import collect as listings_collect
-    threading.Thread(target=listings_collect.collect_once, daemon=True).start()
-    return {"started": True, "job": "scripts/collect_listings.py"}
+    wanted = [f.strip() for f in families.split(",") if f.strip()] if families else None
+    threading.Thread(target=listings_collect.collect_once, kwargs={"families": wanted}, daemon=True).start()
+    return {"started": True, "job": "scripts/collect_listings.py", "families": wanted}
 
 
 @app.post("/api/admin/offers/crawl")
