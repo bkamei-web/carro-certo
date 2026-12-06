@@ -239,3 +239,12 @@ def test_dealer_network_by_brand_and_state():
     assert n["pontos"] and n["uf"]["pontos"] >= 1 and n["uf"]["na_cidade"] is True
     assert extras.network("BYD", "MT", "Sorriso")["uf"]["na_cidade"] is False
     assert extras.network("Chevrolet")["nivel"] == "ampla" and extras.network("Fiat")["pontos"] is None
+
+
+def test_municipios_ibge():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    mg = c.get("/api/municipios/mg").json()
+    assert "Belo Horizonte" in mg and len(mg) == 853
+    assert c.get("/api/municipios/XX").status_code == 404

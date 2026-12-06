@@ -139,6 +139,20 @@ def catalog(body: str | None = None, fuel: str | None = None, brand: str | None 
     return {"as_of": AS_OF, "count": len(out), "items": out}
 
 
+@functools.lru_cache(maxsize=1)
+def _municipios():
+    return json.loads((ROOT / "data" / "municipios_ibge.json").read_text(encoding="utf-8"))["municipios"]
+
+
+@app.get("/api/municipios/{uf}")
+def municipios(uf: str):
+    """Official list of municipalities of a state (IBGE), so the buyer picks a city instead of typing one."""
+    lst = _municipios().get(uf.upper())
+    if lst is None:
+        raise HTTPException(404, "UF desconhecida")
+    return lst
+
+
 @app.get("/api/used/families")
 def used_families():
     with db.session() as con:

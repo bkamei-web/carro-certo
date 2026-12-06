@@ -75,6 +75,7 @@ main{display:flex;flex-direction:column;gap:14px;min-width:0}
 .hint{font-size:.78rem;color:var(--muted)}
 .inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow:hidden}
 .inp:focus-within{border-color:var(--ink)}
+.inp:has(input[aria-invalid="true"]){border-color:var(--warn)}
 .inp span{padding:0 10px;color:var(--muted);font-size:.85rem;white-space:nowrap}
 .inp input,.inp select{flex:1;min-width:0;border:0;background:transparent;padding:9px 10px;font:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
 .inp input:focus,.inp select:focus{outline:none}
@@ -381,6 +382,11 @@ function queue(full){clearTimeout(busy);busy=setTimeout(async()=>{await simulate
 /* ---------- UI helpers ---------- */
 const fid=k=>'f-'+k.replace(/\./g,'-');
 function numIn(k,label,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp">${o.pre?`<span>${o.pre}</span>`:''}<input id="${fid(k)}" type="number" inputmode="decimal" data-k="${k}" value="${v??''}"${o.ph!=null?` placeholder="${o.ph}"`:''} step="${o.step||1}" min="${o.min??0}"${o.max!=null?` max="${o.max}"`:''}>${o.suf?`<span>${o.suf}</span>`:''}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
+const CID={},semAc=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+async function loadCid(uf){if(!uf||CID[uf])return CID[uf];try{const r=await fetch(API+'/municipios/'+uf);if(r.ok)CID[uf]=await r.json();}catch(e){}return CID[uf];}
+function cidMatch(uf,v){const L=CID[uf];if(!L)return null;const n=semAc(v);if(!n)return'';return L.find(c=>semAc(c)===n)??null;}
+function cityIn(k,label,o={}){const uf=k.startsWith('ped.')?(S.ped.uf||S.p.uf):S.p.uf;const L=CID[uf];if(!L)loadCid(uf).then(x=>{if(x){const dl=document.getElementById('dl-'+uf);if(dl&&!dl.children.length)dl.innerHTML=x.map(c=>`<option value="${esc(c)}"></option>`).join('');}});
+ return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><input id="${fid(k)}" type="text" data-city="${k}" data-uf="${uf}" list="dl-${uf}" autocomplete="off" value="${esc(get(k))}" placeholder="${o.ph||'Comece a digitar e escolha na lista'}"></div><datalist id="dl-${uf}">${(L||[]).map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist><span class="hint" id="msg-${fid(k)}" role="status">${o.hint||''}</span></div>`;}
 function txtIn(k,label,o={}){return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><input id="${fid(k)}" type="text" data-k="${k}" value="${esc(get(k))}" placeholder="${o.ph||''}"></div></div>`;}
 function sel(k,label,opts,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><select id="${fid(k)}" data-k="${k}"${o.full?' data-full':''}>${opts.map(([val,l])=>`<option value="${esc(val)}"${String(val)===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function chips(k,opts,o={}){const v=get(k);return`<div class="field"><span class="lbl">${o.label||''}</span><div class="chips" role="group" aria-label="${o.label||''}">${opts.map(([val,l])=>{const on=o.multi?v.includes(val):String(v)===String(val);return`<button type="button" class="chip" aria-pressed="${on}" data-chip="${k}" data-v="${val}"${o.multi?' data-multi':''}${o.num?' data-num':''}>${l}</button>`;}).join('')}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
@@ -414,7 +420,7 @@ ${p.comprador==='cnpj'?`${chips('p.regime',[['mei','MEI'],['simples','Simples Na
 <div class="fields">${numIn('p.vd','Desconto de venda direta que a concessionária cotou para esta versão',{suf:'%',step:.5,hint:'Varia de 2,5% a 30% conforme montadora e modelo; CNPJ comum comprando um carro costuma conseguir de 5% a 12%, e as faixas altas são de frotistas e de alguns modelos. Deixe 0 se ainda não cotou'})}</div>
 <p class="hint">${p.regime==='real'?'No Lucro Real, a empresa abate do lucro a depreciação do carro (20% ao ano), IPVA, seguro, revisões, energia, juros ou a mensalidade da assinatura: até 34% de IR e CSLL. O app já desconta isso na comparação.':'No '+({mei:'MEI',simples:'Simples Nacional',presumido:'Lucro Presumido'}[p.regime])+', o carro não reduz impostos: o ganho do CNPJ é o desconto de venda direta. Confirme com o seu contador.'}</p>`:''}
 </section><section class="card"><header><h2>Onde e como você roda</h2><p>Define consumo, IPVA e o risco que a seguradora enxerga.</p></header>
-<div class="fields">${sel('p.uf','Estado (UF)',UFS.map(u=>[u,u]))}${txtIn('p.cidade','Sua cidade',{ph:'Para achar concessionárias perto'})}${numIn('p.kmMes','Quanto você roda por mês',{suf:'km',step:100,hint:'Média no Brasil: 1.000 a 1.300 km'})}</div>
+<div class="fields">${sel('p.uf','Estado (UF)',UFS.map(u=>[u,u]))}${cityIn('p.cidade','Sua cidade',{hint:'Usada para achar as concessionárias perto de você.'})}${numIn('p.kmMes','Quanto você roda por mês',{suf:'km',step:100,hint:'Média no Brasil: 1.000 a 1.300 km'})}</div>
 ${chips('p.reg',[['capital','Capital ou região metropolitana'],['interior','Interior']],{label:'Região'})}
 ${chips('p.uso',[['cidade','Mais cidade'],['misto','Cidade e estrada'],['estrada','Mais estrada'],['terra','Estrada de terra / rural']],{label:'Tipo de uso'})}
 </section>`;}
@@ -633,7 +639,7 @@ function oCustos(){const c=R.car,C=R.costs,m=C.monthly,t=C.tco,sg=C.insurance,f=
 function fPedido(){if(!S.ped.cidade&&S.p.cidade)S.ped.cidade=S.p.cidade;const P=S.ped,ev=R&&R.car&&['Elétrico','Híbrido plug-in'].includes(R.car.fuel_label);
  if(S.pedido)return`<section class="callout good"><b>Você já tem um pedido em andamento.</b><p>Acompanhe o aceite da concessionária e os próximos passos no painel.</p><div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><a class="btn acc" href="/pedido/${encodeURIComponent(S.pedido)}">Abrir meu pedido</a><button class="btn ghost" data-newped>Fazer outro pedido</button></div></section>`;
  return`<section class="card"><header><h2>Seus dados para o pedido</h2><p>Só vão para a concessionária depois que ela aceitar o preço e a troca.</p></header>
-<div class="fields">${txtIn('ped.nome','Nome',{ph:'Como você quer ser chamado'})}${txtIn('ped.contato','WhatsApp com DDD ou e-mail',{ph:`(${({AC:68,AL:82,AP:96,AM:92,BA:71,CE:85,DF:61,ES:27,GO:62,MA:98,MT:65,MS:67,MG:31,PA:91,PB:83,PR:41,PE:81,PI:86,RJ:21,RN:84,RS:51,RO:69,RR:95,SC:48,SP:11,SE:79,TO:63})[S.p.uf]||11}) 99999-9999`})}${txtIn('ped.cidade','Cidade',{ph:'Para achar a concessionária mais perto'})}
+<div class="fields">${txtIn('ped.nome','Nome',{ph:'Como você quer ser chamado'})}${txtIn('ped.contato','WhatsApp com DDD ou e-mail',{ph:`(${({AC:68,AL:82,AP:96,AM:92,BA:71,CE:85,DF:61,ES:27,GO:62,MA:98,MT:65,MS:67,MG:31,PA:91,PB:83,PR:41,PE:81,PI:86,RJ:21,RN:84,RS:51,RO:69,RR:95,SC:48,SP:11,SE:79,TO:63})[S.p.uf]||11}) 99999-9999`})}${cityIn('ped.cidade','Cidade',{hint:'A concessionária mais perto dessa cidade recebe a reserva.'})}
 ${R&&R.cnpj?(R.cnpj.rural?txtIn('ped.doc','Inscrição estadual de produtor rural',{ph:'Só números'}):txtIn('ped.doc',R.cnpj.regime==='mei'?'CNPJ do MEI':'CNPJ da empresa',{ph:'00.000.000/0000-00'})+txtIn('ped.razao','Razão social',{ph:'Como está no cartão CNPJ'})):''}</div>
 ${R&&R.cnpj?`<div class="callout"><b>Documentos que a montadora costuma pedir na ${esc(R.cnpj.rotulo.charAt(0).toLowerCase()+R.cnpj.rotulo.slice(1))}</b><ul class="why">${R.cnpj.documentos.map(d=>`<li>${esc(d)}</li>`).join('')}</ul></div>`:''}
 ${S.u.tem&&R&&R.used?`<label class="tog"><input type="checkbox" data-k="ped.troca" id="f-ped-troca"${R.used.chosen==='dealer_tradein'?' checked':''}> Dar meu usado na troca para a concessionária, pelo valor calculado (sujeito a vistoria)</label>`:''}
@@ -848,7 +854,12 @@ function refresh(){renderBanner();const s=STEPS[S.step]||STEPS[0];if(!R)return;
  renderAside();}
 
 document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.dataset)return;if(d.dataset.adv!=null){S.ui.adv[d.dataset.adv]=d.open;save();}if(d.dataset.cat!=null){S.ui.cat=d.open;save();}if(d.dataset.part!=null){(S.ui.open||(S.ui.open={}))[d.dataset.part]=d.open;save();}},true);
-document.addEventListener('input',ev=>{const el=ev.target;
+document.addEventListener('change',async ev=>{const el=ev.target,k=el.dataset&&el.dataset.city;if(!k)return;const uf=el.dataset.uf;await loadCid(uf);
+ const m=cidMatch(uf,el.value),msg=document.getElementById('msg-'+el.id);
+ if(m===null){el.setAttribute('aria-invalid','true');if(msg){msg.textContent=`Não achamos "${el.value}" em ${uf}. Escolha uma cidade da lista.${get(k)?` Continua valendo ${get(k)}.`:''}`;msg.style.color='var(--warn)';}return;}
+ el.removeAttribute('aria-invalid');el.value=m;if(msg){msg.textContent=m?`${m} (${uf})`:'';msg.style.color='';}
+ if(get(k)===m)return;set(k,m);if(k==='p.cidade'&&!S.ped.cidade)S.ped.cidade=m;save();if(k.startsWith('p.'))queue(false);});
+document.addEventListener('input',ev=>{const el=ev.target;if(el.dataset&&el.dataset.city)return;
  if(el.dataset.flt!=null){S.flt[el.dataset.flt]=el.value;save();const pos=el.selectionStart;refresh();const n=document.getElementById(el.id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}return;}
  const k=el.dataset.k;if(!k)return;
  let v=el.type==='checkbox'?el.checked:el.type==='number'?parseFloat(el.value):el.value;
@@ -857,7 +868,7 @@ document.addEventListener('input',ev=>{const el=ev.target;
  set(k,v);
  if(k==='ped.troca'){S.u.canal=v?'dealer_tradein':(R.used&&R.used.recommended==='dealer_tradein'?'private_sale':null);save();queue(true);return;}
  if(k.startsWith('ped.')){save();return;}
- if(k==='p.uf')S.c.ipva=null;
+ if(k==='p.uf'){S.c.ipva=null;loadCid(v).then(()=>{if(S.p.cidade&&cidMatch(v,S.p.cidade)===null){S.p.cidade='';save();render();}});}
  if(['u.brand','u.family_id','u.ano','u.placa'].includes(k)&&S.u.verificado){Object.assign(S.u,{verificado:false,rep:null,hist:'nenhum',debitos:0,roubo:false});}
  if(k==='u.brand'){const f=FAM.find(x=>x.brand===v);S.u.family_id=f.family_id;S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
  if(k==='u.family_id'){const f=FAM.find(x=>x.family_id===v);S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
