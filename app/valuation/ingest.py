@@ -105,7 +105,10 @@ def ingest_listings(rows: Iterable[dict], synthetic=False, replace_synthetic=Fal
                 r = {"source": raw["source"], "external_id": str(raw.get("external_id") or ""), "family_id": fid,
                      "version_text": raw.get("version", ""), "model_year": int(raw["model_year"]), "km": int(float(raw["km"])),
                      "uf": raw["uf"].upper(), "seller_type": raw["seller_type"], "asking_price": float(raw["asking_price"]),
-                     "listed_on": raw["listed_on"], "delisted_on": raw.get("delisted_on") or None, "synthetic": int(synthetic)}
+                     "listed_on": raw["listed_on"], "delisted_on": raw.get("delisted_on") or None, "synthetic": int(synthetic),
+                     # Feeds without a condition (CSV imports) are used-car feeds; the
+                     # Webmotors client always sets "new"/"used" from the ad itself.
+                     "condition": (raw.get("condition") or "used")}
             except (KeyError, ValueError, TypeError):
                 # int(float(None)) is TypeError, not ValueError: one bad row
                 # (e.g. km None) used to abort the whole family's batch.
@@ -115,9 +118,9 @@ def ingest_listings(rows: Iterable[dict], synthetic=False, replace_synthetic=Fal
                 stats["invalid"] += 1
                 continue
             cur = con.execute("""INSERT OR IGNORE INTO listings (source, external_id, family_id, version_text, model_year, km, uf,
-                                 seller_type, asking_price, listed_on, delisted_on, synthetic)
+                                 seller_type, asking_price, listed_on, delisted_on, synthetic, condition)
                                  VALUES (:source,:external_id,:family_id,:version_text,:model_year,:km,:uf,:seller_type,
-                                 :asking_price,:listed_on,:delisted_on,:synthetic)""", r)
+                                 :asking_price,:listed_on,:delisted_on,:synthetic,:condition)""", r)
             stats["inserted" if cur.rowcount else "duplicates"] += 1
             covered.add(fid)
         if replace_synthetic and not synthetic:
@@ -157,20 +160,40 @@ def ingest_transactions(rows: Iterable[dict], synthetic=False, replace_synthetic
 
 
 def market_coverage() -> dict:
-    """How much of the market data is real (partner feeds, user reports) versus the simulated bootstrap."""
+    """How much of the market data is real (partner feeds, user reports) versus the simulated bootstrap.
+
+    The listings counts are used cars only: 0 km rows (condition='new') are excluded
+    and reported separately under "novos_0km", so a 0 km sweep never inflates the
+    used-car coverage. Legacy rows (condition NULL) count as used, as before.
+    """
+    # Used-car rows only: NULL (legacy) or anything but 'new'.
+    USED = "(condition IS NULL OR condition <> 'new')"
     with db.session() as con:
         out = {}
         for t in ("listings", "transactions"):
-            real, sim = con.execute(f"SELECT COALESCE(SUM(synthetic=0),0), COALESCE(SUM(synthetic=1),0) FROM {t}").fetchone()
-            fam = con.execute(f"SELECT COUNT(DISTINCT family_id) FROM {t} WHERE synthetic=0").fetchone()[0]
-            srcs = [dict(r) for r in con.execute(f"SELECT source, COUNT(*) n FROM {t} WHERE synthetic=0 GROUP BY source ORDER BY n DESC")]
+            if t == "listings":
+                real, sim = con.execute(
+                    f"SELECT COALESCE(SUM(synthetic=0),0), COALESCE(SUM(synthetic=1),0) FROM {t} WHERE {USED}").fetchone()
+                fam = con.execute(f"SELECT COUNT(DISTINCT family_id) FROM {t} WHERE synthetic=0 AND {USED}").fetchone()[0]
+                srcs = [dict(r) for r in con.execute(
+                    f"SELECT source, COUNT(*) n FROM {t} WHERE synthetic=0 AND {USED} GROUP BY source ORDER BY n DESC")]
+            else:
+                real, sim = con.execute(f"SELECT COALESCE(SUM(synthetic=0),0), COALESCE(SUM(synthetic=1),0) FROM {t}").fetchone()
+                fam = con.execute(f"SELECT COUNT(DISTINCT family_id) FROM {t} WHERE synthetic=0").fetchone()[0]
+                srcs = [dict(r) for r in con.execute(f"SELECT source, COUNT(*) n FROM {t} WHERE synthetic=0 GROUP BY source ORDER BY n DESC")]
             out[t] = {"reais": real, "simulados": sim, "familias_com_dado_real": fam, "fontes": srcs}
         out["familias"] = con.execute("SELECT COUNT(*) FROM used_families").fetchone()[0]
+        n0, f0 = con.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT family_id) FROM listings WHERE synthetic=0 AND condition='new'").fetchone()
+        out["novos_0km"] = {"reais": n0, "familias_com_dado_real": f0}
         try:
-            last = con.execute("SELECT * FROM feed_runs ORDER BY id DESC LIMIT 1").fetchone()
+            last = con.execute("SELECT * FROM feed_runs WHERE source='webmotors' ORDER BY id DESC LIMIT 1").fetchone()
             out["ultima_coleta"] = dict(last) if last else None
+            last0 = con.execute("SELECT * FROM feed_runs WHERE source='webmotors-0km' ORDER BY id DESC LIMIT 1").fetchone()
+            out["ultima_coleta_0km"] = dict(last0) if last0 else None
         except Exception:
             out["ultima_coleta"] = None
+            out["ultima_coleta_0km"] = None
         names = {r["family_id"]: f"{r['brand']} {r['model']}" for r in con.execute("SELECT family_id, brand, model FROM used_families")}
     from .depreciation import measured
     out["depreciacao_medida"] = [{"modelo": names.get(k, k), "perda_ano": v["dep_rate"], "anuncios": v["n"]}

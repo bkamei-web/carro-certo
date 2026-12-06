@@ -14,11 +14,14 @@ CREATE TABLE IF NOT EXISTS used_families (
   family_id TEXT PRIMARY KEY, brand TEXT, model TEXT, body TEXT, first_year INTEGER, last_year INTEGER,
   ref_new_price REAL, dep_rate REAL, brand_origin TEXT, aliases TEXT, fipe_code TEXT);
 -- Asking prices from classifieds / dealer stock feeds. delisted_on = proxy for sale.
+-- condition: 'new' (0 km) or 'used'; NULL = legacy rows collected before the column
+-- existed. The used-car medians treat NULL as used (legacy behaviour, unchanged);
+-- only rows explicitly marked 'new' are excluded.
 CREATE TABLE IF NOT EXISTS listings (
   id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, external_id TEXT, family_id TEXT NOT NULL,
   version_text TEXT, model_year INTEGER NOT NULL, km INTEGER NOT NULL, uf TEXT NOT NULL,
   seller_type TEXT NOT NULL CHECK (seller_type IN ('private','dealer')), asking_price REAL NOT NULL,
-  listed_on TEXT NOT NULL, delisted_on TEXT, synthetic INTEGER DEFAULT 0,
+  listed_on TEXT NOT NULL, delisted_on TEXT, synthetic INTEGER DEFAULT 0, condition TEXT,
   UNIQUE(source, external_id));
 CREATE INDEX IF NOT EXISTS ix_listings_family ON listings(family_id, model_year);
 CREATE INDEX IF NOT EXISTS ix_listings_family_uf ON listings(family_id, uf, listed_on);
@@ -130,6 +133,9 @@ def init_db():
         cols = [r[1] for r in con.execute("PRAGMA table_info(used_families)")]
         if cols and "fipe_code" not in cols:
             con.execute("ALTER TABLE used_families ADD COLUMN fipe_code TEXT")
+        lcols = [r[1] for r in con.execute("PRAGMA table_info(listings)")]
+        if lcols and "condition" not in lcols:
+            con.execute("ALTER TABLE listings ADD COLUMN condition TEXT")
         load_reference_data(con)
         add_missing_families(con)
         n = con.execute("SELECT COUNT(*) FROM listings").fetchone()[0]

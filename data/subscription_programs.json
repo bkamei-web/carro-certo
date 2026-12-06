@@ -57,6 +57,27 @@
       "fonte": "https://assinatura.localiza.com/carros"
     },
     {
+      "id": "unidas_livre",
+      "nome": "Unidas Livre",
+      "tipo": "locadora",
+      "marcas": [
+        "BYD",
+        "Chevrolet",
+        "Fiat",
+        "Ford",
+        "GWM",
+        "Hyundai",
+        "Jeep",
+        "Nissan",
+        "Ram",
+        "Renault",
+        "Volkswagen"
+      ],
+      "url": "https://livre.com.br/",
+      "como": "Escolha o modelo na home; envie seus dados e a Unidas entra em contato.",
+      "fonte": "https://livre.com.br/"
+    },
+    {
       "id": "porto_carrofacil",
       "nome": "Porto Carro Fácil",
       "tipo": "locadora",

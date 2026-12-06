@@ -644,7 +644,9 @@ def admin_review(kind: Literal["offer", "bank_rate"], item_id: int, x: Review, x
 
 
 @app.post("/api/admin/listings/collect")
-def admin_listings_collect(families: str | None = None, x_admin_token: str = Header("")):
+def admin_listings_collect(families: str | None = None, condition: str | None = None,
+                           year_min: int | None = None, year_max: int | None = None,
+                           x_admin_token: str = Header("")):
     """Starts the daily listings collection in the background (same job the Railway Cron runs
     with `python -m scripts.collect_listings`). The scheduled job itself is the Cron, not a
     thread in this service, so it never runs twice on scaled replicas.
@@ -652,13 +654,23 @@ def admin_listings_collect(families: str | None = None, x_admin_token: str = Hea
     `families` is an optional comma-separated list of family ids for a targeted
     re-run (e.g. just the families a fix touched, instead of paying for a full
     collection); without it the run covers every family.
+
+    `condition=new` runs the 0 km mode instead: only new-car ads, years 2026-2027
+    by default (override with year_min/year_max), stored with condition='new'
+    under source 'webmotors-0km'. It never mixes with the used-car medians and
+    never purges the synthetic used-car bootstrap.
     """
     _auth(x_admin_token)
     from .valuation import collect as listings_collect
     wanted = [f.strip() for f in families.split(",") if f.strip()] if families else None
-    if not _run_background("listings-collect", listings_collect.collect_once, families=wanted):
+    if condition is not None and condition not in ("new", "used"):
+        raise HTTPException(400, "condition deve ser 'new' ou 'used'")
+    if not _run_background("listings-collect", listings_collect.collect_once,
+                           families=wanted, condition=condition,
+                           year_min=year_min, year_max=year_max):
         raise HTTPException(409, "Coleta de anúncios já em andamento")
-    return {"started": True, "job": "scripts/collect_listings.py", "families": wanted}
+    return {"started": True, "job": "scripts/collect_listings.py", "families": wanted,
+            "condition": condition or "used"}
 
 
 @app.post("/api/admin/listings/reattribute")

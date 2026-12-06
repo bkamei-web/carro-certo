@@ -33,7 +33,10 @@ DEALER_ASK_PREMIUM = 0.08  # dealer asking prices run ~8% above private ones (CH
 
 
 def _today(con) -> date:
-    row = con.execute("SELECT MAX(listed_on) FROM listings").fetchone()[0]
+    # "Today" for the freshness window is the newest used-car ad: 0 km rows must
+    # not extend it (same exclusion as the median query below).
+    row = con.execute("SELECT MAX(listed_on) FROM listings WHERE synthetic=0 "
+                      "AND (condition IS NULL OR condition <> 'new')").fetchone()[0]
     return date.fromisoformat(row) if row else date.today()
 
 
@@ -53,8 +56,12 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
         if not fam:
             raise KeyError(family_id)
         today = _today(con)
+        # Used-car valuation: 0 km ads (condition='new') are never in the sample.
+        # Legacy rows (condition NULL) count as used, so this changes nothing for
+        # data collected before the column existed.
         rows = [dict(r) for r in con.execute(
-            "SELECT * FROM listings WHERE family_id=? AND synthetic=0 AND model_year=?",
+            "SELECT * FROM listings WHERE family_id=? AND synthetic=0 AND model_year=? "
+            "AND (condition IS NULL OR condition <> 'new')",
             (family_id, model_year))]
     region = REGION.get(uf, "SE")
     region_ufs = {u for u, r in REGION.items() if r == region}

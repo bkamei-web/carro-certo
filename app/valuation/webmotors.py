@@ -82,12 +82,16 @@ def normalize(raw: dict) -> dict | None:
         seller = raw.get("seller") or {}
         uf = (seller.get("state_code") or "").upper()
         seller_type = "dealer" if seller.get("is_dealer") else "private"
+        # The search row carries the condition twice (docs): `condition` ("new"/"used")
+        # and the boolean `condition_new`. A 0 km ad is labelled "new" so the
+        # used-car medians can exclude it; anything else is a used ad.
+        is_new = bool(raw.get("condition_new")) or str(raw.get("condition") or "").lower() == "new"
         row = {"source": "webmotors", "external_id": str(raw["listing_id"]),
                "brand": raw["make"], "model": raw["model"], "version": raw.get("trim") or "",
                "model_year": int(raw["year_model"]), "km": int(raw["mileage_km"]), "uf": uf,
                "seller_type": seller_type, "asking_price": float(raw["price"]),
                "listed_on": (raw.get("created_at") or "")[:10],
-               "delisted_on": None}
+               "delisted_on": None, "condition": "new" if is_new else "used"}
     except (KeyError, TypeError, ValueError):
         return None
     # created_at is copied verbatim above, so a non-ISO date ("2026/11/01")
@@ -136,8 +140,16 @@ class WebmotorsClient:
 
     def search_listings(self, make: str, model: str | None = None, year_min: int | None = None,
                         year_max: int | None = None, state: str | None = None,
-                        page: int = 1, page_size: int = 50) -> tuple[list[dict], dict]:
-        """One page of live Webmotors ads. Returns (normalized rows, meta with total_results/pagination)."""
+                        page: int = 1, page_size: int = 50, condition: str | None = None) -> tuple[list[dict], dict]:
+        """One page of live Webmotors ads. Returns (normalized rows, meta with total_results/pagination).
+
+        `condition` is the ReefAPI enum "new" (0 km) / "used" (seminovos/usados); omitted it
+        returns both. The 0 km collector passes "new"; the used collector omits it, so its
+        behaviour is unchanged, and any 0 km ad it happens to return is still labelled
+        condition="new" by normalize() and excluded from the used medians.
+        """
+        if condition is not None and condition not in ("new", "used"):
+            raise ReefAPIError(f"condition inválido: {condition!r} (use 'new' ou 'used')")
         payload: dict = {"page": page, "page_size": page_size, "make": make.upper()}
         model = normalize_model(model)
         if model:
@@ -148,16 +160,20 @@ class WebmotorsClient:
             payload["year_max"] = year_max
         if state:
             payload["state"] = state.upper()
+        if condition:
+            payload["condition"] = condition
         body = self._post(SEARCH_PATH, payload)
         rows = [r for raw in (body.get("data") or {}).get("listings", []) if (r := normalize(raw))]
         return rows, body.get("meta") or {}
 
     def search_all(self, make: str, model: str | None = None, year_min: int | None = None,
-                   year_max: int | None = None, max_pages: int = 3, page_size: int = 50) -> list[dict]:
+                   year_max: int | None = None, max_pages: int = 3, page_size: int = 50,
+                   condition: str | None = None) -> list[dict]:
         """All pages up to max_pages for one make/model (bounded: each page costs 1-2 credits)."""
         out: list[dict] = []
         for page in range(1, max_pages + 1):
-            rows, meta = self.search_listings(make, model, year_min, year_max, page=page, page_size=page_size)
+            rows, meta = self.search_listings(make, model, year_min, year_max, page=page, page_size=page_size,
+                                              condition=condition)
             out.extend(rows)
             pagination = (meta or {}).get("pagination") or {}
             if not pagination.get("has_more"):

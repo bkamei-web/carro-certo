@@ -146,7 +146,8 @@ def test_background_jobs_reject_concurrent_runs(client, monkeypatch):
     monkeypatch.setattr(app.main, "ADMIN_TOKEN", "test-token")
     started = threading.Event()
 
-    def slow_collect(families=None, dry_run=False, client=None):
+    def slow_collect(families=None, dry_run=False, client=None, condition=None,
+                     year_min=None, year_max=None):
         started.set()
         time.sleep(1.5)
 

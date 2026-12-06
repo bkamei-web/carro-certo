@@ -38,7 +38,9 @@ CHANNEL_LABEL = {"private_sale": "Venda para particular", "dealer_tradein": "Tro
 
 
 def _today(con) -> date:
-    row = con.execute("SELECT MAX(listed_on) FROM listings").fetchone()[0]
+    # Newest used-car ad (0 km rows must not extend the freshness window).
+    row = con.execute("SELECT MAX(listed_on) FROM listings "
+                      "WHERE (condition IS NULL OR condition <> 'new')").fetchone()[0]
     return date.fromisoformat(row) if row else date.today()
 
 
@@ -111,10 +113,12 @@ def _fit_cached(family_id: str, data_version: int) -> Fit | None:
             return None
         today = _today(con)
         refs = {r["family_id"]: r["ref_new_price"] for r in con.execute("SELECT family_id, ref_new_price FROM used_families")}
-        rows = con.execute("SELECT * FROM listings WHERE family_id=?", (family_id,)).fetchall()
+        rows = con.execute("SELECT * FROM listings WHERE family_id=? "
+                           "AND (condition IS NULL OR condition <> 'new')", (family_id,)).fetchall()
         fit = _fit_rows(rows, refs.get, today, "family") if len(rows) >= MIN_FAMILY_N else None
         if fit is None:  # fallback: same body type, all families, prices relative to each ref_new_price
-            rows = con.execute("SELECT l.* FROM listings l JOIN used_families f USING(family_id) WHERE f.body=?",
+            rows = con.execute("SELECT l.* FROM listings l JOIN used_families f USING(family_id) WHERE f.body=? "
+                               "AND (l.condition IS NULL OR l.condition <> 'new')",
                                (fam["body"],)).fetchall()
             fit = _fit_rows(rows, refs.get, today, f"pooled:{fam['body']}")
         return fit
@@ -258,7 +262,8 @@ def market_stats(family_id: str):
             # by the endpoint instead of 500ing on fam["brand"] below.
             raise KeyError(family_id)
         rows = con.execute("""SELECT model_year, COUNT(*) n, AVG(asking_price) avg_ask, AVG(km) avg_km
-                              FROM listings WHERE family_id=? GROUP BY model_year ORDER BY model_year""", (family_id,)).fetchall()
+                              FROM listings WHERE family_id=? AND (condition IS NULL OR condition <> 'new')
+                              GROUP BY model_year ORDER BY model_year""", (family_id,)).fetchall()
     return {"family_id": family_id, "brand": fam["brand"], "model": fam["model"],
             "by_year": [dict(r) for r in rows],
             "monthly_trend_pct": round(fit.monthly_trend * 100, 2) if fit else None,

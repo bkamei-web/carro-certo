@@ -6,6 +6,12 @@ the catalog — fetches each family from the ReefAPI Webmotors engine and ingest
 with replace_synthetic=True, so real ads replace the simulated bootstrap family by
 family. Every run is recorded in feed_runs, success or failure; a failed run never
 writes a valuation and never falls back to synthetic data.
+
+0 km mode (`condition="new"`, years 2026-2027, `python -m scripts.collect_listings
+--condition new`): the same search with the ReefAPI `condition` filter, stored in the
+same listings table with condition='new' (source 'webmotors-0km' in feed_runs). A 0 km
+run never purges synthetic rows — those are the used-car bootstrap — and the used-car
+medians exclude condition='new', so the two markets never mix.
 """
 from __future__ import annotations
 import json
@@ -128,17 +134,24 @@ def _attribute_row(resolver, fam, row):
 
 
 def collect_once(families: list[str] | None = None, dry_run: bool = False,
-                 client: WebmotorsClient | None = None) -> dict:
+                 client: WebmotorsClient | None = None, condition: str | None = None,
+                 year_min: int | None = None, year_max: int | None = None) -> dict:
     """One collection pass. Returns the ingest stats plus the feed_runs id. Dry-run counts only.
 
-    One family failing (e.g. the aggregator rejecting its model name) no longer
+    `condition`: None (default, the used run — no filter, behaviour unchanged) or
+    "new" for the 0 km mode (years 2026-2027 by default, from scope["zero_km"]).
+    A 0 km run is recorded under source 'webmotors-0km' and never purges synthetic
+    rows. One family failing (e.g. the aggregator rejecting its model name) no longer
     aborts the whole run: the failure is recorded and the remaining families
     still run. The run is 'error' only when no family succeeded, or when a
     fatal error happens outside the per-family loop."""
+    if condition is not None and condition not in ("new", "used"):
+        raise ValueError(f"condition inválido: {condition!r} (use 'new', 'used' ou None)")
     scope = load_scope()
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     stats: dict = {"inserted": 0, "unmatched": 0, "invalid": 0, "duplicates": 0, "families": 0}
     failed_families: list[dict] = []
+    source = "webmotors-0km" if condition == "new" else "webmotors"
     try:
         client = client or WebmotorsClient()
         with db.session() as con:
@@ -147,13 +160,19 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
         if families:
             wanted = set(families)
             fams = [f for f in fams if f["family_id"] in wanted]
-        year_min = scope.get("year_min", REF_YEAR - 5)
+        if condition == "new":
+            zk = scope.get("zero_km", {}) or {}
+            year_min = year_min if year_min is not None else int(zk.get("year_min", REF_YEAR))
+            year_max = year_max if year_max is not None else int(zk.get("year_max", REF_YEAR + 1))
+        else:
+            year_min = year_min if year_min is not None else scope.get("year_min", REF_YEAR - 5)
+            year_max = year_max if year_max is not None else scope.get("year_max")
         page_size = int(scope.get("page_size", 100))
         max_pages = int(scope.get("max_pages_per_family", 3))
         for fam in fams:
             try:
-                rows = client.search_all(fam["brand"], fam["model"], year_min=year_min,
-                                         max_pages=max_pages, page_size=page_size)
+                rows = client.search_all(fam["brand"], fam["model"], year_min=year_min, year_max=year_max,
+                                         max_pages=max_pages, page_size=page_size, condition=condition)
                 if dry_run:
                     stats["inserted"] += len(rows)
                     stats["families"] += 1
@@ -162,7 +181,7 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
                     fid = _attribute_row(resolver, fam, row)
                     if fid is not None:
                         row["family_id"] = fid
-                res = ingest.ingest_listings(rows, replace_synthetic=True)
+                res = ingest.ingest_listings(rows, replace_synthetic=condition != "new")
                 for k in ("inserted", "unmatched", "invalid", "duplicates"):
                     stats[k] += res.get(k, 0)
                 stats["families"] += 1
@@ -182,8 +201,8 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
         status, error = "error", f"{type(e).__name__}: {e}"
         log.exception("listings collection failed")
     with db.session() as con:
-        run_id = _record_run(con, "webmotors", started, stats, status, error)
-    out = {"run_id": run_id, "status": status, **stats}
+        run_id = _record_run(con, source, started, stats, status, error)
+    out = {"run_id": run_id, "status": status, "condition": condition or "used", **stats}
     if error:
         out["error"] = error
     if failed_families:

@@ -42,14 +42,16 @@ def implied_rate(retained: float, age: float) -> float | None:
 def _all(data_version: int) -> dict:
     out = {}
     with db.session() as con:
-        newest = con.execute("SELECT MAX(listed_on) FROM listings WHERE synthetic=0").fetchone()[0]
+        newest = con.execute("SELECT MAX(listed_on) FROM listings WHERE synthetic=0 "
+                             "AND (condition IS NULL OR condition <> 'new')").fetchone()[0]
         if not newest:
             return out
         today = date.fromisoformat(newest)
         since = (today - timedelta(days=WINDOW_DAYS)).isoformat()
         refs = {r["family_id"]: r["ref_new_price"] for r in con.execute("SELECT family_id, ref_new_price FROM used_families")}
         rows = con.execute("""SELECT family_id, model_year, seller_type, asking_price, source FROM listings
-                              WHERE synthetic=0 AND listed_on >= ?""", (since,)).fetchall()
+                              WHERE synthetic=0 AND listed_on >= ?
+                              AND (condition IS NULL OR condition <> 'new')""", (since,)).fetchall()
     by = {}
     for r in rows:
         ref = refs.get(r["family_id"])

@@ -7,5 +7,10 @@
   "region": "BR",
   "version": 1,
   "year_max": 2026,
-  "year_min": 2021
+  "year_min": 2021,
+  "zero_km": {
+    "year_min": 2026,
+    "year_max": 2027,
+    "note": "Coleta 0 km (condition=new): mesmos 118 families, só anúncios de carros novos dos anos 2026-2027, guardados com condition='new' e source 'webmotors-0km'. Custo estimado: ~440 créditos por varredura completa (2 créditos por página de busca)."
+  }
 }

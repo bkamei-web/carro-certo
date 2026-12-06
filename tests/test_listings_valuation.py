@@ -249,7 +249,8 @@ class _FakeClient:
     def __init__(self, rows):
         self.rows = rows
 
-    def search_all(self, make, model=None, year_min=None, max_pages=3, page_size=50):
+    def search_all(self, make, model=None, year_min=None, year_max=None, max_pages=3, page_size=50,
+                   condition=None):
         return [r for r in self.rows
                 if r["brand"].upper() == make.upper() and (model is None or r["model"].upper() == model.upper())]
 
@@ -311,7 +312,8 @@ class _FlakyClient:
         self.rows = rows
         self.fail_on = {m.upper() for m in fail_on}
 
-    def search_all(self, make, model=None, year_min=None, max_pages=3, page_size=50):
+    def search_all(self, make, model=None, year_min=None, year_max=None, max_pages=3, page_size=50,
+                   condition=None):
         if model is not None and model.upper() in self.fail_on:
             raise ReefAPIError(f"ReefAPI devolveu erro: model '{model}' rejected")
         return [r for r in self.rows
@@ -428,7 +430,8 @@ class _NormalizingFakeClient:
     def __init__(self, rows):
         self.rows = rows
 
-    def search_all(self, make, model=None, year_min=None, max_pages=3, page_size=50):
+    def search_all(self, make, model=None, year_min=None, year_max=None, max_pages=3, page_size=50,
+                   condition=None):
         sent = normalize_model(model) if model else None
         return [r for r in self.rows
                 if r["brand"].upper() == make.upper()
@@ -474,8 +477,9 @@ def test_collect_attributes_all_eight_mapped_families(real_listings):
 def test_collect_endpoint_accepts_families_param(client, monkeypatch):
     calls = {}
 
-    def fake_collect_once(families=None, dry_run=False, client=None):
-        calls["families"] = families
+    def fake_collect_once(families=None, dry_run=False, client=None, condition=None,
+                          year_min=None, year_max=None):
+        calls.update(families=families, condition=condition, year_min=year_min, year_max=year_max)
         return {"run_id": 1, "status": "ok", "inserted": 0, "families": len(families or [])}
 
     class _SyncThread:
@@ -562,3 +566,130 @@ def test_reattribute_endpoint_requires_admin_and_returns_counts(client, monkeypa
     assert r.status_code == 200
     assert r.json() == {"examined": 10, "moved": {"gm-onixplus": 3},
                         "moved_total": 3, "untouched": 7}
+
+
+# ---------- 0 km collection (condition='new') ----------
+
+def test_client_sends_condition_new():
+    """The ReefAPI search takes condition=new (0 km) / used; omitted it returns both."""
+    payloads = []
+
+    def handler(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True, "data": {"listings": []}, "meta": {}})
+
+    client = WebmotorsClient(api_key="test-key",
+                             client=httpx.Client(transport=httpx.MockTransport(handler)))
+    rows, _ = client.search_listings("Fiat", "Toro", condition="new")
+    assert payloads[-1]["condition"] == "new" and rows == []
+    rows, _ = client.search_listings("Fiat", "Toro")
+    assert "condition" not in payloads[-1]  # used run omits it: behaviour unchanged
+    with pytest.raises(ReefAPIError):
+        client.search_listings("Fiat", "Toro", condition="bogus")
+
+
+def test_webmotors_normalize_marks_new_cars():
+    base = {"listing_id": 1, "make": "Fiat", "model": "Toro", "trim": "Volcano",
+            "year_model": 2026, "mileage_km": 0, "price": 190000,
+            "seller": {"is_dealer": True, "state_code": "SP"}, "created_at": "2026-12-01"}
+    assert normalize({**base, "condition_new": True})["condition"] == "new"
+    assert normalize({**base, "condition": "new"})["condition"] == "new"
+    assert normalize({**base, "condition": "used"})["condition"] == "used"
+    assert normalize(base)["condition"] == "used"  # no condition info -> a used ad
+
+
+class _RecordingFakeClient(_FakeClient):
+    def __init__(self, rows):
+        super().__init__(rows)
+        self.calls = []
+
+    def search_all(self, make, model=None, year_min=None, year_max=None, max_pages=3, page_size=50,
+                   condition=None):
+        self.calls.append({"make": make, "model": model, "year_min": year_min,
+                           "year_max": year_max, "condition": condition})
+        return super().search_all(make, model, year_min, year_max, max_pages, page_size, condition)
+
+
+def test_collect_0km_stores_new_rows_and_never_purges_synthetic(real_listings):
+    rows = [{"source": "webmotors", "external_id": "WM-0KM-1", "brand": "Fiat", "model": "Strada",
+             "version": "Freedom 1.3", "model_year": 2026, "km": 0, "uf": "SP",
+             "seller_type": "dealer", "asking_price": 118000, "listed_on": "2026-12-05",
+             "condition": "new"}]
+    with db.session() as con:
+        synth_before = con.execute(
+            "SELECT COUNT(*) FROM listings WHERE family_id=? AND synthetic=1", (STRADA,)).fetchone()[0]
+    out = collect_once(families=[STRADA], condition="new", client=_FakeClient(rows))
+    assert out["status"] == "ok" and out["inserted"] == 1 and out["condition"] == "new"
+    with db.session() as con:
+        run = con.execute("SELECT * FROM feed_runs WHERE id=?", (out["run_id"],)).fetchone()
+        assert run["source"] == "webmotors-0km"
+        assert con.execute(
+            "SELECT condition FROM listings WHERE external_id='WM-0KM-1'").fetchone()[0] == "new"
+        synth_after = con.execute(
+            "SELECT COUNT(*) FROM listings WHERE family_id=? AND synthetic=1", (STRADA,)).fetchone()[0]
+        assert synth_after == synth_before  # a 0 km run never purges the used bootstrap
+
+
+def test_collect_0km_uses_scope_years(real_listings):
+    fake = _RecordingFakeClient([])
+    out = collect_once(families=[STRADA], condition="new", dry_run=True, client=fake)
+    assert out["status"] == "ok" and out["families"] == 1
+    assert fake.calls and fake.calls[0]["condition"] == "new"
+    assert fake.calls[0]["year_min"] == 2026 and fake.calls[0]["year_max"] == 2027
+    with pytest.raises(ValueError):
+        collect_once(families=[STRADA], condition="bogus", dry_run=True, client=fake)
+
+
+def test_median_ignores_new_car_ads(real_listings):
+    """Five 0 km Toro ads at prices that would move the median must not move it."""
+    before = median.value_used_median(TORO, 2022, 50000, "MG")
+    rows = [{"source": "webmotors", "external_id": f"WM-0KM-M{i}", "brand": "Fiat", "model": "Toro",
+             "version": "Freedom 1.8 AT", "model_year": 2022, "km": 0, "uf": "MG",
+             "seller_type": "dealer", "asking_price": p, "listed_on": real_listings["day"],
+             "condition": "new"} for i, p in enumerate([50000, 60000, 300000, 280000, 55000])]
+    res = ingest.ingest_listings(rows, replace_synthetic=False)
+    assert res["inserted"] == 5
+    after = median.value_used_median(TORO, 2022, 50000, "MG")
+    assert after["market_value"] == before["market_value"] and after["n_ads"] == before["n_ads"]
+
+
+def test_market_coverage_reports_0km_separately(real_listings):
+    from app.valuation.ingest import market_coverage
+    rows = [{"source": "webmotors", "external_id": "WM-0KM-C1", "brand": "Fiat", "model": "Strada",
+             "version": "Freedom 1.3", "model_year": 2026, "km": 0, "uf": "SP",
+             "seller_type": "dealer", "asking_price": 118000, "listed_on": "2026-12-05",
+             "condition": "new"}]
+    cov_before = market_coverage()
+    res = ingest.ingest_listings(rows, replace_synthetic=False)
+    assert res["inserted"] == 1
+    cov_after = market_coverage()
+    assert cov_after["novos_0km"]["reais"] == cov_before["novos_0km"]["reais"] + 1
+    assert cov_after["listings"]["reais"] == cov_before["listings"]["reais"]  # used count untouched
+    assert cov_after["ultima_coleta_0km"] is None or cov_after["ultima_coleta_0km"]["source"] == "webmotors-0km"
+
+
+def test_collect_endpoint_accepts_condition_param(client, monkeypatch):
+    calls = {}
+
+    def fake_collect_once(families=None, dry_run=False, client=None, condition=None,
+                          year_min=None, year_max=None):
+        calls.update(condition=condition, year_min=year_min, year_max=year_max)
+        return {"run_id": 1, "status": "ok", "inserted": 0, "families": 0}
+
+    class _SyncThread:
+        def __init__(self, target=None, kwargs=None, daemon=None):
+            self._target, self._kwargs = target, kwargs or {}
+
+        def start(self):
+            self._target(**self._kwargs)
+
+    monkeypatch.setattr("app.valuation.collect.collect_once", fake_collect_once)
+    monkeypatch.setattr("threading.Thread", _SyncThread)
+    monkeypatch.setattr("app.main.ADMIN_TOKEN", "test-admin-token")
+    headers = {"X-Admin-Token": "test-admin-token"}
+    r = client.post("/api/admin/listings/collect?condition=new&year_min=2026&year_max=2027", headers=headers)
+    assert r.status_code == 200
+    assert calls["condition"] == "new" and calls["year_min"] == 2026 and calls["year_max"] == 2027
+    assert r.json()["condition"] == "new"
+    r = client.post("/api/admin/listings/collect?condition=bogus", headers=headers)
+    assert r.status_code == 400
