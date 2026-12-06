@@ -36,6 +36,20 @@ REGIONS = ["N", "NE", "CO", "S"]  # SE is the base level
 CHANNEL_LABEL = {"private_sale": "Venda para particular", "dealer_tradein": "Troca na concessionária",
                  "instant_buyer": "Compra instantânea / lojista", "auction": "Leilão / repasse"}
 
+# Families split by trim into sub-families (see valuation/collect.py split_family_by_trim):
+# valuing the parent aggregates the children's listings, because the parent was emptied
+# by the re-attribution (its rows now sit in the sub-families). Onix/Onix Plus are NOT
+# aggregated: gm-onix kept its hatch rows and gm-onixplus its sedan rows, so each family
+# already values on its own. Only honda-city is empty as a parent.
+SUBFAMILIES = {
+    "honda-city": ["auto-honda-city-sedan", "auto-honda-city-hatchback"],
+}
+
+
+def subfamilies(family_id: str) -> list[str]:
+    """Sub-families whose listings belong to this parent family (empty for most families)."""
+    return list(SUBFAMILIES.get(family_id, []))
+
 
 def _today(con) -> date:
     # Newest used-car ad (0 km rows must not extend the freshness window).
@@ -261,10 +275,15 @@ def market_stats(family_id: str):
             # same as value_used: unknown family is KeyError, mapped to 404
             # by the endpoint instead of 500ing on fam["brand"] below.
             raise KeyError(family_id)
+        # Parent families split by trim (honda-city) aggregate their sub-families,
+        # or the screen shows an empty by_year for a model with ads.
+        fams = [family_id] + subfamilies(family_id)
         rows = con.execute("""SELECT model_year, COUNT(*) n, AVG(asking_price) avg_ask, AVG(km) avg_km
-                              FROM listings WHERE family_id=? AND (condition IS NULL OR condition <> 'new')
-                              GROUP BY model_year ORDER BY model_year""", (family_id,)).fetchall()
+                              FROM listings WHERE family_id IN (%s) AND (condition IS NULL OR condition <> 'new')
+                              GROUP BY model_year ORDER BY model_year""" % ",".join("?" * len(fams)),
+                           (*fams,)).fetchall()
     return {"family_id": family_id, "brand": fam["brand"], "model": fam["model"],
             "by_year": [dict(r) for r in rows],
             "monthly_trend_pct": round(fit.monthly_trend * 100, 2) if fit else None,
-            "days_to_sell_median": fit.dom_median if fit else None, "model_level": fit.level if fit else None}
+            "days_to_sell_median": fit.dom_median if fit else None, "model_level": fit.level if fit else None,
+            "familias_agregadas": fams[1:]}

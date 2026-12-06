@@ -101,7 +101,11 @@ def used_instead(car, st):
         if r["brand"].lower() == car["brand"].lower() and r["model"].lower() == car["model"].lower():
             first = int(r["first_year"] or 0) or None
     if first is None or first > 2024:  # no two-year-old car of this model exists yet (or we do not know it)
-        return None
+        return {"disponivel": False,
+                "motivo": (f"O {car['brand']} {car['model']} chegou ao Brasil em {first}: ainda não há seminovos "
+                           "de dois anos deste modelo com preço de referência.") if first and first > 2024 else
+                          (f"Não há seminovo do {car['brand']} {car['model']} na nossa base de usados: o modelo "
+                           "não está na tabela de usados que usamos como referência.")}
     N = int(st["c"].get("anos") or 4)
     M = pricing.market_price(car, st)
     dep = car["dep_rate"]
@@ -122,7 +126,7 @@ def used_instead(car, st):
     lost = pricing.charge_hours(car, st["p"]) * 30 * 12 * N if car["fuel"] == "ev" and not st["p"].get("recarga") and st["p"].get("app") else 0.0
     own = (U - resale + cap + run + lost) / (12 * N)
     new_own = pricing.own_cost_month(car, st)
-    return {"modelo": f"{car['brand']} {car['model']}", "ano": "2 anos de uso", "preco": U, "parcela": l["parc"] if l else 0,
+    return {"disponivel": True, "modelo": f"{car['brand']} {car['model']}", "ano": "2 anos de uso", "preco": U, "parcela": l["parc"] if l else 0,
             "taxa": i, "custo_mes": own, "custo_mes_novo": new_own, "economia_mes": new_own - own,
             "avisos": ["Garantia de fábrica restante menor (em geral 1 a 3 anos).", "Financiamento de usado tem juros maiores.",
                        "Confira histórico, laudo cautelar e recalls pela placa antes de fechar."]}

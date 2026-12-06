@@ -24,7 +24,7 @@ from ..config import REGION, REF_YEAR, CONDITION_ADJ, HISTORY_ADJ
 from .. import db
 from .ingest import classify_version
 from ..pricing import KM_LOG_PER_10K
-from .engine import VERSION_ADJ, VERSION_LABEL, CHANNEL_LABEL, WINDOW_DAYS
+from .engine import VERSION_ADJ, VERSION_LABEL, CHANNEL_LABEL, WINDOW_DAYS, subfamilies
 
 MIN_ADS = 5  # overridden by CARROCERTO_VALUATION_MIN_ADS (config.VALUATION_MIN_ADS)
 TRADEIN_PRIOR = 0.82   # dealer trade-in appraisal as a share of the median asking price
@@ -59,10 +59,19 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
         # Used-car valuation: 0 km ads (condition='new') are never in the sample.
         # Legacy rows (condition NULL) count as used, so this changes nothing for
         # data collected before the column existed.
-        rows = [dict(r) for r in con.execute(
-            "SELECT * FROM listings WHERE family_id=? AND synthetic=0 AND model_year=? "
-            "AND (condition IS NULL OR condition <> 'new')",
-            (family_id, model_year))]
+        # Families split by trim aggregate their sub-families: the parent honda-city
+        # was emptied by the re-attribution (its rows now sit in sedan/hatchback),
+        # so valuing it must count the children's ads, or every City trade-in 422s.
+        fams = [family_id] + subfamilies(family_id)
+        # Sub-families are not rows of used_families (only the parent is), so label
+        # them from the table when known, else from the parent plus the last id segment.
+        known = {dict(r)["family_id"]: dict(r)["model"] for r in con.execute(
+            "SELECT family_id, model FROM used_families WHERE family_id IN (%s)" % ",".join("?" * len(fams[1:])),
+            (*fams[1:],))} if len(fams) > 1 else {}
+        sub_labels = [known.get(s) or f"{fam['brand']} {fam['model']} {s.rsplit('-', 1)[-1]}" for s in fams[1:]]
+        q = ("SELECT * FROM listings WHERE family_id IN (%s) AND synthetic=0 AND model_year=? "
+             "AND (condition IS NULL OR condition <> 'new')" % ",".join("?" * len(fams)))
+        rows = [dict(r) for r in con.execute(q, (*fams, model_year))]
     region = REGION.get(uf, "SE")
     region_ufs = {u for u, r in REGION.items() if r == region}
     fresh = [r for r in rows if (today - date.fromisoformat(r["listed_on"])).days <= WINDOW_DAYS]
@@ -129,6 +138,9 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
               "Troca e compra instantânea usam valores de referência (estimativa, sem transações fechadas na base)."]
     if version_mixed:
         priors.append("Poucos anúncios desta versão na região: a faixa mistura versões de entrada, intermediárias e topo.")
+    if len(fams) > 1:
+        priors.append("A avaliação soma os anúncios de " + " e ".join(sub_labels) +
+                      ", que são a mesma família na tabela FIPE.")
     return {
         "family_id": family_id, "label": f"{fam['brand']} {fam['model']} {model_year}",
         "market_value": market, "asking_private": asking_private, "asking_dealer": asking_dealer,
@@ -140,7 +152,8 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
         "retention_vs_new": round(market / ref, 3), "ref_new_price": ref,
         "model": {"level": "median", "n_listings": n, "sigma": round(sigma, 3), "confidence": confidence,
                   "as_of": collected_on, "synthetic_share": 0.0, "region": region_label,
-                  "version_mixed": version_mixed, "valuation_source": "anuncios_reais"},
+                  "version_mixed": version_mixed, "valuation_source": "anuncios_reais",
+                  "familias_agregadas": fams[1:]},
         "priors_used": priors,
         # Median-path fields (display): range of real asking prices, never a single "true" price.
         "ads_median": round(med * adj_factor), "ads_low": round(low * adj_factor), "ads_high": round(high * adj_factor),

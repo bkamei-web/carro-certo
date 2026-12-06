@@ -304,7 +304,22 @@ PRESUMIDO_GAIN_TAX = .24
 
 
 def presumido(st) -> bool:
-    return is_pj(st) and st["p"].get("regime") == "presumido"
+    return is_pj(st) and norm_regime(st) == "presumido"
+
+
+REGIME_ALIASES = {"lucro_real": "real", "lucro real": "real", "lucro_presumido": "presumido",
+                  "lucro presumido": "presumido", "simples_nacional": "simples", "simples nacional": "simples",
+                  "mei": "mei", "real": "real", "presumido": "presumido", "simples": "simples", "rural": "rural"}
+
+
+def norm_regime(st) -> str:
+    """Regime as the code knows it. The API also accepts 'lucro_real' (and friends):
+    without this, a Lucro Real buyer silently lost the whole IR/CSLL treatment —
+    impostos came back null and the vs-CPF comparison showed the CNPJ as more expensive."""
+    r = str((st.get("p") or {}).get("regime") or "").strip().lower()
+    return REGIME_ALIASES.get(r, r)
+
+
 PJ_REGIMES = {"mei": "MEI", "simples": "Simples Nacional", "presumido": "Lucro Presumido", "real": "Lucro Real"}
 
 
@@ -320,28 +335,103 @@ def venda_direta(st) -> bool:
 def lucro_real(st) -> bool:
     """Only Lucro Real deducts the car's depreciation, running costs, interest and a subscription fee from taxable profit.
     MEI, Simples and Lucro Presumido are taxed on revenue or presumed margins, so the car changes no tax."""
-    return is_pj(st) and st["p"].get("regime") == "real"
+    return is_pj(st) and norm_regime(st) == "real"
+
+
+def _vd_cache():
+    return _VD_CACHE
+
+
+_VD_CACHE = {}
+
+
+def vd_documented(c, st):
+    """The documented discount range for this version and buyer type, or None.
+    Returns the vd_range row (most specific first): min/max may be equal (exact value).
+    Cached per (version id, buyer): the CSV does not change at runtime."""
+    if not venda_direta(st):
+        return None
+    p = st.get("p") or {}
+    buyer = "produtor" if p.get("comprador") == "rural" else ("mei" if p.get("regime") == "mei" else p.get("comprador"))
+    key = (c["id"], buyer)
+    if key not in _VD_CACHE:
+        from . import extras as _ex
+        rows = _ex.vd_range(c, buyer)
+        row = rows[0] if rows else None
+        # Only a row that names THIS model (and this version, not another one)
+        # counts as a price: the generic brand-wide band stays a display range
+        # in the references, never a price.
+        _VD_CACHE[key] = row if row and row.get("modelo") and not row.get("outra_versao") else None
+    return _VD_CACHE[key]
+
+
+def vd_detail(c, st):
+    """The discount actually applied to this version, and why. The buyer's quoted % is
+    capped at the documented max (never raised above what they were quoted); a blank %
+    uses the documented midpoint (or exact value) instead of 0, so a documented discount
+    is never lost because the buyer left the field empty; a model with no documented
+    range keeps the quoted % and says so. Returns pct, the typed %, the documented
+    range, its source and a warning when the applied % differs from what was typed."""
+    if not venda_direta(st):
+        return {"pct": 0.0, "digitado": 0.0, "documentado_min": None, "documentado_max": None,
+                "fonte": None, "aviso": None}
+    fmt = lambda x: f"{x:g}".replace(".", ",")  # the screen writes decimals with a comma
+    quoted = (st.get("p") or {}).get("vd") or 0
+    row = vd_documented(c, st)
+    lo = row["min"] if row else None
+    hi = row["max"] if row else None
+    fonte = row["fonte"] if row else None
+    if quoted > 0:
+        if row and hi is not None:
+            pct = min(quoted, hi)  # cap above the max; never raise a quote the buyer actually got
+            aviso = None
+            if quoted > hi:
+                aviso = (f"Você informou {fmt(quoted)}%, mas a imprensa reporta no máximo {fmt(hi)}% para este modelo: "
+                         f"o plano usa {fmt(pct)}%.")
+            elif lo is not None and quoted < lo:
+                aviso = (f"Você informou {fmt(quoted)}%; a imprensa reporta de {fmt(lo)}% a {fmt(hi)}% para este modelo: "
+                         "vale pedir uma segunda proposta.")
+            return {"pct": pct, "digitado": quoted, "documentado_min": lo, "documentado_max": hi,
+                    "fonte": fonte, "aviso": aviso}
+        return {"pct": quoted, "digitado": quoted, "documentado_min": None, "documentado_max": None,
+                "fonte": None,
+                "aviso": "Não há faixa de desconto publicada para este modelo: o plano usa o % que você informou. Confirme com a concessionária."}
+    if row and hi is not None:
+        vals = [v for v in (lo, hi) if v is not None]
+        pct = sum(vals) / len(vals)
+        aviso = (f"Você não informou desconto: o plano usa {fmt(pct)}% "
+                 f"({'valor publicado' if lo == hi else 'meio da faixa publicada'} para este modelo).")
+        return {"pct": pct, "digitado": 0.0, "documentado_min": lo, "documentado_max": hi,
+                "fonte": fonte, "aviso": aviso}
+    return {"pct": 0.0, "digitado": 0.0, "documentado_min": None, "documentado_max": None, "fonte": None, "aviso": None}
+
+
+def vd_card(c, st):
+    """The discount block for a ranking card: the % actually applied to this car,
+    the documented range, and a warning only when this is the car being looked at
+    and the applied % differs from what the buyer typed (or was filled in blank)."""
+    if not venda_direta(st):
+        return None
+    d = vd_detail(c, st)
+    d["pct"] = vd_pct(c, st)
+    if st.get("car") != c["id"]:
+        d["aviso"] = None
+    return d
 
 
 def vd_pct(c, st):
     """Direct-sale discount for this version. The buyer's quoted % applies to the chosen version only; in the
     ranking each car gets the midpoint of its own documented range — a model with no documented discount gets
     none. The generic brand-wide band (e.g. VW 'up to 21,5%') stays only as a display range in the references,
-    never as a price."""
+    never as a price. A quoted % above the documented max is capped at the max; a blank % uses the documented
+    midpoint instead of 0 (see vd_detail)."""
     if not venda_direta(st):
         return 0.0
     quoted = (st.get("p") or {}).get("vd") or 0
     if st.get("_vd_car") == c["id"] or (st.get("_vd_all") and quoted and st.get("car") == c["id"]):
-        return quoted  # the car the buyer is looking at uses the % they typed, in the list and on its own screen alike
+        return vd_detail(c, st)["pct"]  # the car the buyer is looking at: typed % (capped) or documented midpoint
     if st.get("_vd_all"):
-        from . import extras as _ex
-        p = st.get("p") or {}
-        buyer = "produtor" if p.get("comprador") == "rural" else ("mei" if p.get("regime") == "mei" else p.get("comprador"))
-        rows = _ex.vd_range(c, buyer)  # one-element list (most specific first) or None
-        row = rows[0] if rows else None
-        if row and row.get("modelo") and not row.get("outra_versao"):
-            vals = [v for v in (row["min"], row["max"]) if v is not None]
-            return sum(vals) / len(vals) if vals else 0.0
+        return vd_detail(c, {**st, "p": {**(st.get("p") or {}), "vd": 0}})["pct"]
     return 0.0
 
 
@@ -1139,6 +1229,13 @@ def recommend(st):
             cur = nxt
         score = round(cur)
         base = round(base0)
+        fits_all = not any(a["pontos"] < 0 and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco")
+                           for a in adj if a["pontos"] is not None)
+        if fits_all:  # the "fits everything" bonus used to live only in the sort key, so the
+            # displayed score did not order the list: fold it into the score, visibly.
+            adj.append({"motivo": "Cabe em tudo que você pediu (orçamento, parcela, lugares e tipo)",
+                        "curto": "caber em tudo", "pontos": 5})
+            score = min(100, score + 5)
         shown = [a for a in adj if a["pontos"] is not None]
         for a in shown:
             a["pontos"] = round(a["pontos"])
@@ -1305,9 +1402,10 @@ def recommend(st):
                     "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
+                    "vd": vd_card(c, st),
                     "pcd": pcd,
                     "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
-                    "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": not any(a["pontos"] < 0 and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco") for a in adj),
+                    "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": fits_all,
                     "motivo_fora": next((a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0
                                          and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco")), None),
                     "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
@@ -1315,26 +1413,17 @@ def recommend(st):
                                 "attributes": attrs}})
     # on a near tie, a car that fits everything goes ahead of one that breaks a limit
     # ties: the car better on the buyer's top priority first, then the cheaper one
+    # (the score already includes the +5 "fits everything" bonus, so the list is
+    # ordered by the score the buyer sees)
     top_k = max(pr, key=lambda k: pr[k]) if pr else None
     lv = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
     def top_level(x):
         a = next((a for a in x["explain"]["attributes"] if a["nome"] == ATTR_NAMES.get(top_k)), None)
         return lv.get(a["nivel"], 1) if a else 1
-    out = sorted(out, key=lambda x: (-(x["score"] + (5 if x["dentro_do_perfil"] else 0)), -top_level(x), x["own_month"]))
-    # a 1-2 point gap is noise next to a real difference on the priority the buyer rated highest (e.g. safety 5)
-    if top_k and pr[top_k] >= 4:
-        tops = [ATTR_NAMES.get(k) for k in pr if pr[k] == pr[top_k]]  # every priority at the top weight counts (safety 5 and resale 5)
-        def top_sum(x):
-            return sum(lv.get(a["nivel"], 1) for a in x["explain"]["attributes"] if a["nome"] in tops)
-        i = 0
-        while i < len(out) - 1:  # one step at most: a car never falls behind one that scored more than 2 points less
-            a_, b_ = out[i], out[i + 1]
-            if (a_["dentro_do_perfil"] == b_["dentro_do_perfil"] and 0 < a_["score"] - b_["score"] <= 2
-                    and top_sum(b_) > top_sum(a_)):
-                out[i], out[i + 1] = b_, a_
-                i += 2
-            else:
-                i += 1
+    out = sorted(out, key=lambda x: (-x["score"], -top_level(x), x["own_month"]))
+    # the displayed score orders the list: on equal scores the car better on the
+    # buyer's top priority goes first, then the cheaper one. (A 1-2 point swap used
+    # to reorder near-ties here, so a lower score could rank above a higher one.)
     return out
 
 
@@ -1380,12 +1469,12 @@ def _downgrade(cur, r, used_family):
 def rank_quotes(quotes, st, used_val):
     r = opp_rate(st)
     alt = 0.0
-    if used_val:
+    if used_val and not used_val.get("unvalued"):
         ch = used_val["channels"]
         alt = max(ch["private_sale"]["value"] - ch["private_sale"]["costs"], ch["instant_buyer"]["value"])
     out = []
     for i, q in enumerate(quotes):
-        aval = q.get("aval", 0) if used_val else 0
+        aval = (q.get("aval") or 0) if used_val and not used_val.get("unvalued") else 0
         base = q["preco"] - aval - q["ent"]
         parc, l = 0.0, None
         if base <= 0 or not q["prazo"]:

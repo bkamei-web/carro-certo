@@ -392,25 +392,38 @@ def _used_from_state(st):
         # saved input (422), not "no data" (LookupError -> None below).
         raise HTTPException(422, f"Dados do usado inválidos: {e}")
     except LookupError:
-        return None
+        # No valuation, but never silence: say why, and attach the FIPE
+        # reference (display only) so the buyer still has a number to compare
+        # with — instead of a null and R$ 0 dealer offers downstream.
+        from .valuation import fipe_ref
+        with db.session() as con:
+            row = con.execute("SELECT brand, model FROM used_families WHERE family_id=?",
+                              (u["family_id"],)).fetchone()
+        label = f"{row['brand']} {row['model']}" if row else "seu carro"
+        return {"unvalued": True, "family_id": u["family_id"], "model_year": int(u["ano"]),
+                "label": f"{label} {u['ano']}",
+                "mensagem": f"Não há anúncios suficientes do {label} {u['ano']} na sua região para avaliar.",
+                "fipe_reference": fipe_ref.reference_for_family(u["family_id"], int(u["ano"]))}
 
 
 def _trade_channel(used, st):
     """The trade-in channel for a saved session: the chosen one when it
     exists, else the recommended one. A stale saved channel must not 500."""
-    if not used:
+    if not used or used.get("unvalued"):
         return None
     canal = st["u"].get("canal") or used["recommended"]
     return canal if canal in used["channels"] else used["recommended"]
 
 
 def _seed_quotes(car, st, used):
-    m = used["market_value"] if used else 0
+    valued = bool(used and not used.get("unvalued"))
+    m = used["market_value"] if valued else 0
     L = car["price"]
     rd = lambda x: round(x / 100) * 100
-    return [{"loja": "Concessionária A", "preco": rd(L * .97), "aval": rd(m * .90), "ent": st["p"]["cash"], "taxa": round(st["f"]["taxa"], 2), "prazo": 48, "emplac": True, "brinde": 0, "ex": True},
-            {"loja": "Concessionária B", "preco": rd(L * .94), "aval": rd(m * .84), "ent": st["p"]["cash"], "taxa": round(st["f"]["taxa"] + .1, 2), "prazo": 48, "emplac": False, "brinde": 1500, "ex": True},
-            {"loja": "Feirão da montadora", "preco": L, "aval": rd(m * .88), "ent": st["p"]["cash"],
+    aval = lambda f: rd(m * f) if valued else None  # no valuation: no R$ 0 appraisal, the screen says so
+    return [{"loja": "Concessionária A", "preco": rd(L * .97), "aval": aval(.90), "ent": st["p"]["cash"], "taxa": round(st["f"]["taxa"], 2), "prazo": 48, "emplac": True, "brinde": 0, "ex": True},
+            {"loja": "Concessionária B", "preco": rd(L * .94), "aval": aval(.84), "ent": st["p"]["cash"], "taxa": round(st["f"]["taxa"] + .1, 2), "prazo": 48, "emplac": False, "brinde": 1500, "ex": True},
+            {"loja": "Feirão da montadora", "preco": L, "aval": aval(.88), "ent": st["p"]["cash"],
              "taxa": round(st["f"]["promo"] if st["f"].get("promo") is not None else st["f"]["taxa"] - .5, 2), "prazo": 36, "emplac": True, "brinde": 0, "ex": True}]
 
 
@@ -447,7 +460,7 @@ def simulate(state: dict):
         st["p"]["bonus"] = 0 if pricing.is_pj(st) else 3 if st["u"].get("tem") else 0
     pre_used = _used_from_state(st)  # the used car's value goes into the down payment that every car's installment is estimated with
     _canal = _trade_channel(pre_used, st)
-    st["_trade_net"] = pre_used["channels"][_canal]["net"] if pre_used else 0.0
+    st["_trade_net"] = pre_used["channels"][_canal]["net"] if pre_used and _canal else 0.0
     recs = pricing.recommend({**st, "_vd_all": True, "f": {**st["f"], "taxa": rates.base_rate(st)}})
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
@@ -456,8 +469,8 @@ def simulate(state: dict):
     rate_info = rates.apply_effective(st, car)
     used = _used_from_state(st)
     _canal = _trade_channel(used, st)
-    trade_net = used["channels"][_canal]["net"] if used else 0.0
-    if used:
+    trade_net = used["channels"][_canal]["net"] if used and _canal else 0.0
+    if used and _canal:
         used["chosen"] = _canal
     fo = pricing.fin_options(car, st, trade_net)
     chosen = fo.pop("_chosen")
@@ -588,8 +601,8 @@ def _pj_summary(car, st, sub, trade_net=0.0):
     if not pricing.venda_direta(st):
         return None
     rural = st["p"].get("comprador") == "rural"
-    reg = "rural" if rural else (st["p"].get("regime") or "simples")
-    vd = float(st["p"].get("vd") or 0)
+    reg = "rural" if rural else (pricing.norm_regime(st) or "simples")
+    vd = pricing.vd_pct(car, st)  # the % actually applied to this car (typed, capped at the documented max, or documented when blank)
     from .buy import national_price
     base = national_price(car)["preco"]
     tax = sub["comparacao"].get("impostos")
@@ -607,6 +620,12 @@ def _pj_summary(car, st, sub, trade_net=0.0):
     if reg == "real":
         avisos.insert(0, "Carro usado por sócio ou diretor só abate imposto se tiver relação com a atividade da empresa; "
                          "fora disso a despesa é indedutível e pode ser tratada como remuneração do sócio (Lei 9.249/1995, art. 13). Confirme com o contador.")
+        if tax:  # the quantified benefit: depreciation (20%/year) + running costs + interest, minus the tax on the sale gain
+            anos = int(st["c"].get("anos") or 4)
+            avisos.insert(1, f"Com este carro a empresa deixa de pagar cerca de {pricing._brl(tax['economia_compra'])} de IR/CSLL "
+                             f"em {anos} anos ({pricing._brl(tax['economia_compra'] / (12 * anos))}/mês, estimativa): depreciação de 20% ao ano "
+                             "mais IPVA, seguro, revisões, energia e juros, menos o imposto sobre o ganho na venda. O valor já está "
+                             "descontado no custo para ter e na comparação com o CPF.")
     if not rural:
         avisos.append("Financiamento no CNPJ: o IOF é o mesmo da pessoa física desde o Decreto 12.499/2025 (0,0082% ao dia + 0,38%). "
                       "No leasing não há IOF" + (", e no Lucro Real as parcelas abatem do lucro (mas a empresa não deprecia o carro)" if reg == "real" else "") + "; peça as duas cotações ao banco.")
@@ -641,6 +660,8 @@ def _pj_summary(car, st, sub, trade_net=0.0):
                               "dos bancos e o Pronaf Mais Alimentos para quem tem CAF, às vezes com parcela anual na safra. "
                               "Se tiver uma proposta, informe a taxa em Pagamento > Ajustar taxas.") if rural else None, "desconto_pct": vd,
             "desconto_valor": base * vd / 100, "preco_base": base, "lucro_real": reg == "real", "impostos": tax,
+            "economia_imposto_mes": (tax["economia_compra"] / (12 * int(st["c"].get("anos") or 4))) if tax else None,
+            "desconto_aplicado": pricing.vd_detail(car, st),
             "avisos": avisos}
 
 
