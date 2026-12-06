@@ -223,6 +223,8 @@ def ipva_info(st, c=None) -> dict:
     uf = st["p"]["uf"]
     if st["c"].get("ipva") is not None and (c is None or c["id"] == st.get("car")):
         return {"aliquota": st["c"]["ipva"], "regra": "informada por você"}
+    if c and (st.get("p") or {}).get("pcd") and uf == "MG" and c["price"] <= PCD_ICMS_TETO:
+        return {"aliquota": 0.0, "regra": "isento para PcD em MG (Lei 14.937/2003, teto R$ 120 mil; peça pelo SIARE em até 90 dias)"}
     base = {"aliquota": IPVA[uf], "regra": "alíquota normal do estado"}
     if c and uf in IPVA_TIERS:
         val = {"hp": c["hp"], "price": c["price"]}
@@ -261,6 +263,8 @@ def ipva_rate(st, c=None):
 def ipva_year(st, c, t):
     """IPVA rate in year t of ownership (t=1 is 2027). Temporary exemptions end and phase-ins rise year by year."""
     info = ipva_info(st, c)
+    if info["regra"].startswith("isento para PcD"):  # MG PcD exemption lasts while the car belongs to the PcD buyer
+        return 0.0
     rate = info["aliquota"]
     if info["regra"] == "informada por você" or not c or c["fuel"] not in ("ev", "hev", "phev"):
         return rate
@@ -337,13 +341,59 @@ def neg_price(c, st):
     vd = vd_pct(c, st)
     if vd > 0:
         p *= 1 - vd / 100
+    if (st.get("p") or {}).get("pcd") and not st.get("_pcd_off"):  # PcD exemption on the purchase price, never on resale
+        ex = pcd_exemption(c, st, p)
+        if ex and ex["elegivel"]:
+            p = ex["preco_isento"]
     return p
 
 
 def market_price(c, st):
     """What the car is worth on the street the day it is bought: the national price without the direct-sale discount.
     Resale, insurance and the IPVA of later years follow this value (FIPE), not the invoice a company got."""
-    return neg_price(c, {k: v for k, v in st.items() if k not in ("_vd_car", "_vd_all")})
+    return neg_price(c, {**{k: v for k, v in st.items() if k not in ("_vd_car", "_vd_all")}, "_pcd_off": True})
+
+
+# ---------------- PcD buyer (pessoa com deficiência): IPI/ICMS exemption ----------------
+# Rules researched from official sources, see docs/pcd-isencao.md (access 2026-12-06).
+# The catalog has no IPI/ICMS split, so the exemption is an estimate on the list price; the
+# ceilings are hard rules and are tested on the manufacturer-suggested price (list price), never
+# on a discounted price.
+PCD_IPI_TETO = 200000.0    # Lei 8.989/1995: IPI exempt for a new car up to R$ 200 mil (effects until 31/12/2026)
+PCD_ICMS_TETO = 120000.0  # Convênio ICMS 38/2012: no ICMS exemption above R$ 120 mil
+PCD_ICMS_INTEGRAL = 70000.0  # up to R$ 70 mil the ICMS exemption is full; above, only the R$ 70 mil portion
+PCD_IPI_RATE = .07         # TIPI NC (87-4): 7% is the lowest documented flex rate (1.0); conservative for bigger engines
+PCD_ICMS_RATE = .12        # MG vehicle rate (SEF-MG); the usual effective vehicle rate in other states too
+
+
+def pcd_exemption(c, st, base=None):
+    """IPI/ICMS exemption for a PcD buyer, or None when the buyer is not PcD. `base` is the price
+    before the exemption (the negotiated/national price); when omitted it is computed without PcD.
+    The ceilings use the list price: a campaign discount never brings a car inside a ceiling."""
+    if not (st.get("p") or {}).get("pcd"):
+        return None
+    price = c["price"]
+    if price > PCD_IPI_TETO:
+        return {"elegivel": False, "preco_tabela": price, "preco_isento": None, "ipi_pct": None,
+                "ipi_economia": 0.0, "icms": "nao", "icms_pct": None, "icms_economia": 0.0,
+                "ipva_isento": False,
+                "motivo": f"Acima do teto de isenção PcD: R$ 200 mil no IPI (tabela {_brl(price)})"}
+    if base is None:
+        base = neg_price(c, {**st, "_pcd_off": True})
+    ipi_saved = base * PCD_IPI_RATE
+    no_ipi = base - ipi_saved
+    if price <= PCD_ICMS_INTEGRAL:
+        icms, icms_saved = "integral", no_ipi * PCD_ICMS_RATE
+    elif price <= PCD_ICMS_TETO:
+        icms, icms_saved = "parcial", PCD_ICMS_RATE * PCD_ICMS_INTEGRAL  # exemption only on the R$ 70 mil portion
+    else:
+        icms, icms_saved = "nao", 0.0
+    return {"elegivel": True, "preco_tabela": price, "preco_isento": no_ipi - icms_saved,
+            "ipi_pct": PCD_IPI_RATE * 100, "ipi_economia": ipi_saved,
+            "icms": icms, "icms_pct": PCD_ICMS_RATE * 100 if icms != "nao" else None,
+            "icms_economia": icms_saved,
+            "ipva_isento": (st.get("p") or {}).get("uf") == "MG" and price <= PCD_ICMS_TETO,
+            "motivo": None}
 
 
 def service_cost(c, st, year=1):
@@ -955,6 +1005,7 @@ def recommend(st):
         w = sum(pw.values())
         sc0 = sum(pw[k] * n[k] for k in n) / w if w else .5
         P = neg_price(c, st)
+        pcd = pcd_exemption(c, st) if p.get("pcd") else None  # breakdown for the card; P already has the exemption
         elet = c["fuel"] in ("hev", "phev", "ev")
 
         # bonuses (added to fit) and cuts (multipliers): (factor or delta, full reason, short reason)
@@ -1087,6 +1138,8 @@ def recommend(st):
             warn.append(warn_ev)
         if warn_bolso:
             warn.insert(0, warn_bolso)
+        if pcd and not pcd["elegivel"]:  # above the IPI/ICMS ceilings: the buyer pays full price
+            warn.append(pcd["motivo"] + "; sem isenção de IPI/ICMS")
         if c["fuel"] == "ev" and p["kmMes"] > 2500:
             warn.append("Rodagem alta: recarga quase todo dia" if p["uso"] == "cidade" else "Rodagem alta: planeje paradas de recarga em viagens")
         if c["brand"] in NEWCOMERS:
@@ -1191,6 +1244,8 @@ def recommend(st):
             selos.append("Sem teste Latin NCAP recente")
         if elet:
             selos.append("Bateria com garantia de 8 anos")
+        if pcd and pcd["elegivel"]:
+            selos.append("Isenção PcD: sem IPI e ICMS (estimativa)")
         if elet and not any("carregar" in x for x in warn) and (c["fuel"] == "hev" or p["recarga"]):
             why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada de casa",
                         "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
@@ -1227,6 +1282,7 @@ def recommend(st):
                     "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
+                    "pcd": pcd,
                     "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
                     "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": not any(a["pontos"] < 0 and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco") for a in adj),
                     "motivo_fora": next((a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0

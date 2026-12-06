@@ -19,7 +19,7 @@ from . import buy, energy, orders, subscribe
 
 
 DEFAULT_STATE = {
-    "p": {"comprador": "pf", "regime": "simples", "vd": 0, "cidade": "", "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "sete_lugares": False, "corp": ["suv", "hatch"], "cambio": "auto",
+    "p": {"comprador": "pf", "regime": "simples", "vd": 0, "cidade": "", "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "sete_lugares": False, "pcd": False, "corp": ["suv", "hatch"], "cambio": "auto",
           "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
                                                        "avaliacoes": 3},
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None},
@@ -130,6 +130,12 @@ def health():
             "synthetic_share": round(n_l[1] or 0, 2)}
 
 
+# Catalog brand -> make as CarImagesAPI knows it. Caoa Chery is sold in Brazil
+# under the Caoa Chery name, but the provider only knows the make "Chery":
+# make=Caoa Chery returns its covered-car placeholder for every model.
+CAR_IMAGE_BRAND_ALIASES = {"caoa chery": "Chery"}
+
+
 @functools.lru_cache(maxsize=1)
 def _car_image_overrides():
     """Per-model photo overrides for the renders CarImagesAPI gets wrong (data/car_image_overrides.csv):
@@ -147,11 +153,13 @@ def _car_image_overrides():
 @app.get("/api/car-image")
 def car_image(brand: str, model: str):
     """Photo of one catalog model: a Wikimedia Commons override when the CarImagesAPI render is wrong
-    (Haval H6/H9, Citroën C3, GWM Ora 5 — see data/car_image_overrides.csv), else via CarImagesAPI
-    (studio render). The key lives only in the environment (Railway variable CARIMAGES_API_KEY) and
+    (Haval H6/H9, Citroën C3, GWM Ora 5, Geely EX2, BYD Dolphin Mini — see data/car_image_overrides.csv),
+    else via CarImagesAPI (studio render), with the catalog brand mapped to the make the provider
+    knows (Caoa Chery -> Chery — the provider returns a placeholder for the Caoa Chery make).
+    The key lives only in the environment (Railway variable CARIMAGES_API_KEY) and
     is never written to a file. The browser is 302-redirected to the image URL (front34 angle, 800 px
     for the API renders); the frontend hides the <img> on error, so a missing render never breaks the card.
-    Overrides do not need the API key, so the four fixed photos work even when it is unset.
+    Overrides do not need the API key, so the fixed photos work even when it is unset.
     """
     override = _car_image_overrides().get((brand.strip().lower(), model.strip().lower()))
     if override:
@@ -159,7 +167,8 @@ def car_image(brand: str, model: str):
     key = os.environ.get("CARIMAGES_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "Imagens de carros não configuradas (CARIMAGES_API_KEY)")
-    url = ("https://carimagesapi.com/image?make=" + quote(brand)
+    api_brand = CAR_IMAGE_BRAND_ALIASES.get(brand.strip().lower(), brand)
+    url = ("https://carimagesapi.com/image?make=" + quote(api_brand)
            + "&model=" + quote(model)
            + f"&year={REF_YEAR}&view=front34&width=800&key=" + quote(key))
     return RedirectResponse(url, status_code=302)
@@ -431,7 +440,7 @@ def simulate(state: dict):
     limits[car["id"]] = sub["limite_mensal"]
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
-        "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month")}},
+        "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
         "destravar": insights.unlock(recs, st, st["_trade_net"]),
         "prazos": insights.terms(car, st, trade_net),
@@ -1100,6 +1109,8 @@ def create_order(x: OrderIn):
                      "documentos": [], "desconto_pct": 0, **extras}
     if r.get("cnpj") and r["cnpj"]["desconto_pct"] > 0:  # the discount the customer typed, not an official price
         preco.update(preco=r["finance"]["P"], origem="venda_direta_informada")
+    elif (r.get("car") or {}).get("pcd") and (r["car"]["pcd"] or {}).get("elegivel"):
+        preco.update(preco=r["finance"]["P"], origem="isencao_pcd")  # the exempt price the buyer saw, not the list price
     u, troca = r["used"], None
     if x.com_troca and u:
         ch = u["channels"]["dealer_tradein"]
