@@ -171,7 +171,7 @@ def _city_in_uf(cidade: str, uf: str) -> bool:
 
 
 @app.get("/api/municipios")
-def municipios(uf: str = Query("", pattern="^[A-Za-z]{2}$")):
+def municipios(uf: str = Query("", pattern="^([A-Za-z]{2})?$")):
     """Municipalities of one UF, from the bundled IBGE list (data/municipios.json)."""
     names = _municipios().get(uf.upper())
     if not names:
@@ -256,6 +256,16 @@ def used_valuation(x: UsedIn):
         from .valuation import fipe_ref
         out["fipe_reference"] = fipe_ref.reference_for_family(x.family_id, x.model_year)
     return out
+
+
+@app.get("/api/used/fipe/{family_id}/{model_year}")
+def used_fipe(family_id: str, model_year: int):
+    """FIPE reference for a used car the ads cannot value (display only, never a valuation)."""
+    from .config import VALUATION_MODE
+    if VALUATION_MODE != "median":
+        return None
+    from .valuation import fipe_ref
+    return fipe_ref.reference_for_family(family_id, model_year)
 
 
 @app.get("/api/used/market/{family_id}")

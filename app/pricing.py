@@ -1,5 +1,6 @@
 """New-car side: recommendation, fuel, insurance, credit, total cost of ownership, dealer quotes."""
 from __future__ import annotations
+import re
 import csv
 import json
 import math
@@ -1155,6 +1156,10 @@ def recommend(st):
             warn.append("Fora da lista do Uber Comfort em 2026: só roda como UberX")
         if p["pessoas"] >= 5 and c["model"] in MINICARS:
             warn.append("Banco traseiro estreito: três adultos atrás vão apertados")
+        if "só etanol" in c.get("version", "").lower():
+            warn.append("Motor só a etanol: não aceita gasolina; em viagem, confira se há etanol no caminho")
+        if c["brand"] == "Volkswagen" and re.search(r"\bsense\b", c.get("version", ""), re.I) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
+            warn.append("Versão Sense: a VW costuma vendê-la a PcD e empresas; no varejo para pessoa física, confirme se a loja vende e por esse preço")
         from . import extras as _eqx
         eq = _eqx.equipment(c["id"])
         if eq and eq["aeb"] is False and pr.get("seguranca", 0) >= 4:

@@ -310,3 +310,17 @@ def test_dealer_network_by_brand_and_state():
     assert n["pontos"] and n["uf"]["pontos"] >= 1 and n["uf"]["na_cidade"] is True
     assert extras.network("BYD", "MT", "Sorriso")["uf"]["na_cidade"] is False
     assert extras.network("Chevrolet")["nivel"] == "ampla" and extras.network("Fiat")["pontos"] is None
+
+
+def test_offer_used_when_no_ads(monkeypatch):
+    """Not enough ads: a typed dealer offer becomes the trade-in, no other channel is invented."""
+    from app.valuation import median
+    from app import db
+    with db.session() as con:
+        fam = con.execute("SELECT family_id FROM used_families LIMIT 1").fetchone()[0]
+    out = median.value_used_median(fam, 1990, 150000, "SP", dealer_offer=30000, outstanding_loan=5000, min_ads=5)
+    assert out["valuation_source"] == "oferta_informada"
+    assert out["channels"]["dealer_tradein"]["net"] == 25000 and out["channels"]["private_sale"]["na"]
+    import pytest
+    with pytest.raises(LookupError):
+        median.value_used_median(fam, 1990, 150000, "SP", min_ads=5)
