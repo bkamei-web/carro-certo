@@ -379,6 +379,8 @@ def _used_from_state(st):
     if estado not in CONDITION_ADJ:
         raise HTTPException(422, f"Estado do usado inválido: use {', '.join(CONDITION_ADJ)}")
     u["estado"] = estado
+    if not u.get("hist"):  # the screen leaves "Histórico" unpicked until the buyer taps it: no answer means no known history
+        u["hist"] = "nenhum"
     try:
         return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], estado, bool(u["dono"]),
                                  bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
@@ -490,7 +492,7 @@ def simulate(state: dict):
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
         "destravar": insights.unlock(recs, st, st["_trade_net"]),
-        "prazos": insights.terms(car, st, trade_net),
+        "prazos": insights.terms(car, st, trade_net, chosen),
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
         "cambio_dica": insights.gearbox_hint(car, st, recs),
         "referencias": _refs(car, st),

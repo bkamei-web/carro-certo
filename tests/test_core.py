@@ -324,3 +324,22 @@ def test_offer_used_when_no_ads(monkeypatch):
     import pytest
     with pytest.raises(LookupError):
         median.value_used_median(fam, 1990, 150000, "SP", min_ads=5)
+
+
+def test_round13_fixes():
+    """Rodada 13: histórico vazio não trava, tabela de prazos usa a taxa do plano, só etanol não é flex,
+    e a comparação de equipamentos não diz que a versão tem e não tem o mesmo item."""
+    from app.main import simulate
+    from app import extras
+    r = simulate({"car": "gm-onix-base", "p": {"comb": "flex"},
+                  "u": {"tem": True, "family_id": "hy-hb20", "ano": 2021, "km": 60000, "estado": "bom", "hist": ""}})
+    ch = next(o for o in r["finance"]["options"] if o["id"] == r["finance"]["chosen"])
+    if ch.get("n"):
+        row = next(o for o in r["prazos"]["opcoes"] if o["prazo"] == ch["n"])
+        assert abs(row["parcela"] - ch["parc"]) < 1
+    eco = next((x for x in r["recs"] if "só etanol" in x["version"].lower()), None)
+    if eco:
+        assert any("só aceita etanol" in a["motivo"] for a in eco["explain"]["adjustments"])
+    a, b = {"aeb": None, "acc": None, "ponto_cego": None, "sem_fio": None, "airbags": 6, "ar": "manual", "rodas": "", "outros": ["câmera de ré"]}, \
+           {"aeb": None, "acc": None, "ponto_cego": None, "sem_fio": None, "airbags": 6, "ar": "manual", "rodas": "", "outros": ["câmera de ré", "teto solar"]}
+    assert extras.equipment_diff(a, b) == ["teto solar"] and extras.equipment_diff(b, a) == []

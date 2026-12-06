@@ -17,21 +17,25 @@ def _fees(st):
     return st["f"].get("tarifas") or DEFAULT_FINANCE["fees"]
 
 
-def terms(car, st, trade_net):
-    """Installment, total paid and interest for each term, with the same down payment as the plan."""
-    P = pricing.neg_price(car, st) + (st["c"].get("emplac") or 0)
-    down = max(0.0, st["p"]["cash"] + trade_net)
-    base = P - down
+def terms(car, st, trade_net, plan=None):
+    """Installment, total paid and interest for each term, with the same down payment and the same rate as the
+    plan the buyer is looking at (captive bank, campaign or bank CDC), so the table never contradicts the plan."""
+    pl = (plan or {}).get("loan")
+    if pl and pl.get("base"):
+        base, rate = pl["base"], pl["i"]
+    else:
+        P = pricing.neg_price(car, st) + (st["c"].get("emplac") or 0)
+        base, rate = P - max(0.0, st["p"]["cash"] + trade_net), _rate(st)
     if base <= 0:
         return None
     renda = st["p"].get("renda") or 0
     out = []
     for n in TERMS:
-        l = pricing.loan(base, _rate(st), n, _fees(st))
+        l = pricing.loan(base, rate, n, _fees(st))
         out.append({"prazo": n, "parcela": l["parc"], "total": l["total"], "juros": l["total"] - base,
                     "pct_renda": l["parc"] / renda if renda else None,
                     "cabe": not st["p"].get("parcMax") or l["parc"] <= st["p"]["parcMax"]})
-    return {"financiado": base, "opcoes": out}
+    return {"financiado": base, "taxa_mes": rate, "plano": (plan or {}).get("name"), "opcoes": out}
 
 
 def unlock(recs, st, trade_net):

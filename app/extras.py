@@ -173,7 +173,8 @@ def equipment_diff(a, b):
         out.append("ar-condicionado digital")
     if a["rodas"] and b["rodas"] and "aço" in a["rodas"] and "liga" in b["rodas"]:
         out.append(f"rodas de {b['rodas']} (contra {a['rodas']})")
-    return out + b["outros"]
+    have = {x.strip().lower() for x in (a.get("outros") or [])}
+    return out + [x for x in (b.get("outros") or []) if x.strip().lower() not in have]
 
 
 def brand_resale(car):
