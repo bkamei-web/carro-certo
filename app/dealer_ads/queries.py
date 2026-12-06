@@ -1,35 +1,58 @@
-"""Watchlist for Instagram dealer-ad monitoring (v1: pickups, Brazil-wide).
+"""Watchlist for Instagram dealer-ad monitoring (full catalog, Brazil-wide).
 
-One entry per model. `terms` is the keyword list sent to the Ad Library
-actor for that model — one run per entry. Terms use the full "Brand Model"
-phrase: the Ad Library keyword search matches ad text, and a bare model
-name is too noisy ("Toro" is also a bull, "Strada" is a street, "Montana"
-is a US state, "Ranger" and "S10" match everything). The actor charges
-per ad returned, so precise terms also keep the bill down.
+One entry per unique (brand, model) in the catalog (data/catalog_new.csv).
+`terms` is the keyword list sent to the Ad Library actor for that model —
+one run per entry. Terms use the full "Brand Model" phrase: the Ad Library
+keyword search matches ad text, and a bare model name is too noisy ("Toro"
+is also a bull, "Strada" is a street, "Montana" is a US state, "Ranger"
+and "S10" match everything). The actor charges per ad returned, so precise
+terms also keep the bill down.
+
+The watchlist is built from the catalog, not hardcoded: many versions share
+a model, so entries are deduped by (brand, model) — 187 versions become 98
+queries. The pickups (Titano, Toro, Strada, ...) are in the list naturally,
+as catalog models; they are not special-cased.
 
 There is no per-dealer list: the repo only has brand-level dealer counts
 (data/dealer_network.csv), so monitoring is by brand/model across Brazil
 and the advertiser (dealer name + page) comes back inside each ad.
 
-To add a model, append one entry. To watch a specific dealership instead,
-add its Facebook Page ID to `page_ids` (a future collector input — the
-actor accepts page IDs as well as keywords).
+To watch a specific dealership instead, add its Facebook Page ID to
+`page_ids` (a future collector input — the actor accepts page IDs as well
+as keywords).
 """
 from __future__ import annotations
 
-PICKUP_QUERIES = [
-    {"brand": "Fiat", "model": "Titano", "terms": ["Fiat Titano"]},
-    {"brand": "Fiat", "model": "Toro", "terms": ["Fiat Toro"]},
-    {"brand": "Fiat", "model": "Strada", "terms": ["Fiat Strada"]},
-    {"brand": "Chevrolet", "model": "Montana", "terms": ["Chevrolet Montana"]},
-    {"brand": "Chevrolet", "model": "S10", "terms": ["Chevrolet S10"]},
-    {"brand": "Toyota", "model": "Hilux", "terms": ["Toyota Hilux"]},
-    {"brand": "Ford", "model": "Ranger", "terms": ["Ford Ranger"]},
-    {"brand": "Volkswagen", "model": "Saveiro", "terms": ["Volkswagen Saveiro"]},
-    {"brand": "Volkswagen", "model": "Amarok", "terms": ["Volkswagen Amarok"]},
-    {"brand": "Renault", "model": "Oroch", "terms": ["Renault Oroch"]},
-    {"brand": "Nissan", "model": "Frontier", "terms": ["Nissan Frontier"]},
-    {"brand": "Mitsubishi", "model": "Triton", "terms": ["Mitsubishi Triton"]},
-]
+import csv
+from pathlib import Path
 
-DEFAULT_QUERIES = PICKUP_QUERIES
+from app.config import DATA_DIR
+
+CATALOG_PATH = DATA_DIR / "catalog_new.csv"
+
+
+def load_catalog_queries(catalog_path: str | Path | None = None) -> list[dict]:
+    """Build one query per unique (brand, model) in the catalog CSV.
+
+    Rows are deduped by (brand, model) and sorted by brand then model so
+    the sweep order is deterministic. Rows with a blank brand or model are
+    skipped.
+    """
+    path = Path(catalog_path) if catalog_path is not None else CATALOG_PATH
+    seen: set[tuple[str, str]] = set()
+    queries: list[dict] = []
+    with open(path, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            brand = (row.get("brand") or "").strip()
+            model = (row.get("model") or "").strip()
+            if not brand or not model:
+                continue
+            if (brand, model) in seen:
+                continue
+            seen.add((brand, model))
+            queries.append({"brand": brand, "model": model, "terms": [f"{brand} {model}"]})
+    queries.sort(key=lambda q: (q["brand"], q["model"]))
+    return queries
+
+
+DEFAULT_QUERIES = load_catalog_queries()

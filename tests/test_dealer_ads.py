@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from app import config, db
 from app.dealer_ads import collect as dealer_collect
 from app.dealer_ads.apify import ApifyClient, ApifyError, is_instagram, normalize_ad
-from app.dealer_ads.queries import PICKUP_QUERIES
+from app.dealer_ads.queries import DEFAULT_QUERIES, load_catalog_queries
 from app.main import app
 
 
@@ -133,7 +133,7 @@ def test_collect_once_with_fake_client_writes_and_records_run():
     fake = FakeClient(rows_by_term={"Fiat Toro": [RAW_TORO, RAW_FACEBOOK_ONLY],
                                     "Fiat Titano": [dict(RAW_TORO, ad_archive_id="444",
                                                          ad_text="Titano chegou")]})
-    queries = [q for q in PICKUP_QUERIES if q["model"] in ("Toro", "Titano")]
+    queries = [q for q in DEFAULT_QUERIES if q["model"] in ("Toro", "Titano")]
     with db.session() as con:
         con.execute("DELETE FROM dealer_ads")
         con.execute("DELETE FROM dealer_ad_runs")
@@ -154,7 +154,7 @@ def test_collect_once_dry_run_counts_without_writing():
         con.execute("DELETE FROM dealer_ads")
         con.execute("DELETE FROM dealer_ad_runs")
     out = dealer_collect.collect_once(
-        queries=[q for q in PICKUP_QUERIES if q["model"] == "Toro"],
+        queries=[q for q in DEFAULT_QUERIES if q["model"] == "Toro"],
         dry_run=True, client=fake)
     assert out["status"] == "ok" and out["seen"] == 1 and out["new"] == 0
     with db.session() as con:
@@ -169,7 +169,7 @@ def test_collect_once_missing_token_is_a_clear_error(monkeypatch):
 
 def test_collect_once_query_failure_does_not_kill_sweep():
     fake = FakeClient(rows_by_term={"Fiat Toro": [RAW_TORO]}, fail_terms={"Fiat Titano"})
-    queries = [q for q in PICKUP_QUERIES if q["model"] in ("Toro", "Titano")]
+    queries = [q for q in DEFAULT_QUERIES if q["model"] in ("Toro", "Titano")]
     with db.session() as con:
         con.execute("DELETE FROM dealer_ads")
         con.execute("DELETE FROM dealer_ad_runs")
@@ -182,7 +182,7 @@ def test_collect_once_query_failure_does_not_kill_sweep():
 
 def test_collect_once_all_queries_failing_is_error():
     fake = FakeClient(fail_terms={"Fiat Toro", "Fiat Titano"})
-    queries = [q for q in PICKUP_QUERIES if q["model"] in ("Toro", "Titano")]
+    queries = [q for q in DEFAULT_QUERIES if q["model"] in ("Toro", "Titano")]
     out = dealer_collect.collect_once(queries=queries, client=fake)
     assert out["status"] == "error" and out["queries"] == 0
 
@@ -243,8 +243,25 @@ def test_admin_dealer_ads_endpoint(client, monkeypatch):
     assert r.status_code == 403
 
 
-def test_pickup_watchlist_covers_the_brief():
-    models = {q["model"] for q in PICKUP_QUERIES}
-    for wanted in ("Titano", "Toro", "Strada", "Montana", "Hilux", "Ranger", "S10"):
+def test_catalog_watchlist_covers_the_full_catalog():
+    # 187 versions in data/catalog_new.csv collapse to 98 unique brand+model pairs.
+    assert len(DEFAULT_QUERIES) == 98
+    pairs = [(q["brand"], q["model"]) for q in DEFAULT_QUERIES]
+    assert len(set(pairs)) == len(pairs)  # no duplicate (brand, model)
+    assert all(q["terms"] == [f"{q['brand']} {q['model']}"] for q in DEFAULT_QUERIES)
+    models = {q["model"] for q in DEFAULT_QUERIES}
+    for wanted in ("Titano", "Toro", "Strada", "Montana", "Hilux", "Ranger", "S10",
+                   "Onix", "HB20", "Dolphin", "Corolla", "Kicks"):
         assert wanted in models
-    assert all(q["terms"] and q["brand"] for q in PICKUP_QUERIES)
+
+
+def test_load_catalog_queries_dedupes_versions(tmp_path):
+    path = tmp_path / "catalog.csv"
+    path.write_text("id,brand,model,version\n"
+                    "a,Fiat,Toro,Volcano\n"
+                    "b,Fiat,Toro,Endurance\n"
+                    "c,Fiat,Argo,Drive\n"
+                    "d,,,\n", encoding="utf-8")
+    queries = load_catalog_queries(path)
+    assert queries == [{"brand": "Fiat", "model": "Argo", "terms": ["Fiat Argo"]},
+                       {"brand": "Fiat", "model": "Toro", "terms": ["Fiat Toro"]}]

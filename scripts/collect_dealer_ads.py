@@ -1,6 +1,6 @@
 """Sweep Instagram dealer ads (Meta Ad Library via Apify) into the dealer_ads table.
 
-Usage:  python -m scripts.collect_dealer_ads                 # whole pickup watchlist
+Usage:  python -m scripts.collect_dealer_ads                 # whole catalog watchlist
         python -m scripts.collect_dealer_ads --model Titano  # one model
         python -m scripts.collect_dealer_ads --dry-run       # count only, write nothing
         python -m scripts.collect_dealer_ads --max-ads 50    # cap ads per model

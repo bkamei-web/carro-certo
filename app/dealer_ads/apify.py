@@ -1,7 +1,7 @@
 """Instagram monitoring for Carro Certo — dealer ads via the Meta Ad Library.
 
 Why this module exists: Breno wants to watch what Brazilian car dealerships
-advertise on Instagram (pickups first, then the whole market). The official
+advertise on Instagram across the whole Carro Certo catalog. The official
 Meta Ad Library API (`ads_archive`) cannot do that job: it only returns
 political/social-issue ads worldwide plus ads delivered in the EU/UK, so a
 Brazilian commercial ad is invisible to it. The public Ad Library web UI has
@@ -13,7 +13,9 @@ same public Ad Library through residential proxies and returns structured
 rows. It needs only a free Apify account and its API token (APIFY_TOKEN) —
 no Facebook account, no Meta developer app, no identity verification.
 Cost is $0.20 per 1,000 ads; the free Apify plan includes $5/month in
-credits, which covers a weekly pickup sweep many times over.
+credits, which covers a single full-catalog sweep (98 queries, at most
+$1.96) with room to spare — a weekly full-catalog sweep may exceed it
+(see docs/instagram-monitoring.md).
 
 Only public ad data is kept (ad text, page, dates, platforms, link). No
 login, no cookies, no private data. Nothing is invented: a row is stored

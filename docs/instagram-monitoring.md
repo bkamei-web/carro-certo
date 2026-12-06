@@ -1,9 +1,11 @@
 # Instagram monitoring — dealer ads (v1)
 
-What it is: a weekly sweep of the Meta Ad Library for active Instagram ads
-from Brazilian car dealerships, starting with pickups. It answers "what are
-dealers advertising right now, for which model, since when" — for Carro Certo
-and for the Plano Picapes Fiat 27 / Deep dive Titano work.
+What it is: a sweep of the Meta Ad Library for active Instagram ads from
+Brazilian car dealerships, across the whole Carro Certo catalog. It answers
+"what are dealers advertising right now, for which model, since when". This
+is a Carro Certo project: it has nothing to do with the Titano work — the
+pickup-only watchlist of the first version came from that association and
+was replaced by the full catalog.
 
 ## Why Apify, not the official API
 
@@ -16,17 +18,30 @@ and for the Plano Picapes Fiat 27 / Deep dive Titano work.
 The official API was ruled out on coverage, not on price: even with a token
 and a verified app, it would return zero Brazilian dealership ads. Apify is
 the only route that works without Breno buying anything — the $5/month free
-credit covers roughly 25,000 ads, and a weekly pickup sweep is on the order
-of a few hundred ads.
+credit covers roughly 25,000 ads.
+
+## Cost
+
+A sweep costs $0.20 per 1,000 ads returned. The watchlist is 98 queries
+(one per unique brand+model in the catalog), at most 100 ads each, so one
+full sweep costs **at most 98 × 100 × $0.20/1,000 = $1.96**. The real cost
+is lower: most models return far fewer than 100 active ads. A single full
+test sweep fits in the free plan's $5/month with room to spare — but a
+**weekly** full-catalog sweep can exceed it: up to ~$7.84/month at the
+100-ads-per-model cap, and the first real sweep will show the actual
+per-model counts. If the weekly cost is too high, lower `DEALER_ADS_MAX_ADS`
+or sweep less often; the per-model counts in `GET /api/admin/dealer-ads`
+show which models are worth watching closely.
 
 ## How it works
 
-- **Watchlist**: `app/dealer_ads/queries.py` — 12 pickup models (Titano,
-  Toro, Strada, Montana, S10, Hilux, Ranger, Saveiro, Amarok, Oroch,
-  Frontier, Triton). One Apify run per model, keyword = the full
-  "Brand Model" phrase (a bare model name is too noisy: "Toro" is also a
-  bull, "Strada" is a street). Country `BR`, active ads only, at most
-  `DEALER_ADS_MAX_ADS` (default 100) ads per model.
+- **Watchlist**: `app/dealer_ads/queries.py` — built from
+  `data/catalog_new.csv`: one Apify run per unique (brand, model), 187
+  versions deduped to 98 queries. Keyword = the full "Brand Model" phrase
+  (a bare model name is too noisy: "Toro" is also a bull, "Strada" is a
+  street). Country `BR`, active ads only, at most `DEALER_ADS_MAX_ADS`
+  (default 100) ads per model. The pickups are in the list naturally, as
+  catalog models — nothing is special-cased.
 - **Collector**: `app/dealer_ads/apify.py` (Apify REST client, plain httpx —
   no `apify-client` dependency) + `app/dealer_ads/collect.py` (sweep,
   storage, run record). Actor: `lagenuina_agency~meta-ad-library-scraper`
@@ -48,7 +63,7 @@ of a few hundred ads.
 # once, locally or on Railway
 export APIFY_TOKEN=<token from apify.com → Settings → Integrations>
 
-python -m scripts.collect_dealer_ads                 # whole pickup watchlist
+python -m scripts.collect_dealer_ads                 # whole catalog watchlist
 python -m scripts.collect_dealer_ads --model Titano  # one model
 python -m scripts.collect_dealer_ads --dry-run       # count only, write nothing
 ```
@@ -93,8 +108,9 @@ nothing was charged`) and records an `error` run.
 - The actor is a third-party scraper of a public page: if Meta changes the
   Ad Library, the actor (maintained by its author) is the part that adapts,
   not this repo.
-- Only the 12 pickup models are watched. Extending to the whole catalog is
-  one entry per model in `app/dealer_ads/queries.py`.
+- A full sweep is 98 queries; a weekly full-catalog sweep can exceed the
+  $5/month free credit (see Cost above). Watch the actual per-model counts
+  before committing to a weekly cadence.
 
 ## What Breno still needs to provide
 
@@ -110,5 +126,6 @@ nothing was charged`) and records an `error` run.
   same normalize → store → summary path (temp DB only, never production):
   4 ads stored across Titano (2), Toro (1), Hilux (1); 1 Facebook-only
   row correctly filtered out.
-- Tests: `tests/test_dealer_ads.py`, 14 tests (normalize, storage upsert,
-  collect with fake clients, mocked Apify run flow, admin endpoint).
+- Tests: `tests/test_dealer_ads.py`, 16 tests (normalize, storage upsert,
+  collect with fake clients, mocked Apify run flow, admin endpoint,
+  catalog watchlist: 187 versions → 98 deduped queries).

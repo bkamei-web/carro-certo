@@ -6,7 +6,7 @@ A run costs Apify credits ($0.20 per 1,000 ads returned), so dry-run still
 spends credits — it only skips writing to the database.
 
 Usage (see scripts/collect_dealer_ads.py):
-    python -m scripts.collect_dealer_ads                  # whole pickup watchlist
+    python -m scripts.collect_dealer_ads                  # whole catalog watchlist
     python -m scripts.collect_dealer_ads --model Titano  # one model
     python -m scripts.collect_dealer_ads --dry-run       # count only, write nothing
 Needs APIFY_TOKEN in the environment (free Apify account).
