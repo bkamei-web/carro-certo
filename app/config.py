@@ -14,6 +14,14 @@ REEF_API_KEY = os.environ.get("REEF_API_KEY", "")
 # Valuation rule: "median" = median of real regional ads (production); "regression" = hedonic ridge model.
 VALUATION_MODE = os.environ.get("CARROCERTO_VALUATION_MODE", "median")
 VALUATION_MIN_ADS = int(os.environ.get("CARROCERTO_VALUATION_MIN_ADS", "5"))
+# Instagram dealer-ad monitoring (Meta Ad Library via Apify; see docs/instagram-monitoring.md).
+# The token lives only in the environment (Railway variable APIFY_TOKEN) and is never
+# written to a file. Free Apify account; the actor costs $0.20 per 1,000 ads returned.
+APIFY_TOKEN = os.environ.get("APIFY_TOKEN", "")
+APIFY_ADS_ACTOR = os.environ.get(
+    "APIFY_ADS_ACTOR", "lagenuina_agency~meta-ad-library-scraper")
+DEALER_ADS_COUNTRY = os.environ.get("DEALER_ADS_COUNTRY", "BR")
+DEALER_ADS_MAX_ADS = int(os.environ.get("DEALER_ADS_MAX_ADS", "100"))
 # Daily listings collection runs as a separate Railway Cron (scripts/collect_listings.py),
 # never as a thread inside the web service, so it never runs twice on scaled replicas.
 LISTINGS_COLLECT = os.environ.get("CARROCERTO_LISTINGS_COLLECT", "daily")

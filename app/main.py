@@ -678,6 +678,29 @@ def admin_market(x_admin_token: str = Header("")):
     return ingest.market_coverage()
 
 
+@app.get("/api/admin/dealer-ads")
+def admin_dealer_ads(brand: str | None = None, model: str | None = None,
+                     limit: int = 50, x_admin_token: str = Header("")):
+    """Review snapshot of the Instagram dealer-ads monitoring: counts by model,
+    recent ads, and the last sweep. Read-only; needs CARROCERTO_ADMIN_TOKEN."""
+    _auth(x_admin_token)
+    from .dealer_ads import collect as dealer_collect
+    with db.session() as con:
+        return dealer_collect.summary(con, brand=brand, model=model, limit=limit)
+
+
+@app.post("/api/admin/dealer-ads/collect")
+def admin_dealer_ads_collect(x_admin_token: str = Header("")):
+    """Starts an Instagram dealer-ads sweep in the background (same job the
+    Railway Cron runs with `python -m scripts/collect_dealer_ads`). The
+    scheduled job itself is the Cron, not a thread in this service, so it
+    never runs twice on scaled replicas. Needs APIFY_TOKEN in the env."""
+    _auth(x_admin_token)
+    from .dealer_ads import collect as dealer_collect
+    threading.Thread(target=dealer_collect.collect_once, daemon=True).start()
+    return {"started": True, "job": "scripts/collect_dealer_ads.py"}
+
+
 # ---------------- reviews: experts (Autoesporte, Quatro Rodas) and owners (Reclame Aqui) ----------------
 @app.get("/api/reviews/ranking")
 def reviews_ranking(body: str | None = None, brand: str | None = None, max_price: float | None = None, origin: str | None = None,

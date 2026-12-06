@@ -35,6 +35,24 @@ CREATE TABLE IF NOT EXISTS transactions (
   family_id TEXT NOT NULL, model_year INTEGER NOT NULL, km INTEGER, uf TEXT, price REAL NOT NULL,
   closed_on TEXT NOT NULL, synthetic INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS ix_tx_family ON transactions(family_id, channel);
+-- Instagram dealer ads (Meta Ad Library via the Apify actor). One row per
+-- (source, ad, query): the same ad can match several watchlist terms.
+-- Never invented: a row exists only if the source returned that ad.
+CREATE TABLE IF NOT EXISTS dealer_ads (
+  source TEXT NOT NULL, ad_archive_id TEXT NOT NULL, query TEXT NOT NULL,
+  brand TEXT NOT NULL, model TEXT NOT NULL, platform TEXT NOT NULL,
+  page_name TEXT, page_id TEXT, ad_text TEXT, title TEXT, cta_text TEXT,
+  link_url TEXT, ad_library_url TEXT, creative_type TEXT, media_urls TEXT,
+  started_on TEXT, ended_on TEXT, is_active INTEGER DEFAULT 1,
+  first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, raw_json TEXT,
+  PRIMARY KEY (source, ad_archive_id, query));
+CREATE INDEX IF NOT EXISTS ix_dealer_ads_brand_model ON dealer_ads(brand, model, last_seen);
+-- One row per sweep of the dealer-ads watchlist (scripts/collect_dealer_ads.py).
+CREATE TABLE IF NOT EXISTS dealer_ad_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, started_at TEXT NOT NULL,
+  finished_at TEXT, ads_seen INTEGER DEFAULT 0, ads_new INTEGER DEFAULT 0,
+  ads_updated INTEGER DEFAULT 0, queries INTEGER DEFAULT 0,
+  status TEXT NOT NULL, error TEXT);
 """
 
 
