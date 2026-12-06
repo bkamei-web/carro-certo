@@ -26,6 +26,21 @@ class ReefAPIError(RuntimeError):
     """The aggregator is down, the key is missing/invalid, or the call was rejected."""
 
 
+def normalize_model(model: str | None) -> str | None:
+    """Model name as the ReefAPI Webmotors engine expects it.
+
+    Webmotors rejects some catalog spellings with INVALID_PARAM — e.g. the
+    Volkswagen 'UP!' must be sent as 'UP' (the '!' is a marketing spelling,
+    not part of the model name on Webmotors). Strip whitespace and drop a
+    trailing '!' so one bad spelling cannot abort a whole collection run.
+    Returns None when nothing usable is left.
+    """
+    if model is None:
+        return None
+    cleaned = model.strip().rstrip("!").strip()
+    return cleaned or None
+
+
 def _key() -> str:
     key = os.environ.get("REEF_API_KEY", "")
     if not key:
@@ -90,6 +105,7 @@ class WebmotorsClient:
                         page: int = 1, page_size: int = 50) -> tuple[list[dict], dict]:
         """One page of live Webmotors ads. Returns (normalized rows, meta with total_results/pagination)."""
         payload: dict = {"page": page, "page_size": page_size, "make": make.upper()}
+        model = normalize_model(model)
         if model:
             payload["model"] = model.upper()
         if year_min:

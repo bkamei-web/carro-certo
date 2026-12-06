@@ -6,9 +6,11 @@ directly and, for the endpoint, by monkeypatching config.VALUATION_MODE. They se
 real (synthetic=0) listings for fiat-toro and fiat-strada only — no other test uses
 those families as used cars — and never touch the synthetic bootstrap.
 """
+import json
 import os
 from datetime import date, timedelta
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -16,7 +18,7 @@ from app import config, db
 from app.main import app
 from app.valuation import engine, ingest, median, synthetic
 from app.valuation.collect import collect_once
-from app.valuation.webmotors import normalize
+from app.valuation.webmotors import ReefAPIError, WebmotorsClient, normalize, normalize_model
 
 TORO = "fiat-toro"
 STRADA = "fiat-strada"
@@ -236,3 +238,63 @@ def test_collect_writes_rows_and_records_the_run(real_listings):
         assert con.execute(
             "SELECT COUNT(*) FROM listings WHERE source='webmotors' AND family_id=? AND synthetic=0",
             (STRADA,)).fetchone()[0] >= 2
+
+
+# ---------- collection resilience (vw-up: ReefAPI rejects 'UP!') ----------
+
+def test_client_sends_up_without_bang():
+    """The Webmotors engine rejects model 'UP!' (INVALID_PARAM) but accepts 'UP'."""
+    sent = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True, "data": {"listings": []}, "meta": {}})
+
+    client = WebmotorsClient(api_key="test-key",
+                             client=httpx.Client(transport=httpx.MockTransport(handler)))
+    rows, meta = client.search_listings("Volkswagen", "up!")
+    assert sent["make"] == "VOLKSWAGEN" and sent["model"] == "UP"
+    assert rows == []
+    assert normalize_model("  up! ") == "up"
+    assert normalize_model("Toro") == "Toro"
+    assert normalize_model(None) is None
+    assert normalize_model("!") is None
+
+
+class _FlakyClient:
+    """Raises ReefAPIError for the models in fail_on, returns rows otherwise."""
+
+    def __init__(self, rows, fail_on=()):
+        self.rows = rows
+        self.fail_on = {m.upper() for m in fail_on}
+
+    def search_all(self, make, model=None, year_min=None, max_pages=3, page_size=50):
+        if model is not None and model.upper() in self.fail_on:
+            raise ReefAPIError(f"ReefAPI devolveu erro: model '{model}' rejected")
+        return [r for r in self.rows
+                if r["brand"].upper() == make.upper() and (model is None or r["model"].upper() == model.upper())]
+
+
+def test_collect_continues_when_one_family_fails(real_listings):
+    rows = [{"source": "webmotors", "external_id": "WM-F1", "brand": "Fiat", "model": "Strada",
+             "version": "Freedom 1.3", "model_year": 2022, "km": 30000, "uf": "SP",
+             "seller_type": "dealer", "asking_price": 95000, "listed_on": "2026-11-12"}]
+    out = collect_once(families=[TORO, STRADA], client=_FlakyClient(rows, fail_on={"TORO"}))
+    assert out["status"] == "ok"
+    assert out["inserted"] == 1 and out["families"] == 1
+    assert [f["family_id"] for f in out["failed_families"]] == [TORO]
+    assert "failed families" in out["error"] and TORO in out["error"]
+    with db.session() as con:
+        run = con.execute("SELECT * FROM feed_runs WHERE id=?", (out["run_id"],)).fetchone()
+        assert run["status"] == "ok" and "failed families" in (run["error"] or "")
+
+
+def test_collect_errors_when_every_family_fails(real_listings):
+    out = collect_once(families=[TORO, STRADA], client=_FlakyClient([], fail_on={"TORO", "STRADA"}))
+    assert out["status"] == "error"
+    assert out["families"] == 0 and out["inserted"] == 0
+    assert {f["family_id"] for f in out["failed_families"]} == {TORO, STRADA}
+    assert "failed families" in out["error"]
+    with db.session() as con:
+        run = con.execute("SELECT * FROM feed_runs WHERE id=?", (out["run_id"],)).fetchone()
+        assert run["status"] == "error"

@@ -39,10 +39,16 @@ def _record_run(con, source: str, started: str, stats: dict, status: str, error:
 
 def collect_once(families: list[str] | None = None, dry_run: bool = False,
                  client: WebmotorsClient | None = None) -> dict:
-    """One collection pass. Returns the ingest stats plus the feed_runs id. Dry-run counts only."""
+    """One collection pass. Returns the ingest stats plus the feed_runs id. Dry-run counts only.
+
+    One family failing (e.g. the aggregator rejecting its model name) no longer
+    aborts the whole run: the failure is recorded and the remaining families
+    still run. The run is 'error' only when no family succeeded, or when a
+    fatal error happens outside the per-family loop."""
     scope = load_scope()
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     stats: dict = {"inserted": 0, "unmatched": 0, "invalid": 0, "duplicates": 0, "families": 0}
+    failed_families: list[dict] = []
     try:
         client = client or WebmotorsClient()
         with db.session() as con:
@@ -54,18 +60,29 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
         page_size = int(scope.get("page_size", 100))
         max_pages = int(scope.get("max_pages_per_family", 3))
         for fam in fams:
-            rows = client.search_all(fam["brand"], fam["model"], year_min=year_min,
-                                     max_pages=max_pages, page_size=page_size)
-            if dry_run:
-                stats["inserted"] += len(rows)
+            try:
+                rows = client.search_all(fam["brand"], fam["model"], year_min=year_min,
+                                         max_pages=max_pages, page_size=page_size)
+                if dry_run:
+                    stats["inserted"] += len(rows)
+                    stats["families"] += 1
+                    continue
+                res = ingest.ingest_listings(rows, replace_synthetic=True)
+                for k in ("inserted", "unmatched", "invalid", "duplicates"):
+                    stats[k] += res.get(k, 0)
                 stats["families"] += 1
-                continue
-            res = ingest.ingest_listings(rows, replace_synthetic=True)
-            for k in ("inserted", "unmatched", "invalid", "duplicates"):
-                stats[k] += res.get(k, 0)
-            stats["families"] += 1
-        status = "ok"
-        error = None
+            except Exception as e:  # one bad family must not kill the other 76
+                failed_families.append({"family_id": fam["family_id"],
+                                        "error": f"{type(e).__name__}: {e}"})
+                log.warning("listings collection: family %s failed, continuing: %s",
+                            fam["family_id"], e)
+        if failed_families:
+            failed = ", ".join(f"{f['family_id']}: {f['error']}" for f in failed_families)
+            error = f"failed families: {failed}"
+            status = "error" if stats["families"] == 0 else "ok"
+        else:
+            status = "ok"
+            error = None
     except Exception as e:  # a failed run is recorded, never hidden, and writes nothing partial
         status, error = "error", f"{type(e).__name__}: {e}"
         log.exception("listings collection failed")
@@ -74,4 +91,6 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
     out = {"run_id": run_id, "status": status, **stats}
     if error:
         out["error"] = error
+    if failed_families:
+        out["failed_families"] = failed_families
     return out
