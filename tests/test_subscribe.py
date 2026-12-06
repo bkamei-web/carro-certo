@@ -70,7 +70,8 @@ def test_official_fee_replaces_the_estimate_and_stale_fees_are_ignored(client):
     fees = subscribe.official_fees(car)
     assert fees and fees[0]["mensalidade"] == 1799 and fees[0]["programa"] == "fiat_assinatura"
     out = subscribe.options(car, _state(car), 0, car["price"])
-    assert out["oficial"] and out["mensalidade"] == 1799 and out["programa_do_preco"] == "Fiat por Assinatura"
+    assert out["oficial"] and out["franquia"]["mensalidade_base"] == 1799 and out["programa_do_preco"] == "Fiat por Assinatura"
+    assert out["mensalidade"] >= 1799  # no allowance published: the smallest plan plus the extra km
     assert out["programas"][0]["id"] == "fiat_assinatura" and out["programas"][0]["url"].startswith("https://")
     assert subscribe.official_fees(car, today=date.today() + timedelta(days=subscribe.FRESH_DAYS + 1)) == []
 

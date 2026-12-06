@@ -15,7 +15,7 @@ from ..config import DATA_DIR
 from .. import pricing
 
 FRESH_DAYS = 21
-ESTIMATE_RATE = .021
+ESTIMATE_RATE = .024
 MARKET_LOW, MARKET_HIGH = .020, .028  # monthly fee as a share of the price in public offers (Pulse ~2.0%, Dolphin Mini 2.35-2.7%, Corolla Cross 2.8%)
 
 
@@ -80,7 +80,7 @@ def official_fees(car: dict, today: date | None = None) -> list[dict]:
                 continue
             if o["source_id"] not in best or o["offer_price"] < best[o["source_id"]]["offer_price"]:
                 best[o["source_id"]] = o
-        return sorted(({"programa": s, "mensalidade": o["offer_price"], "prazo_meses": o.get("term_max"), "condicoes": o.get("conditions"),
+        return sorted(({"programa": s, "mensalidade": o["offer_price"], "prazo_meses": o.get("term_max"), "condicoes": _clean_cond(o.get("conditions")),
                         "versao": o.get("version"), "fonte": o.get("source_url"),
                         "km_mes": km_terms(o.get("conditions"))[0], "km_excedente": km_terms(o.get("conditions"))[1]}
                        for s, o in best.items()), key=lambda x: x["mensalidade"])
@@ -88,9 +88,54 @@ def official_fees(car: dict, today: date | None = None) -> list[dict]:
         return []
 
 
+GENERIC = {"auto", "at", "mt", "cvt", "flex", "turbo", "tsi", "tgdi", "mpi", "aut", "manual", "hybrid", "híbrido", "hev", "1.0", "1.3", "1.6", "2.0"}
+
+
+def _clean_cond(t):
+    """Conditions read from a site, without scraping leftovers ("BR;", "(texto do site)")."""
+    import re
+    if not t:
+        return t
+    t = re.sub(r";\s*BR\s*;", ";", t)
+    t = re.sub(r"^BR\s*;\s*", "", t)
+    return re.sub(r"\s*\(texto do site\)", "", t).strip(" ;")
+
+
+def same_version(offer_version: str | None, car_version: str) -> bool:
+    """An offer read for another trim or engine of the model is not this car's price: 'Tera 170 TSI/MPI' is not 'Tera High 200 TSI'."""
+    import re
+    if not offer_version:
+        return True
+    tok = lambda s: {t for t in re.split(r"[\s/()-]+", s.lower()) if t and not re.fullmatch(r"\d{2}/\d{2}", t)}  # noqa: E731
+    o, c = tok(offer_version) - GENERIC, tok(car_version) - GENERIC
+    nums_o = {t for t in o if t.isdigit()}
+    nums_c = {t for t in c if t.isdigit()}
+    if nums_o and nums_c and not nums_o & nums_c:
+        return False
+    words_o = {t for t in o if not t.isdigit()}
+    words_c = {t for t in c if not t.isdigit()}
+    return not words_o or words_o == words_c  # the trim names must match exactly: Comfortline is not Highline
+
+
+def _np_price(car):
+    from ..buy import national_price
+    return national_price(car)["preco"]
+
+
 def options(car: dict, st: dict, trade_net: float, P: float, today: date | None = None) -> dict:
     d = _data()
-    fees = official_fees(car, today)
+    all_fees = official_fees(car, today)
+    fees = [f for f in all_fees if same_version(f.get("versao"), car["version"])]
+    import re as _re
+    words = lambda v: {t for t in _re.split(r"[\s/()-]+", (v or "").lower()) if t and not t.replace(".", "").isdigit()  # noqa: E731
+                       and not _re.fullmatch(r"\d{2}/\d{2}", t)} - GENERIC
+    specific = [f for f in fees if words(f.get("versao"))]
+    generico = False
+    if specific:
+        fees = specific  # the price of the trim the buyer chose beats a price that names no trim
+    elif fees and words(car["version"]):
+        generico = True  # a price that names no trim is the "from" price of the model: a reference, not this version's price
+    outra = next((f for f in all_fees if f not in fees), None)
     by_prog = {f["programa"]: f for f in fees}
     progs = []
     for p in d.get("programs", []):
@@ -118,13 +163,38 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
         franquia = {"km_mes": fees[0]["km_mes"], "seu_km": km_user, "km_a_mais": extra_km, "custo_extra": extra_rs,
                     "preco_km": fees[0].get("km_excedente"), "mensalidade_base": fee}
         fee += extra_rs
-    cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee)
-    limit = pricing.subscribe_break_even(car, st, trade_net)
+    contrato = fees[0].get("prazo_meses") if origem == "oficial" else None
+    if origem == "oficial" and not fees[0].get("km_mes"):
+        # the lowest price a site shows is the smallest allowance (500 km/month): count the extra km like the other offers
+        extra_km = max(0.0, km_user - 500)
+        extra_rs = extra_km * .6
+        franquia = {"km_mes": 500, "seu_km": km_user, "km_a_mais": extra_km, "custo_extra": extra_rs, "preco_km": None,
+                    "mensalidade_base": fee, "presumida": True,
+                    "aviso": "O programa não informa a franquia deste preço: consideramos a menor (500 km/mês) e o km a mais estimado; confira antes de assinar."}
+        fee += extra_rs
+    months = contrato or 24  # market contracts run 24 months; the limit and the verdict use the same one
+    cmp = pricing.buy_vs_subscribe(car, st, trade_net, fee, contract_months=months)
+    limit = pricing.subscribe_break_even(car, st, trade_net, contract_months=months)
     # A verdict needs a real fee: with only an estimate the buyer gets the limit to compare a quote against.
     # Within 5% of the limit the two paths are a tie: fees, km franchise and resale move more than that.
+    motivo_depende = None
+    entrada = car["price"] <= min((c["price"] for c in pricing.catalog() if c["brand"] == car["brand"] and c["model"] == car["model"]),
+                                  default=car["price"])
+    if entrada and generico:
+        generico = False  # the "from" price of the model is the entry trim's price: the buyer's own
     if origem == "estimativa":
         veredito = "sem_cotacao"
-    elif limit and abs(limit - fee) < .05 * limit:
+    elif (origem == "oficial" and generico and fee > limit * 1.05) or (
+            (franquia or {}).get("mensalidade_base", fee) > limit * 1.05):
+        veredito = "comprar"  # even before any extra km the fee passes the limit: more km or a pricier trim only add to it
+    elif (franquia and (franquia.get("km_mes") is None or franquia.get("presumida")) and km_user > 1500) or (
+            origem == "cotacao" and km_user > 1500 and not st["c"].get("assinatura_franquia")):
+        veredito, motivo_depende = "depende", "franquia"  # unknown km allowance and a lot of driving: the extra km can turn the result
+    elif origem == "oficial" and generico and fee <= limit * .7:
+        veredito = "assinar"  # even if the buyer's trim costs a good deal more, it stays under the limit
+    elif origem == "oficial" and (generico or fee < _np_price(car) * MARKET_LOW * .9):
+        veredito, motivo_depende = "depende", "versao"  # far below what the market charges: probably the smallest plan or another version
+    elif abs(cmp["ganho_assinando"]) < 5000:
         veredito = "empate"
     else:
         veredito = "assinar" if cmp["ganho_assinando"] > 0 else "comprar"
@@ -135,6 +205,21 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
                            "do preço do carro por mês; informe a cotação que você receber para ter o veredito."}[origem]
     return {"programas": progs, "mensalidade": fee, "oficial": origem == "oficial", "origem": origem,
             "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
-            "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito,
-            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": d.get("investimento"),
-            "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "aviso": aviso, "franquia": franquia}
+            "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito, "motivo_depende": motivo_depende, "generico": generico,
+            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": (d.get("investimento_pj") if st["p"].get("regime") in ("real", "presumido") else
+                                {**d.get("investimento_pj", {}), "aviso": "Simulação com o CDI líquido de IR, não é recomendação de investimento."})
+                               if pricing.is_pj(st) else d.get("investimento"),
+            "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "franquia": franquia,
+            "aviso": ((aviso + " ") if aviso else "") + (("O preço lido não diz a versão: é o 'a partir de' do modelo, que costuma ser o da versão de entrada, como a sua. "
+                                                          if entrada else "O preço lido não diz a versão: é o 'a partir de' do modelo; a sua versão costuma custar mais. ")
+                                                         if generico else "") + ("Picape de trabalho: confirme que o contrato permite uso comercial, carga e adaptações "
+                                                          "(rack, escada); assinando, você também perde o desconto de venda direta."
+                                                          if car["body"] in ("picape", "picapem") and pricing.is_pj(st) else "") or None,
+            "prazo_contrato": contrato, "reajuste_aviso": "Depois do contrato a mensalidade é renovada com reajuste; a comparação assume 6% ao ano.",
+            "outra_versao": {"versao": outra["versao"], "mensalidade": outra["mensalidade"], "programa": outra["programa"]} if outra and origem != "oficial" else None,
+            "mostrar": quote > 0 or not ((pricing.venda_direta(st) and (veredito == "comprar" or (origem == "estimativa" and limit is not None
+                                                                                       and base_price * MARKET_LOW > limit)))
+                            or st["p"].get("uso") == "terra" or km_user > 3000),
+            "pct_renda": (fee + cmp["fuel_month"]) / st["p"]["renda"] if st["p"].get("renda") else None,
+            "tendencia": None if origem != "estimativa" or not limit else
+                         "assinar" if base_price * MARKET_HIGH <= limit else "comprar" if base_price * MARKET_LOW >= limit else "depende"}

@@ -34,8 +34,8 @@ REF_YEAR = 2026
 
 # IPVA, automobile (flex/gasoline), % a.a. Reference rates; confirm with each SEFAZ.
 # EV/hybrid exemptions differ by state and are not modelled.
-IPVA = {"AC": 2, "AL": 3, "AP": 3, "AM": 3, "BA": 2.5, "CE": 3, "DF": 3.5, "ES": 2, "GO": 3.75,
-        "MA": 2.5, "MT": 3, "MS": 3, "MG": 4, "PA": 2.5, "PB": 2.5, "PR": 1.9, "PE": 3, "PI": 2.5,
+IPVA = {"AC": 2, "AL": 3, "AP": 3, "AM": 3, "BA": 2.5, "CE": 3, "DF": 3, "ES": 2, "GO": 3.75,
+        "MA": 2.5, "MT": 3, "MS": 3, "MG": 4, "PA": 2.5, "PB": 2.5, "PR": 1.9, "PE": 2.4, "PI": 2.5,
         "RJ": 4, "RN": 3, "RS": 3, "RO": 3, "RR": 3, "SC": 2, "SP": 4, "SE": 2.5, "TO": 2}
 # Relative insurance risk by state (theft/robbery and repair-cost proxy). Calibrate with insurer quotes.
 INS_UF = {"AC": .85, "AL": .95, "AP": .9, "AM": 1, "BA": 1.05, "CE": 1.05, "DF": 1, "ES": .95, "GO": 1.05,
@@ -47,7 +47,7 @@ REGION = {**{u: "N" for u in ["AC", "AP", "AM", "PA", "RO", "RR", "TO"]},
           **{u: "SE" for u in ["ES", "MG", "RJ", "SP"]},
           **{u: "S" for u in ["PR", "RS", "SC"]}}
 
-DEFAULT_PRICES = {"gas": 6.25, "eta": 4.19, "die": 6.05, "kwh": 0.95, "kwh_pub": 2.00}
+DEFAULT_PRICES = {"gas": 6.47, "eta": 4.35, "die": 7.19, "kwh": 0.95, "kwh_pub": 2.00}
 # Fallbacks only: live values come from the Banco Central (app/rates.py). BCB Sep/2026: 26.18% a.a.; Selic 13.75%.
 DEFAULT_FINANCE = {"cdc_rate": 1.96, "promo_rate": 0.99, "promo_term": 36, "promo_down": 50,
                    "cdi": 13.65, "fees": 1200, "ir_on_cdi": 0.15}
@@ -66,3 +66,18 @@ DEALER_LISTING_PREMIUM_PRIOR = 0.08
 # Adjustments not observable in listings (need inspection data) — priors, flagged as such in output.
 CONDITION_ADJ = {"excelente": 0.03, "bom": 0.0, "regular": -0.07, "ruim": -0.15}
 HISTORY_ADJ = {"nenhum": 0.0, "sinistro": -0.12, "leilao": -0.25}
+
+
+# Tiered IPVA for cars in 2026 where the state rate depends on power or value (SEFAZ / press, Dec 2026).
+# Each rule: (measure, upper limit inclusive, rate %); the last one has no limit.
+IPVA_TIERS = {
+    "AL": [("hp", 80, 2.75), ("hp", 160, 3.0), (None, None, 3.25)],
+    "CE": [("hp", 100, 2.5), ("hp", 180, 3.0), (None, None, 3.5)],
+    "GO": [("hp", 100, 3.0), (None, None, 3.75)],
+    "MA": [("price", 150000, 2.5), (None, None, 3.0)],
+    "PI": [("price", 150000, 2.5), (None, None, 3.0)],
+    "SE": [("price", 120000, 2.5), (None, None, 3.0)],
+    "TO": [("hp", 100, 2.5), (None, None, 3.5)],
+    "AM": [("hp", 85, 1.5), (None, None, 2.0)],   # by engine: up to 1.0 litre 1.5%; power stands in for displacement
+    "MT": [("hp", 85, 2.0), (None, None, 3.0)],
+}

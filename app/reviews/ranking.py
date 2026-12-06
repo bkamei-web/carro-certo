@@ -56,11 +56,33 @@ def _months(d_iso, today):
 def expert_score_0_10(r):
     if r.get("score_raw") is not None and r.get("score_scale"):
         return 10 * r["score_raw"] / r["score_scale"]
-    return 10 - 4 * (r["position"] - 1) / (r["n_compared"] - 1)
+    # a comparison ranks cars, it does not grade them: 1st of n is a good result, not a perfect one
+    return 8.5 - 2.5 * (r["position"] - 1) / max(1, r["n_compared"] - 1)
 
 
 def _fmt(x, d=1):
     return f"{x:.{d}f}".replace(".", ",")
+
+
+def _pt(fuel):
+    return {"hev": "hev", "phev": "phev", "ev": "ev"}.get(fuel, "comb")
+
+
+def _review_targets(r, by_id):
+    """Catalog ids a review counts for: the versions it tested (full weight) and the other versions of the same model with
+    the same kind of powertrain (lower weight). A test of the combustion version never grades the plug-in, and vice versa."""
+    exact = set(r["model_ids"]) if r["version_match"] else set()
+    ids, _ = store.match_catalog(r["brand"], r["model"])
+    ids = [i for i in ids if i in by_id]
+    if exact:
+        kinds = {_pt(by_id[i]["fuel"]) for i in exact if i in by_id}
+    else:
+        v = (r.get("version") or "").lower()
+        kinds = ({"phev"} if any(k in v for k in ("phev", "dm-i", "plug", "em-i")) else
+                 {"hev"} if any(k in v for k in ("hybrid", "híbrido", "hibrido", "hev", "e:hev")) else
+                 {"ev"} if any(k in v for k in ("elétrico", "eletrico", " ev", "bev")) else
+                 {_pt(by_id[i]["fuel"]) for i in ids} if len({_pt(by_id[i]["fuel"]) for i in ids}) == 1 else {"comb"})
+    return [(i, i in exact) for i in ids if _pt(by_id[i]["fuel"]) in kinds]
 
 
 def build(today: date | None = None):
@@ -83,7 +105,7 @@ def build(today: date | None = None):
     src_mean = {k: mean(v) for k, v in src_mean.items()}  # each source is shrunk toward its own average: scales differ
     consumer = {}
     for (src, b), r in latest.items():
-        n = r["evaluated"] or 0
+        n = r["evaluated"] or RA_K * 2  # press reports omit the count; brand pages always rest on hundreds of complaints
         adj = (n * r["ra_score"] + RA_K * src_mean[src]) / (n + RA_K)
         per_k = (r["complaints"] * 2 / r["units_sold_12m"] * 1000) if r["complaints"] and r["units_sold_12m"] else None
         c = consumer.setdefault(b, {"fontes": []})
@@ -105,14 +127,16 @@ def build(today: date | None = None):
             f.pop("_n")
 
     # ---- experts, per catalog id
+    by_id0 = {c["id"]: c for c in cat}
     per_car = {}
     for r in exp_rows:
         age = _months(r["published_on"], today)
         if age > MAX_AGE_M:
             continue
-        w = 0.5 ** (age / HALF_LIFE_M) * TYPE_W.get(r["review_type"], 1.0) * (1.0 if r["version_match"] else MODEL_LEVEL_W)
-        for cid in r["model_ids"]:
-            per_car.setdefault(cid, []).append((w, expert_score_0_10(r), r))
+        w = 0.5 ** (age / HALF_LIFE_M) * TYPE_W.get(r["review_type"], 1.0)
+        for cid, vm in _review_targets(r, by_id0):
+            per_car.setdefault(cid, []).append((w * (1.0 if vm else MODEL_LEVEL_W),
+                                                expert_score_0_10(r), {**r, "version_match": vm}))
     raw = {}
     for cid, items in per_car.items():
         outlets = {}
@@ -160,15 +184,21 @@ def build(today: date | None = None):
 
 
 def describe(rep):
-    """One plain-language line for the score card, e.g. 'especialistas 8,4/10 (Quatro Rodas, Autoesporte); Reclame Aqui da marca 7,9 (Bom)'."""
+    """One plain-language line for the score card, e.g. 'Quatro Rodas: 1º de 7 no comparativo (2025); Reclame Aqui da marca 7,9 (Bom)'."""
     parts = []
     if rep["especialistas"]:
         e = rep["especialistas"]
-        parts.append(f"especialistas {_fmt(e['nota'])}/10 ({', '.join(e['fontes'])}, {e['avaliacoes']} "
-                     f"{'avaliação' if e['avaliacoes'] == 1 else 'avaliações'})")
+        it = e["itens"][0] if e.get("itens") else None
+        if it:
+            kind = "no comparativo" if "º de" in it["nota_original"] else "no teste"
+            parts.append(f"{it['fonte']}: {it['nota_original']} {kind} ({it['data'][:4]}"
+                         + ("" if it["sobre"] == "esta versão" else f", {it['sobre']}") + ")"
+                         + (f" e mais {e['avaliacoes'] - 1} {'teste' if e['avaliacoes'] == 2 else 'testes'}" if e["avaliacoes"] > 1 else ""))
     if rep["consumidores"]:
         cr = rep["consumidores"]
         parts.append(f"{cr['fonte']} da marca {_fmt(cr['nota'])} ({cr['reputacao']})")
+    if not rep["especialistas"]:
+        parts.append("sem teste de imprensa deste modelo: vale só a reputação da marca")
     return "; ".join(parts) + f"; confiança {rep['confianca']}"
 
 

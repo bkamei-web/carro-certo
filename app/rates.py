@@ -29,7 +29,7 @@ SQL = "CREATE TABLE IF NOT EXISTS market_rates (key TEXT PRIMARY KEY, value TEXT
 
 # Captive (automaker) banks as named by the Banco Central -> brands they finance
 CAPTIVE = [("BCO GM", "Banco GM", ["Chevrolet"]), ("HYUNDAI CAPITAL", "Banco Hyundai", ["Hyundai"]),
-           ("RCI", "Banco RCI", ["Renault", "Nissan"]),
+           ("RCI", "Banco Renault (RCI)", ["Renault", "Nissan"]),
            ("STELLANTIS", "Banco Stellantis", ["Fiat", "Jeep", "Peugeot", "Citroën", "Ram"]),
            ("BCO VOLKSWAGEN", "Banco Volkswagen", ["Volkswagen"]), ("TOYOTA", "Banco Toyota", ["Toyota"]),
            ("BCO HONDA", "Banco Honda", ["Honda"]), ("MERCEDES-BENZ", "Banco Mercedes-Benz", ["Mercedes-Benz"]),
@@ -102,7 +102,7 @@ def refresh(timeout=20) -> dict:
 
 
 def fallback() -> dict:
-    return {"week": None, "banks": [], "source": "premissa padrão (Banco Central indisponível)",
+    return {"week": None, "banks": [], "source": "taxa média de referência do mercado (a sua sai na análise de crédito)",
             "market_avg": {"ref": None, "year_pct": round(((1 + DEFAULT_FINANCE["cdc_rate"] / 100) ** 12 - 1) * 100, 2),
                            "month_pct": DEFAULT_FINANCE["cdc_rate"]},
             "selic_pct": None, "cdi_est_pct": DEFAULT_FINANCE["cdi"]}
@@ -182,6 +182,19 @@ def promotion_for(car: dict, today: date | None = None):
 
 
 # ---------------- effective assumptions for a simulation ----------------
+def base_rate(st: dict) -> float:
+    """The bank rate the plan uses when the buyer set none, before any brand campaign: the same for every car, so the
+    installment on a car's card is the one the plan shows."""
+    if st["f"].get("taxa") is not None:
+        return st["f"]["taxa"]
+    pre = st.get("pre_best")
+    if pre and pre.get("valid_until", "") >= date.today().isoformat():
+        return pre["rate_month_pct"]
+    from .offers.store import retail_0km_reference
+    ref0 = retail_0km_reference()
+    return ref0["month_pct"] if ref0 else snapshot()["market_avg"]["month_pct"]
+
+
 def apply_effective(st: dict, car: dict) -> dict:
     """Fill the finance assumptions the buyer did not set with live data. Mutates st['f']; returns what was used."""
     f, snap = st["f"], snapshot()
@@ -197,13 +210,13 @@ def apply_effective(st: dict, car: dict) -> dict:
         used["taxa"] = f"taxa de exemplo para 0 km publicada por {len(ref0['banks'])} bancos de varejo (mediana)"
     elif f.get("taxa") is None:
         f["taxa"] = snap["market_avg"]["month_pct"]
-        used["taxa"] = (f"média do mercado (Banco Central, {snap['market_avg']['ref'] or 'premissa'}); inclui financiamentos de usados, "
+        used["taxa"] = (f"média do mercado ({'Banco Central, ' + snap['market_avg']['ref'] if snap['market_avg']['ref'] else 'referência recente'}); inclui financiamentos de usados, "
                         "que costumam ter taxa maior, então tende a superestimar a taxa de um 0 km")
     else:
         used["taxa"] = "informada"
     if f.get("cdi") is None:
         f["cdi"] = snap["cdi_est_pct"]
-        used["cdi"] = f"Selic {snap['selic_pct']}% − 0,10" if snap["selic_pct"] else "premissa"
+        used["cdi"] = f"Selic {snap['selic_pct']}% − 0,10" if snap["selic_pct"] else "CDI de referência"
     else:
         used["cdi"] = "informado"
     promo = promotion_for(car)

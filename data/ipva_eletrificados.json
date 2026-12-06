@@ -68,11 +68,11 @@
  "DF": {
   "ev": {
    "aliquota": 0,
-   "condicoes": "isento até 31/12/2027, condicionado a compra/regularidade fiscal (Lei 6.466/2019; Decreto 46.799/2025); regras de origem da compra divergem"
+   "condicoes": "isento até 31/12/2027; depois, alíquota normal de 3% (confira na Secretaria de Fazenda do DF)"
   },
   "hibrido": {
    "aliquota": 0,
-   "condicoes": "isento, mesmas condições, até 31/12/2027"
+   "condicoes": "isento até 31/12/2027; depois, alíquota normal de 3% (confira na Secretaria de Fazenda do DF)"
   },
   "fonte": "https://recarregados.com/blog/ipva-carro-eletrico-2026 ; https://www.vrum.com.br/avaliacoes/2026/11/7546467-isencao-de-ipva-para-carros-eletricos-e-hibridos-em-2026-veja-regras-por-estado.html"
  },

@@ -247,6 +247,23 @@ def ingest_csv(kind: str, text: str, today: date | None = None) -> dict:
     return out
 
 
+def seed_curated(kind: str, text: str, today: date | None = None) -> dict:
+    """Researched data shipped with the code (press reports of Reclame Aqui brand indicators, Quatro Rodas tests). Rows
+    that are valid and whose only open points are a link to the press article instead of the source's own page, or no count
+    of evaluated complaints, are approved as curated; anything a person already rejected stays rejected."""
+    out = ingest_csv(kind, text, today)
+    ok_reasons = {"link fora do domínio da fonte", "sem número de reclamações avaliadas (confiança não pode ser medida)"}
+    table = "consumer_reputation" if kind == "consumer" else "expert_reviews"
+    n = 0
+    with db.session() as con:
+        for r in con.execute(f"SELECT id, review_reasons FROM {table} WHERE status='needs_review' AND via='feed'").fetchall():
+            if set(json.loads(r["review_reasons"] or "[]")) <= ok_reasons:
+                con.execute(f"UPDATE {table} SET status='approved', reviewed_by='curadoria' WHERE id=?", (r["id"],))
+                n += 1
+    out["curados"] = n
+    return out
+
+
 def auto_approve_pending(today: date | None = None) -> dict:
     """Approves queued search results whose only open point is 'found by search' and whose link is on the source's own
     domain (the collector only keeps cited links), recent enough for experts. Everything else stays for a person."""
