@@ -8,7 +8,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Header, UploadFile, Form
+from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, Form
 from fastapi.responses import FileResponse, RedirectResponse
 from urllib.parse import quote
 from pydantic import BaseModel, Field
@@ -148,6 +148,35 @@ def _car_image_overrides():
             if (r.get("image_url") or "").strip():
                 out[(r["brand"].strip().lower(), r["model"].strip().lower())] = r["image_url"].strip()
     return out
+
+
+@functools.lru_cache(maxsize=1)
+def _municipios() -> dict:
+    """Official IBGE municipality list, bundled in data/municipios.json (fetched once with
+    scripts/fetch_municipios.py; the app never calls IBGE at runtime)."""
+    p = ROOT / "data" / "municipios.json"
+    if not p.exists():
+        return {}
+    return json.loads(p.read_text(encoding="utf-8"))["ufs"]
+
+
+def _city_in_uf(cidade: str, uf: str) -> bool:
+    """Accent/case-insensitive membership of a city in the IBGE list of a UF
+    ("São paulo" matches "São Paulo"; "São paul" does not)."""
+    from . import extras
+    names = _municipios().get((uf or "").upper())
+    if not names:
+        return False
+    return extras._plain(cidade) in {extras._plain(n) for n in names}
+
+
+@app.get("/api/municipios")
+def municipios(uf: str = Query("", pattern="^[A-Za-z]{2}$")):
+    """Municipalities of one UF, from the bundled IBGE list (data/municipios.json)."""
+    names = _municipios().get(uf.upper())
+    if not names:
+        raise HTTPException(404, f"UF desconhecida: {uf}")
+    return {"uf": uf.upper(), "municipios": names}
 
 
 @app.get("/api/car-image")
@@ -380,6 +409,14 @@ def _clean(o):
 @app.post("/api/simulate")
 def simulate(state: dict):
     st = _merge(copy.deepcopy(DEFAULT_STATE), state)
+    p = st["p"]
+    # Empty means "not answered yet": use the neutral default for computation only.
+    # The form itself opens empty (web/index.html DEF); the ready-made example fills it.
+    for k, default in (("uso", "misto"), ("cambio", "indif"), ("comb", "indif"),
+                       ("comprador", "pf"), ("reg", "capital"), ("pessoas", 4),
+                       ("kmMes", 1200), ("orc", 150000), ("cash", 0), ("idade", 38)):
+        if not p.get(k):
+            p[k] = default
     if st["p"]["uf"] not in IPVA:
         raise HTTPException(422, "UF inválida")
     fuel_uf = _fuel_uf().get("ufs", {}).get(st["p"]["uf"])
@@ -1067,6 +1104,9 @@ def create_order(x: OrderIn):
         raise HTTPException(400, "O pedido exige autorização para compartilhar seus dados com a concessionária depois do aceite")
     if not _contact_ok(x.contato):
         raise HTTPException(422, "Informe um WhatsApp com DDD ou um e-mail válido")
+    uf = ((x.state or {}).get("p") or {}).get("uf", "SP")
+    if not _city_in_uf(x.cidade, uf):
+        raise HTTPException(422, f"Escolha uma cidade da lista de {uf}: '{x.cidade}' não está nela")
     st = copy.deepcopy(x.state or {})
     st.setdefault("f", {}).update(desc=None, descVista=0)
     if x.com_troca:  # the used car goes to the dealer: down payment and installment are recomputed with the trade-in value
@@ -1121,7 +1161,6 @@ def create_order(x: OrderIn):
     F = r["finance"]
     o = next(op for op in F["options"] if op["id"] == F["chosen"])
     pagamento = {"modalidade": o["name"], "entrada": o.get("down"), "parcelas": o.get("n"), "parcela": o.get("parc"), "cet": o.get("cet")}
-    uf = (st.get("p") or {}).get("uf", "SP")
     emplac = float((st.get("c") or {}).get("emplac") or DEFAULT_STATE["c"]["emplac"])
     return orders.create(car, preco, emplac, troca, pagamento, uf, x.cidade, x.nome, x.contato, x.interesses, comprador)
 

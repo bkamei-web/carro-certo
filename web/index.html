@@ -73,6 +73,8 @@ main{display:flex;flex-direction:column;gap:14px;min-width:0}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field > label,.lbl{font-size:.8rem;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .hint{font-size:.78rem;color:var(--muted)}
+.hint.err{color:#b3261e}
+.inp.bad{border-color:#b3261e}
 .inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow:hidden}
 .inp:focus-within{border-color:var(--ink)}
 .inp span{padding:0 10px;color:var(--muted);font-size:.85rem;white-space:nowrap}
@@ -344,7 +346,21 @@ const API=(window.CARROCERTO_API||'')+'/api';
 const UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 const BODY={hatch:'Hatch',sedan:'Sedã',suv:'SUV compacto',suvm:'SUV médio',suvg:'SUV grande / 7 lugares',picape:'Picape compacta',picapem:'Picape média',minivan:'Minivan / 7 lugares'};
 const ANO=2026;
+/* The form opens empty: every field is blank until the user answers it or picks the ready-made
+   example ("Ver um exemplo pronto" on the landing page, which loads EXEMPLO). Saved answers
+   still restore from localStorage; "Recomeçar" resets to this empty DEF. */
 const DEF={step:0,
+  p:{comprador:'',regime:'simples',vd:0,cidade:'',uf:'',reg:'',uso:'',kmMes:null,pessoas:null,sete_lugares:false,pcd:false,corp:[],cambio:'',comb:'',recarga:false,
+     pr:{economia:0,seguranca:0,espaco:0,tecnologia:0,desempenho:0,revenda:0,avaliacoes:0},orc:null,parcMax:null,renda:null,cash:null,idade:null,garagem:false,app:false,bonus:null},
+  car:null,
+  u:{tem:false,brand:'',family_id:'',ano:null,km:null,estado:'',dono:false,rev:false,hist:'',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
+  f:{desc:null,descVista:0,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
+  c:{gas:null,eta:null,die:null,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
+  q:null, flt:{q:'',body:'',fuel:'',origin:''},
+  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false}};
+/* Ready-made example profile: the values the form used to open with. Loaded only when the user
+   picks "Ver um exemplo pronto" on the landing page. */
+const EXEMPLO={step:0,
   p:{comprador:'pf',regime:'simples',vd:0,cidade:'',uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,sete_lugares:false,pcd:false,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3,avaliacoes:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:null},
   car:null,
@@ -353,7 +369,7 @@ const DEF={step:0,
   c:{gas:null,eta:null,die:null,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
   ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false}};
-const NULLABLE=new Set(['c.gas','c.eta','c.die','p.bonus','f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi']);
+const NULLABLE=new Set(['c.gas','c.eta','c.die','p.bonus','f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi','p.kmMes','p.orc','p.parcMax','p.renda','p.cash','p.idade','u.km','u.saldo','u.oferta']);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
 let S=clone(DEF),R=null,FAM=[],busy=null,ERR='';
@@ -371,6 +387,7 @@ const nome=c=>`${c.brand} ${c.model}`;
 
 /* ---------- API ---------- */
 async function simulate(){
+  if(!S.p.uf){R=null;ERR='';return;} // the form opens empty: nothing to rank until the state is picked
   const body={p:S.p,car:S.car,u:S.u,f:S.f,c:S.c,q:S.q,comparar:S.comparar||[]};
   try{const r=await fetch(API+'/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(!r.ok)throw new Error((await r.json()).detail||r.status);
@@ -387,6 +404,51 @@ function sel(k,label,opts,o={}){const v=get(k);return`<div class="field"><label 
 function chips(k,opts,o={}){const v=get(k);return`<div class="field"><span class="lbl">${o.label||''}</span><div class="chips" role="group" aria-label="${o.label||''}">${opts.map(([val,l])=>{const on=o.multi?v.includes(val):String(v)===String(val);return`<button type="button" class="chip" aria-pressed="${on}" data-chip="${k}" data-v="${val}"${o.multi?' data-multi':''}${o.num?' data-num':''}>${l}</button>`;}).join('')}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function tog(k,label){return`<label class="tog" for="${fid(k)}"><input type="checkbox" id="${fid(k)}" data-k="${k}"${get(k)?' checked':''}><span>${label}</span></label>`;}
 const dl=rows=>`<dl class="kv">${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+
+/* ---------- Cities: official IBGE list per UF ---------- */
+/* The city field is a combobox: the browser shows the IBGE municipalities of the selected UF in a
+   <datalist>, and a value that is not on that list is rejected on change/submit. The list comes from
+   GET /api/municipios?uf=XX (bundled data/municipios.json, fetched once from IBGE with
+   scripts/fetch_municipios.py); the form never calls IBGE directly. Matching ignores case and
+   accents, and a valid typed value is rewritten to the official spelling ("são paulo" -> "São Paulo").
+   When the list cannot load, validation fails open and the server still validates the order. */
+const MUN={}; // uf -> {list:[official names], set:Set(normalized)}
+const normCity=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const cityInList=(list,city)=>{const set=new Set(list.map(normCity));return (city||'').trim()===''||set.has(normCity(city));};
+async function loadMunicipios(uf){uf=(uf||'').toUpperCase();if(MUN[uf])return MUN[uf];
+  const r=await fetch(API+'/municipios?uf='+uf);if(!r.ok)throw new Error('municipios '+r.status);
+  const j=await r.json();MUN[uf]={list:j.municipios,set:new Set(j.municipios.map(normCity))};return MUN[uf];}
+function cityKnown(uf,city){const m=MUN[(uf||'').toUpperCase()];if(!m)return null;return cityInList(m.list,city);}
+function cityCanon(uf,city){const m=MUN[(uf||'').toUpperCase()];if(!m)return null;const n=normCity(city);return m.list.find(x=>normCity(x)===n)||null;}
+function showFieldError(k,msg){const e=document.getElementById(fid(k)+'-err');if(e){e.textContent=msg||'';e.hidden=!msg;}
+  const inp=document.getElementById(fid(k));if(inp){inp.setAttribute('aria-invalid',msg?'true':'false');const w=inp.closest('.inp');if(w)w.classList.toggle('bad',!!msg);}}
+function showCityError(k,msg){showFieldError(k,msg);}
+async function validateCity(k){const city=(get(k)||'').trim();if(!city){showCityError(k,'');return true;}
+  try{await loadMunicipios(S.p.uf);}catch(e){showCityError(k,'');return true;}
+  if(!cityKnown(S.p.uf,city)){showCityError(k,`Escolha uma cidade da lista de ${S.p.uf}: “${city}” não está nela.`);return false;}
+  const c=cityCanon(S.p.uf,city);if(c&&c!==get(k)){set(k,c);save();const inp=document.getElementById(fid(k));if(inp)inp.value=c;}
+  showCityError(k,'');return true;}
+async function fillCityDatalists(){for(const k of ['p.cidade','ped.cidade']){const dl=document.getElementById(fid(k)+'-list');if(!dl)continue;
+  try{const m=await loadMunicipios(S.p.uf);dl.innerHTML=m.list.map(n=>`<option value="${esc(n)}">`).join('');}
+  catch(e){/* list stays empty: the user can still type, and validation fails open until the list loads */}}}
+function cityIn(k,label,o={}){const id=fid(k);return`<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="text"${o.ac?` autocomplete="${o.ac}"`:''}${o.req?' required':''} data-k="${k}" data-city="1" list="${id}-list" value="${esc(get(k))}" placeholder="${o.ph||''}"></div><datalist id="${id}-list"></datalist><span class="hint err" id="${id}-err" hidden></span></div>`;}
+
+/* ---------- CPF: live check-digit validation + mask ---------- */
+/* Mirrors the backend rule (app/integrations/privacy.py cpf_valid): 11 digits, not all equal,
+   and both check digits computed as (sum(digit*weight)*10 % 11) % 10. The field is optional:
+   empty stays fine; a complete but invalid number is flagged inline at once, and the mask
+   (000.000.000-00) is applied as the user types so errors are less likely in the first place. */
+const cpfValid=v=>{const d=(v||'').replace(/\D/g,'');if(d.length!==11||d===d[0].repeat(11))return false;
+  for(const n of [9,10]){let s=0;for(let i=0;i<n;i++)s+=+d[i]*(n+1-i);if(+d[n]!==(s*10%11)%10)return false;}
+  return true;};
+const cpfMask=v=>{const d=(v||'').replace(/\D/g,'').slice(0,11);
+  return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2');};
+function cpfCheck(live){const d=(get('ped.cpf')||'').replace(/\D/g,'');
+  if(!d){showFieldError('ped.cpf','');return true;}
+  if(d.length<11){showFieldError('ped.cpf',live?'':'Confira o CPF: são 11 números.');return false;}
+  if(!cpfValid(d)){showFieldError('ped.cpf','CPF inválido, confira os números.');return false;}
+  showFieldError('ped.cpf','');return true;}
+function cpfIn(k,label,o={}){const id=fid(k);return`<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="text" inputmode="numeric" autocomplete="off" data-k="${k}" data-cpf="1" value="${esc(cpfMask(get(k)))}" placeholder="${o.ph||'000.000.000-00'}"></div><span class="hint err" id="${id}-err" hidden></span></div>`;}
 const head=(t,p,pill)=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>${t}</h3>${pill||''}</div>${p||''}`;
 
 /* ---------- Steps ---------- */
@@ -410,7 +472,7 @@ ${p.comprador==='cnpj'?`${chips('p.regime',[['mei','MEI'],['simples','Simples Na
 <div class="fields">${numIn('p.vd','Desconto de venda direta que a concessionária cotou para esta versão',{suf:'%',step:.5,hint:'Varia de 2,5% a 30% conforme montadora e modelo; CNPJ comum comprando um carro costuma conseguir de 5% a 12%, e as faixas altas são de frotistas e de alguns modelos. Deixe 0 se ainda não cotou'})}</div>
 <p class="hint">${p.regime==='real'?'No Lucro Real, a empresa abate do lucro a depreciação do carro (20% ao ano), IPVA, seguro, revisões, energia, juros ou a mensalidade da assinatura: até 34% de IR e CSLL. O app já desconta isso na comparação.':'No '+({mei:'MEI',simples:'Simples Nacional',presumido:'Lucro Presumido'}[p.regime])+', o carro não reduz impostos: o ganho do CNPJ é o desconto de venda direta. Confirme com o seu contador.'}</p>`:''}
 </section><section class="card"><header><h2>Onde e como você roda</h2><p>Define consumo, IPVA e o risco que a seguradora enxerga.</p></header>
-<div class="fields">${sel('p.uf','Estado (UF)',UFS.map(u=>[u,u]))}${txtIn('p.cidade','Sua cidade',{ph:'Para achar concessionárias perto'})}${numIn('p.kmMes','Quanto você roda por mês',{suf:'km',step:100,hint:'Média no Brasil: 1.000 a 1.300 km'})}</div>
+<div class="fields">${sel('p.uf','Estado (UF)',[['','Selecione o estado'],...UFS.map(u=>[u,u])])}${cityIn('p.cidade','Sua cidade',{ph:'Digite e escolha na lista'})}${numIn('p.kmMes','Quanto você roda por mês',{suf:'km',step:100,hint:'Média no Brasil: 1.000 a 1.300 km'})}</div>
 ${chips('p.reg',[['capital','Capital ou região metropolitana'],['interior','Interior']],{label:'Região'})}
 ${chips('p.uso',[['cidade','Mais cidade'],['misto','Cidade e estrada'],['estrada','Mais estrada'],['terra','Estrada de terra / rural']],{label:'Tipo de uso'})}
 </section>`;}
@@ -505,9 +567,9 @@ ${tog('u.consent','Autorizo consultar o histórico desta placa (leilão, sinistr
 ${u.rep?plateReport(u.rep):''}
 </div>
 <div class="fields">
-${sel('u.brand','Marca',brands.map(b=>[b,b]),{full:1})}
-${sel('u.family_id','Modelo',models.map(f=>[f.family_id,f.model]),{full:1})}
-${sel('u.ano','Ano do modelo',years.map(y=>[y,y]))}
+${sel('u.brand','Marca',[['','Selecione a marca'],...brands.map(b=>[b,b])],{full:1})}
+${sel('u.family_id','Modelo',[['','Selecione o modelo'],...models.map(f=>[f.family_id,f.model])],{full:1})}
+${sel('u.ano','Ano do modelo',[['','Selecione o ano'],...years.map(y=>[y,y])])}
 ${numIn('u.km','Quilometragem',{suf:'km',step:1000})}
 </div>
 ${chips('u.versao',[['entrada','De entrada'],['intermediaria','Intermediária'],['topo','Topo de linha']],{label:'Versão do seu carro'})}
@@ -639,8 +701,8 @@ function fPedido(){if(!S.ped.cidade&&S.p.cidade)S.ped.cidade=S.p.cidade;const P=
  // anything — payment is settled at the dealer, so no card data is ever posted to /api/orders.
  if(S.pedido)return`<section class="callout good"><b>Você já tem um pedido em andamento.</b><p>Acompanhe o aceite da concessionária e os próximos passos no painel.</p><div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><a class="btn acc" href="/pedido/${encodeURIComponent(S.pedido)}">Abrir meu pedido</a><button class="btn ghost" data-newped>Fazer outro pedido</button></div></section>`;
  return`<section class="card"><header><h2>Seus dados para o pedido</h2><p>Só vão para a concessionária depois que ela aceitar o preço e a troca.</p></header>
-<form id="pedido-form"><div class="fields">${txtIn('ped.nome','Nome',{ph:'Como você quer ser chamado',ac:'name',req:1})}${txtIn('ped.telefone','WhatsApp com DDD',{type:'tel',inputmode:'tel',ac:'tel',ph:`(${({AC:68,AL:82,AP:96,AM:92,BA:71,CE:85,DF:61,ES:27,GO:62,MA:98,MT:65,MS:67,MG:31,PA:91,PB:83,PR:41,PE:81,PI:86,RJ:21,RN:84,RS:51,RO:69,RR:95,SC:48,SP:11,SE:79,TO:63})[S.p.uf]||11}) 99999-9999`})}${txtIn('ped.email','E-mail',{type:'email',ac:'email',ph:'voce@email.com'})}${txtIn('ped.endereco','Endereço',{ac:'street-address',ph:'Rua, número e complemento'})}${txtIn('ped.cep','CEP',{inputmode:'numeric',ac:'postal-code',ph:'00000-000'})}${txtIn('ped.cidade','Cidade',{ac:'address-level2',ph:'Para achar a concessionária mais perto',req:1})}
-${R&&R.cnpj?(R.cnpj.rural?txtIn('ped.doc','Inscrição estadual de produtor rural',{inputmode:'numeric',ac:'off',ph:'Só números'}):txtIn('ped.doc',R.cnpj.regime==='mei'?'CNPJ do MEI':'CNPJ da empresa',{inputmode:'numeric',ac:'off',ph:'00.000.000/0000-00'})+txtIn('ped.razao','Razão social',{ac:'organization',ph:'Como está no cartão CNPJ'})):txtIn('ped.cpf','CPF',{inputmode:'numeric',ac:'off',ph:'000.000.000-00'})}</div>
+<form id="pedido-form"><div class="fields">${txtIn('ped.nome','Nome',{ph:'Como você quer ser chamado',ac:'name',req:1})}${txtIn('ped.telefone','WhatsApp com DDD',{type:'tel',inputmode:'tel',ac:'tel',ph:`(${({AC:68,AL:82,AP:96,AM:92,BA:71,CE:85,DF:61,ES:27,GO:62,MA:98,MT:65,MS:67,MG:31,PA:91,PB:83,PR:41,PE:81,PI:86,RJ:21,RN:84,RS:51,RO:69,RR:95,SC:48,SP:11,SE:79,TO:63})[S.p.uf]||11}) 99999-9999`})}${txtIn('ped.email','E-mail',{type:'email',ac:'email',ph:'voce@email.com'})}${txtIn('ped.endereco','Endereço',{ac:'street-address',ph:'Rua, número e complemento'})}${txtIn('ped.cep','CEP',{inputmode:'numeric',ac:'postal-code',ph:'00000-000'})}${cityIn('ped.cidade','Cidade',{ac:'address-level2',ph:'Digite e escolha na lista',req:1})}
+${R&&R.cnpj?(R.cnpj.rural?txtIn('ped.doc','Inscrição estadual de produtor rural',{inputmode:'numeric',ac:'off',ph:'Só números'}):txtIn('ped.doc',R.cnpj.regime==='mei'?'CNPJ do MEI':'CNPJ da empresa',{inputmode:'numeric',ac:'off',ph:'00.000.000/0000-00'})+txtIn('ped.razao','Razão social',{ac:'organization',ph:'Como está no cartão CNPJ'})):cpfIn('ped.cpf','CPF')}</div>
 ${R&&R.cnpj?`<div class="callout"><b>Documentos que a montadora costuma pedir na ${esc(R.cnpj.rotulo.charAt(0).toLowerCase()+R.cnpj.rotulo.slice(1))}</b><ul class="why">${R.cnpj.documentos.map(d=>`<li>${esc(d)}</li>`).join('')}</ul></div>`:''}
 ${S.u.tem&&R&&R.used?`<label class="tog"><input type="checkbox" data-k="ped.troca" id="f-ped-troca"${R.used.chosen==='dealer_tradein'?' checked':''}> Dar meu usado na troca para a concessionária, pelo valor calculado (sujeito a vistoria)</label>`:''}
 ${chips('ped.int',[...(ev?[['recarga','Instalar carregador'],['solar','Energia solar']]:[]),['seguro','Cotar seguro']],{label:'Quero receber também',multi:1})}
@@ -783,7 +845,7 @@ function oQ(){if(!R||!R.recs)return'';const ok=R.recs.filter(x=>x.dentro_do_perf
 function oLand(){return`<div class="land"><h1>O carro novo que cabe na sua vida e no seu mês.</h1>
 <p class="lead">Responda 4 perguntas. Em 1 minuto você vê os carros que mais combinam com você, quanto cada um custa por mês de verdade e se vale mais comprar ou assinar.</p>
 <div class="rows"><div><span>Parcela, seguro, IPVA e combustível</span><b>em um número</b></div><div><span>Comprar ou assinar</span><b>lado a lado</b></div><div><span>Preço de tabela da montadora</span><b>reserva online</b></div></div>
-<div class="ctas"><button class="btn acc big" data-go="${SI('voce')}">Começar</button><button class="btn ghost" data-go="${SI('carros')}">Ver um exemplo pronto</button></div></div>`;}
+<div class="ctas"><button class="btn acc big" data-go="${SI('voce')}">Começar</button><button class="btn ghost" data-exemplo>Ver um exemplo pronto</button></div></div>`;}
 function oHero(){const c=R.car,m=R.costs.monthly,F=R.finance,o=F.options.find(x=>x.id===F.chosen),tot=m.total||1,emp=empresa();
  const parts=[['Parcela',o&&o.n?o.parc:0,'#6F8FE8'],['Seguro',m.ins,'#F2B705'],['IPVA',m.ipva,'#9AA5B1'],['Combustível e revisões',m.fuel+m.service,'#E6E9EE']].filter(x=>x[1]>0);
  const share=emp?null:casaMes(m)/S.p.renda,pw=parcWarn(c);
@@ -844,29 +906,39 @@ function render(){const s=STEPS[S.step]||STEPS[0];renderSteps();renderBanner();d
  if(s.land){$('#main').innerHTML=oLand();renderAside();return;}
  const prog=s.q?`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><div class="bars" role="img" aria-label="Pergunta ${s.q} de 4">${[1,2,3,4].map(i=>`<i class="${i<=s.q?'on':''}"></i>`).join('')}</div><span>${s.q} de 4</span></div>`:`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button>${s.id!=='carros'?`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`:`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`}</div>`;
  const parts=s.parts?s.parts():null;
- $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.form?s.form():''}<div id="out" class="out">${R?s.out():'<p class="note">Calculando…</p>'}</div>`}
+ $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.form?s.form():''}<div id="out" class="out">${R?s.out():(S.p.uf?'<p class="note">Calculando…</p>':'<p class="note">Preencha o estado e a cidade para ver os carros — ou volte à página inicial e veja um exemplo pronto.</p>')}</div>`}
  ${s.adv?`<details class="adjust" data-adv="${S.step}"${S.ui.adv[S.step]?' open':''}><summary>${s.advT}</summary>${s.adv()}</details>`:''}
  ${s.q?`<div class="ctas"><button class="btn acc big" data-go="${S.step+1}">${s.q<4?'Continuar':'Ver meus carros'}</button></div>`:''}`;
- renderAside();}
+ renderAside();fillCityDatalists();}
 function refresh(){renderBanner();const s=STEPS[S.step]||STEPS[0];if(!R)return;
  if(s.parts){for(const x of s.parts()){const el=document.getElementById('out-'+x.id);if(el)el.innerHTML=x.out();const sm=document.getElementById('sum-'+x.id);if(sm&&x.s)sm.innerHTML=x.s();}}
  else if($('#out')&&s.out)$('#out').innerHTML=s.out();
  renderAside();}
 
 document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.dataset)return;if(d.dataset.adv!=null){S.ui.adv[d.dataset.adv]=d.open;save();}if(d.dataset.cat!=null){S.ui.cat=d.open;save();}if(d.dataset.part!=null){(S.ui.open||(S.ui.open={}))[d.dataset.part]=d.open;save();}},true);
+document.addEventListener('change',async ev=>{const el=ev.target;if(!el.dataset)return;
+  if(el.dataset.city!=null)await validateCity(el.dataset.k);
+  if(el.dataset.cpf!=null)cpfCheck(false);});
 document.addEventListener('input',ev=>{const el=ev.target;
  if(el.dataset.flt!=null){S.flt[el.dataset.flt]=el.value;save();const pos=el.selectionStart;refresh();const n=document.getElementById(el.id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}return;}
  const k=el.dataset.k;if(!k)return;
  let v=el.type==='checkbox'?el.checked:el.type==='number'?parseFloat(el.value):el.value;
  if(el.type==='number'&&!isFinite(v))v=NULLABLE.has(k)?null:0;
- if(k==='u.ano')v=+v;
+ if(k==='u.ano')v=v===''||v==null?null:+v;
+ if(el.dataset.cpf!=null){const before=el.value,pos=el.selectionStart||0,m=cpfMask(before);
+   if(m!==before){el.value=m;try{el.setSelectionRange(pos+(m.length-before.length),pos+(m.length-before.length));}catch(e){}}
+   v=m;}
  set(k,v);
+ if(el.dataset.city!=null&&cityKnown(S.p.uf,el.value)!==false)showCityError(k,'');
+ if(el.dataset.cpf!=null)cpfCheck(true);
  if(k==='ped.troca'){S.u.canal=v?'dealer_tradein':(R.used&&R.used.recommended==='dealer_tradein'?'private_sale':null);save();queue(true);return;}
  if(k.startsWith('ped.')){save();return;}
- if(k==='p.uf')S.c.ipva=null;
+ if(k==='p.uf'){S.c.ipva=null;loadMunicipios(v).then(()=>{const c=(S.p.cidade||'').trim();
+   if(c&&!cityKnown(v,c)){S.p.cidade='';if(S.ped.cidade===c)S.ped.cidade='';save();render();}
+   fillCityDatalists();}).catch(()=>{});}
  if(['u.brand','u.family_id','u.ano','u.placa'].includes(k)&&S.u.verificado){Object.assign(S.u,{verificado:false,rep:null,hist:'nenhum',debitos:0,roubo:false});}
- if(k==='u.brand'){const f=FAM.find(x=>x.brand===v);S.u.family_id=f.family_id;S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
- if(k==='u.family_id'){const f=FAM.find(x=>x.family_id===v);S.u.ano=Math.min(f.last_year,Math.max(f.first_year,S.u.ano));}
+ if(k==='u.brand'){S.u.family_id='';S.u.ano=null;} // picking a brand does not pre-fill model or year
+ if(k==='u.family_id'){const f=FAM.find(x=>x.family_id===v);if(!f||S.u.ano==null)S.u.ano=null;else if(S.u.ano<f.first_year||S.u.ano>f.last_year)S.u.ano=null;}
  const qm=k.match(/^q\.(\d+)\./);if(qm)S.q[+qm[1]].ex=false;
  save();
  const full=el.dataset.full!=null||k==='u.tem'||k==='p.uf';
@@ -874,7 +946,9 @@ document.addEventListener('input',ev=>{const el=ev.target;
  queue(full);
 });
 document.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.step!=null||d.go!=null){S.step=+(d.step??d.go);save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
+ if(d.exemplo!=null){S=clone(EXEMPLO);S.step=SI('carros');save();render();queue(true);window.scrollTo({top:0,behavior:'smooth'});return;}
+ if(d.step!=null||d.go!=null){if(STEPS[S.step].id==='voce'&&!(await validateCity('p.cidade'))){const el=document.getElementById(fid('p.cidade'));if(el)el.focus();return;}
+   S.step=+(d.step??d.go);save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
  if(d.chip&&d.chip.startsWith('ped.')){const a=get(d.chip);const i=a.indexOf(d.v);i>=0?a.splice(i,1):a.push(d.v);save();render();return;}
  if(d.chip){let v=d.num!=null?+d.v:d.v;if(d.multi!=null){const a=get(d.chip);const i=a.indexOf(v);i>=0?a.splice(i,1):a.push(v);}else set(d.chip,v);save();render();queue(true);return;}
  if(d.dot){set(d.dot,+d.v);save();render();queue(true);return;}
@@ -908,17 +982,23 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
 document.addEventListener('submit',async e=>{if(e.target.id!=='pedido-form')return;e.preventDefault();const msg=$('#ordmsg'),P=S.ped,b=e.submitter;
   const contato=((P.telefone||'').trim()||(P.email||'').trim());
   if(!P.nome.trim()||!contato||!P.cidade.trim()){msg.textContent='Preencha nome, WhatsApp ou e-mail, e cidade.';return;}
-  const cpf=(P.cpf||'').replace(/\D/g,'');
-  if(cpf&&cpf.length!==11){msg.textContent='Confira o CPF: são 11 números.';return;}
+  if(!(await validateCity('ped.cidade')))return;
+  if(!cpfCheck(false))return;
   if(R.cnpj&&!(P.doc||'').trim()){msg.textContent=R.cnpj.rural?'Informe a inscrição estadual de produtor.':'Informe o CNPJ.';return;}
   if(!P.consent){msg.textContent='Marque a autorização para enviar o pedido.';return;}
   b.disabled=true;msg.textContent='Enviando…';
   try{const r=await fetch(API+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:{p:S.p,car:S.car,u:S.u,f:{...S.f,desc:null,descVista:0},c:S.c},nome:P.nome,contato,cidade:P.cidade,telefone:P.telefone||null,email:P.email||null,cpf:P.cpf||null,endereco:P.endereco||null,cep:P.cep||null,consent:true,documento:P.doc||null,razao_social:P.razao||null,com_troca:!!(S.u.tem&&R.used&&R.used.chosen==='dealer_tradein'),interesses:P.int})});
-    const j=await r.json();if(!r.ok){msg.textContent=j.detail&&typeof j.detail==='string'?j.detail:'Não foi possível enviar agora.';b.disabled=false;return;}
+    const j=await r.json();if(!r.ok){const det=j.detail&&typeof j.detail==='string'?j.detail:'';
+      if(/CPF/i.test(det)){showFieldError('ped.cpf','CPF inválido, confira os números.');msg.textContent='';}
+      else msg.textContent=det||'Não foi possível enviar agora.';
+      b.disabled=false;return;}
     S.pedido=j.id;save();location.href='/pedido/'+encodeURIComponent(j.id);}
   catch(err){msg.textContent='Não foi possível enviar agora.';b.disabled=false;}});
 (async()=>{render();
  try{FAM=await (await fetch(API+'/used/families')).json();}catch(e){FAM=[];}
- if(FAM.length&&!FAM.some(f=>f.family_id===S.u.family_id)){S.u.brand=FAM[0].brand;S.u.family_id=FAM[0].family_id;}
+ if(S.u.tem&&FAM.length&&!FAM.some(f=>f.family_id===S.u.family_id)){S.u.brand=FAM[0].brand;S.u.family_id=FAM[0].family_id;}
+ try{await loadMunicipios(S.p.uf); // saved city from before the list: keep it only if it is on the UF's list (rewritten to the official spelling), else clear it
+   for(const k of ['p.cidade','ped.cidade']){const c=(get(k)||'').trim();if(!c)continue;set(k,cityCanon(S.p.uf,c)||'');}
+   save();}catch(e){}
  await simulate();render();})();
 </script>
