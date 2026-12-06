@@ -76,6 +76,8 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
         else:
             version_mixed = True
     if len(sample) < need:
+        if dealer_offer > 0:
+            return _offer_only(fam, model_year, dealer_offer, outstanding_loan, debts, fipe_reference)
         raise LookupError("Sem anúncios suficientes nesta região para avaliar este modelo")
 
     # Adjust every ad to the buyer's km, then take the median and drop outliers.
@@ -83,6 +85,8 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
     med = float(np.median(adjusted))
     clean = [p for p in adjusted if 0.7 * med <= p <= 1.3 * med]
     if len(clean) < need:
+        if dealer_offer > 0:
+            return _offer_only(fam, model_year, dealer_offer, outstanding_loan, debts, fipe_reference)
         raise LookupError("Sem anúncios suficientes nesta região para avaliar este modelo")
     med = float(np.median(clean))
     low, high = _percentile(clean, 25), _percentile(clean, 75)
@@ -143,3 +147,27 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
         "n_ads": n, "collected_on": collected_on, "region": region_label,
         "fipe_reference": fipe_reference, "valuation_source": "anuncios_reais",
     }
+
+
+def _offer_only(fam, model_year, offer, outstanding_loan, debts, fipe_reference):
+    """Not enough ads to value the car, but the buyer typed an offer they received: the plan uses that
+    offer as the trade-in and nothing else. No market value, no private-sale or instant-buyer number is
+    made up (those channels are marked na and hidden on screen)."""
+    na = {"value": 0, "low": 0, "high": 0, "ratio_to_ask": 0, "ratio_source": "na", "n_transactions": 0,
+          "costs": 0.0, "net": 0, "from_dealer_offer": False, "na": True}
+    net = round(offer - outstanding_loan - debts)
+    channels = {"dealer_tradein": {"label": CHANNEL_LABEL["dealer_tradein"], "value": round(offer), "low": round(offer),
+                                   "high": round(offer), "ratio_to_ask": 1.0, "ratio_source": "oferta", "n_transactions": 0,
+                                   "costs": 0.0, "net": net, "from_dealer_offer": True},
+                "private_sale": {**na, "label": CHANNEL_LABEL["private_sale"]},
+                "instant_buyer": {**na, "label": CHANNEL_LABEL["instant_buyer"]}}
+    return {"family_id": fam["family_id"], "label": f"{fam['brand']} {fam['model']} {model_year}",
+            "market_value": round(offer), "asking_private": None, "asking_dealer": None, "adjustments": [],
+            "channels": channels, "recommended": "dealer_tradein", "gap_private_vs_dealer": 0,
+            "debts_deducted": round(debts), "history_verified": False, "days_to_sell_private": None,
+            "monthly_trend_pct": None, "retention_vs_new": round(offer / fam["ref_new_price"], 3) if fam["ref_new_price"] else None,
+            "ref_new_price": fam["ref_new_price"],
+            "model": {"level": "offer", "n_listings": 0, "sigma": 0.0, "confidence": "—", "as_of": None, "synthetic_share": 0.0,
+                      "region": None, "version_mixed": False, "valuation_source": "oferta_informada"},
+            "priors_used": ["Sem anúncios suficientes deste modelo e ano para avaliar: o plano usa a oferta que você informou."],
+            "n_ads": 0, "fipe_reference": fipe_reference, "valuation_source": "oferta_informada"}

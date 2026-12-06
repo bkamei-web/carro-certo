@@ -171,7 +171,7 @@ def _city_in_uf(cidade: str, uf: str) -> bool:
 
 
 @app.get("/api/municipios")
-def municipios(uf: str = Query("", pattern="^[A-Za-z]{2}$")):
+def municipios(uf: str = Query("", pattern="^([A-Za-z]{2})?$")):
     """Municipalities of one UF, from the bundled IBGE list (data/municipios.json)."""
     names = _municipios().get(uf.upper())
     if not names:
@@ -256,6 +256,16 @@ def used_valuation(x: UsedIn):
         from .valuation import fipe_ref
         out["fipe_reference"] = fipe_ref.reference_for_family(x.family_id, x.model_year)
     return out
+
+
+@app.get("/api/used/fipe/{family_id}/{model_year}")
+def used_fipe(family_id: str, model_year: int):
+    """FIPE reference for a used car the ads cannot value (display only, never a valuation)."""
+    from .config import VALUATION_MODE
+    if VALUATION_MODE != "median":
+        return None
+    from .valuation import fipe_ref
+    return fipe_ref.reference_for_family(family_id, model_year)
 
 
 @app.get("/api/used/market/{family_id}")
@@ -369,6 +379,8 @@ def _used_from_state(st):
     if estado not in CONDITION_ADJ:
         raise HTTPException(422, f"Estado do usado inválido: use {', '.join(CONDITION_ADJ)}")
     u["estado"] = estado
+    if not u.get("hist"):  # the screen leaves "Histórico" unpicked until the buyer taps it: no answer means no known history
+        u["hist"] = "nenhum"
     try:
         return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], estado, bool(u["dono"]),
                                  bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
@@ -480,7 +492,7 @@ def simulate(state: dict):
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
         "destravar": insights.unlock(recs, st, st["_trade_net"]),
-        "prazos": insights.terms(car, st, trade_net),
+        "prazos": insights.terms(car, st, trade_net, chosen),
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
         "cambio_dica": insights.gearbox_hint(car, st, recs),
         "referencias": _refs(car, st),

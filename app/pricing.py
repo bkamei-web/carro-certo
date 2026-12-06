@@ -1,5 +1,6 @@
 """New-car side: recommendation, fuel, insurance, credit, total cost of ownership, dealer quotes."""
 from __future__ import annotations
+import re
 import csv
 import json
 import math
@@ -92,9 +93,17 @@ def catalog() -> tuple:
     except Exception:
         dep, res = {}, None
     seven = _seven_seats()
+    fam_fuels = {}  # a listings family mixes engines (Tiggo 7 flex and Tiggo 7 PHEV): its resale only fits the majority engine
+    if res and dep:
+        for c in rows:
+            f_ = res.resolve(c["brand"], c["model"])
+            if f_:
+                fam_fuels.setdefault(f_, set()).add("elet" if c["fuel"] in ("hev", "phev", "ev") else "comb")
     for c in rows:
         c["dep_source"], c["dep_n"] = "estimativa", 0
         fid = res.resolve(c["brand"], c["model"]) if (res and dep) else None
+        if fid in dep and c["fuel"] in ("hev", "phev", "ev") and len(fam_fuels.get(fid, ())) > 1:
+            fid = None  # ads of the combustion versions say little about the electrified one
         if fid in dep:
             c["dep_rate"], c["dep_source"], c["dep_n"] = dep[fid]["dep_rate"], "anuncios", dep[fid]["n"]
         else:
@@ -118,7 +127,11 @@ def catalog() -> tuple:
             c["hp"] = int(round(sp["hp"]["value"]))
         cargo_key = "cargo_l" if c["body"] in ("picape", "picapem") else "trunk_l"
         if sp.get(cargo_key):
-            c["trunk_l"] = int(round(sp[cargo_key]["value"]))
+            v_ = sp[cargo_key]["value"]
+            if c["trunk_l"] and not (0.6 <= v_ / c["trunk_l"] <= 1.5):  # e.g. 889 L for a 475 L trunk: seats folded or another body
+                c["spec"] = {k: v for k, v in sp.items() if k != cargo_key}
+            else:
+                c["trunk_l"] = int(round(v_))
         if sp.get("seats"):
             c["seats"] = int(sp["seats"]["value"])
         s7 = seven.get(c["id"])
@@ -317,8 +330,9 @@ def vd_pct(c, st):
     never as a price."""
     if not venda_direta(st):
         return 0.0
-    if st.get("_vd_car") == c["id"]:
-        return (st.get("p") or {}).get("vd") or 0
+    quoted = (st.get("p") or {}).get("vd") or 0
+    if st.get("_vd_car") == c["id"] or (st.get("_vd_all") and quoted and st.get("car") == c["id"]):
+        return quoted  # the car the buyer is looking at uses the % they typed, in the list and on its own screen alike
     if st.get("_vd_all"):
         from . import extras as _ex
         p = st.get("p") or {}
@@ -502,7 +516,7 @@ def loan(base, i, n, fees, iof=True):
     b2 = base + fees
     F = b2 / (1 - iof_ratio(i, n)) if iof else b2
     parc = pmt(i, n, F)
-    return {"F": F, "i": i, "n": n, "parc": parc, "iof": F - b2, "cet": (1 + irr(base, parc, n)) ** 12 - 1, "total": parc * n}
+    return {"F": F, "i": i, "n": n, "parc": parc, "iof": F - b2, "cet": (1 + irr(base, parc, n)) ** 12 - 1, "total": parc * n, "base": base}
 
 
 def balance_after(l, m):
@@ -1076,8 +1090,8 @@ def recommend(st):
                          f"ser {_body_lc(c['body'])}"))
         if p["comb"] == "eletrificado" and not elet:
             cuts.append((.55, "Não é híbrido nem elétrico, como você prefere", "não ser eletrificado"))
-        if p["comb"] == "flex" and not c["flex"]:
-            cuts.append((.6, "Não é flex, como você prefere", "não ser flex"))
+        if p["comb"] == "flex" and (not c["flex"] or "só etanol" in c.get("version", "").lower()):
+            cuts.append((.6, "Não é flex: o motor só aceita etanol" if c["flex"] else "Não é flex, como você prefere", "não ser flex"))
         if p["comb"] == "diesel" and c["fuel"] != "diesel":
             cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
         if c["fuel"] == "ev" and not p["recarga"]:
@@ -1155,6 +1169,10 @@ def recommend(st):
             warn.append("Fora da lista do Uber Comfort em 2026: só roda como UberX")
         if p["pessoas"] >= 5 and c["model"] in MINICARS:
             warn.append("Banco traseiro estreito: três adultos atrás vão apertados")
+        if "só etanol" in c.get("version", "").lower():
+            warn.append("Motor só a etanol: não aceita gasolina; em viagem, confira se há etanol no caminho")
+        if c["brand"] == "Volkswagen" and re.search(r"\bsense\b", c.get("version", ""), re.I) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
+            warn.append("Versão Sense: a VW costuma vendê-la a PcD e empresas; no varejo para pessoa física, confirme se a loja vende e por esse preço")
         from . import extras as _eqx
         eq = _eqx.equipment(c["id"])
         if eq and eq["aeb"] is False and pr.get("seguranca", 0) >= 4:
@@ -1245,7 +1263,12 @@ def recommend(st):
         if elet:
             selos.append("Bateria com garantia de 8 anos")
         if pcd and pcd["elegivel"]:
-            selos.append("Isenção PcD: sem IPI e ICMS (estimativa)")
+            if pcd.get("icms") == "nao":
+                selos.append("Isenção PcD só de IPI (estimativa)")
+                warn.append(f"Passa do teto de R$ 120 mil do ICMS para PcD: perde a isenção de ICMS"
+                            + (" e de IPVA em MG" if (p.get("uf") == "MG") else "") + "; uma versão abaixo do teto pode sair mais barata")
+            else:
+                selos.append("Isenção PcD: sem IPI e ICMS (estimativa)")
         if elet and not any("carregar" in x for x in warn) and (c["fuel"] == "hev" or p["recarga"]):
             why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada de casa",
                         "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
