@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from app import config, db
 from app.main import app
 from app.valuation import engine, ingest, median, synthetic
-from app.valuation.collect import _attribute_row, collect_once
+from app.valuation.collect import _attribute_row, collect_once, reattribute_listings, split_family_by_trim
 from app.valuation.webmotors import ReefAPIError, WebmotorsClient, normalize, normalize_model
 
 TORO = "fiat-toro"
@@ -456,3 +456,67 @@ def test_collect_endpoint_accepts_families_param(client, monkeypatch):
     r = client.post("/api/admin/listings/collect", headers=headers)
     assert r.status_code == 200
     assert calls["families"] is None  # no param -> full run, unchanged behavior
+
+# ---------- re-attribution of existing rows ----------
+
+def test_split_family_by_trim():
+    assert split_family_by_trim("Chevrolet", "ONIX", "1.0 Turbo Flex Plus LT Automático") == "gm-onixplus"
+    assert split_family_by_trim("Chevrolet", "ONIX", "1.0 Turbo Flex LT Automático") == "gm-onix"
+    assert split_family_by_trim("Chevrolet", "ONIX", "") is None
+    assert split_family_by_trim("Honda", "CITY", "1.5 i-VTEC Flex Hatch EX CVT") == "auto-honda-city-hatchback"
+    assert split_family_by_trim("Honda", "CITY", "1.5 EXL 16V Flex 4P Automático") == "auto-honda-city-sedan"
+    assert split_family_by_trim("Honda", "CITY", "") is None
+    assert split_family_by_trim("Fiat", "Toro", "Freedom 1.8 AT") is None
+
+
+# (external_id, family_id as collected, version_text, family_id after re-attribution)
+_RA_ROWS = [
+    ("WM-RA1", "gm-onix", "1.0 Turbo Flex Plus LT Automático", "gm-onixplus"),
+    ("WM-RA2", "gm-onix", "1.0 Turbo Flex LT Automático", "gm-onix"),
+    ("WM-RA3", "gm-onix", "", "gm-onix"),  # no trim -> untouched, never guessed
+    ("WM-RA4", "honda-city", "1.5 i-VTEC Flex Hatch EX CVT", "auto-honda-city-hatchback"),
+    ("WM-RA5", "honda-city", "1.5 EXL 16V Flex 4P Automático", "auto-honda-city-sedan"),
+    ("WM-RA6", "honda-city", "", "honda-city"),  # no trim -> untouched
+    ("WM-RA7", "auto-honda-city-sedan", "1.5 i-VTEC Flex Hatch Touring CVT", "auto-honda-city-hatchback"),
+    ("WM-RA8", "gm-onixplus", "1.0 Turbo Flex LT Automático", "gm-onix"),  # hatch row in the sedan family moves back
+]
+
+
+def _seed_reattribute_rows(con):
+    for eid, fid, ver, _ in _RA_ROWS:
+        con.execute(
+            """INSERT OR REPLACE INTO listings
+               (source, external_id, family_id, version_text, model_year, km, uf,
+                seller_type, asking_price, listed_on, synthetic)
+               VALUES ('webmotors', ?, ?, ?, 2024, 20000, 'MG', 'dealer', 100000, '2026-11-12', 0)""",
+            (eid, fid, ver))
+
+
+def test_reattribute_moves_misplaced_rows_and_is_idempotent(real_listings):
+    with db.session() as con:
+        _seed_reattribute_rows(con)
+        out = reattribute_listings(con)
+    assert out["moved"] == {"gm-onixplus": 1, "auto-honda-city-hatchback": 2,
+                            "auto-honda-city-sedan": 1, "gm-onix": 1}
+    assert out["moved_total"] == 5
+    with db.session() as con:
+        for eid, _fid, _ver, expected in _RA_ROWS:
+            got = con.execute(
+                "SELECT family_id FROM listings WHERE source='webmotors' AND external_id=?",
+                (eid,)).fetchone()[0]
+            assert got == expected, (eid, got)
+        out2 = reattribute_listings(con)
+    assert out2["moved"] == {} and out2["moved_total"] == 0  # second run moves nothing
+
+
+def test_reattribute_endpoint_requires_admin_and_returns_counts(client, monkeypatch):
+    monkeypatch.setattr("app.valuation.collect.reattribute_listings",
+                        lambda con: {"examined": 10, "moved": {"gm-onixplus": 3},
+                                     "moved_total": 3, "untouched": 7})
+    r = client.post("/api/admin/listings/reattribute")
+    assert r.status_code == 403  # no token -> admin disabled in tests
+    monkeypatch.setattr("app.main.ADMIN_TOKEN", "test-admin-token")
+    r = client.post("/api/admin/listings/reattribute", headers={"X-Admin-Token": "test-admin-token"})
+    assert r.status_code == 200
+    assert r.json() == {"examined": 10, "moved": {"gm-onixplus": 3},
+                        "moved_total": 3, "untouched": 7}

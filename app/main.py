@@ -616,6 +616,22 @@ def admin_listings_collect(families: str | None = None, x_admin_token: str = Hea
     return {"started": True, "job": "scripts/collect_listings.py", "families": wanted}
 
 
+@app.post("/api/admin/listings/reattribute")
+def admin_listings_reattribute(x_admin_token: str = Header("")):
+    """One-time fix for rows collected under a shared model spelling (run 3,
+    before the trim split existed): ONIX rows sitting in gm-onix and CITY rows
+    sitting in honda-city move to the sibling family their trim text names
+    (PLUS -> gm-onixplus, HATCH -> auto-honda-city-hatchback, other CITY trims
+    -> auto-honda-city-sedan). No API calls, real rows only, idempotent.
+    Returns how many rows were examined, how many moved per family, and how
+    many were left untouched.
+    """
+    _auth(x_admin_token)
+    from .valuation import collect as listings_collect
+    with db.session() as con:
+        return listings_collect.reattribute_listings(con)
+
+
 @app.post("/api/admin/offers/crawl")
 def admin_crawl(sources: str | None = None, x_admin_token: str = Header("")):
     """Starts a crawl in the background (all sources, or a comma-separated list of source ids)."""

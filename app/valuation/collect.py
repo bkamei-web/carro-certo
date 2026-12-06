@@ -37,29 +37,89 @@ def _record_run(con, source: str, started: str, stats: dict, status: str, error:
     return cur.lastrowid
 
 
+def split_family_by_trim(brand: str, model: str, trim: str) -> str | None:
+    """Sibling family for a row whose trim text disambiguates a shared model spelling.
+
+    Webmotors returns some models in a form the free-text resolver cannot tell
+    apart (probed 2026-12-06):
+    - ONIX: hatch and sedan come back as model ONIX; the trim text separates
+      them (\"PLUS\" in the trim -> Onix Plus sedan, gm-onixplus).
+    - CITY: hatch and sedan come back as model CITY; \"HATCH\" in the trim ->
+      City Hatchback, otherwise City Sedan.
+    Returns None when the trim is empty (no guess from nothing) or the model
+    has no sibling split.
+    """
+    brand = ingest.norm(brand)
+    model = ingest.norm(model)
+    trim = ingest.norm(trim or "")
+    if not trim:
+        return None
+    if brand == "chevrolet" and model == "onix":
+        return "gm-onixplus" if " plus " in f" {trim} " else "gm-onix"
+    if brand == "honda" and model == "city":
+        return "auto-honda-city-hatchback" if " hatch " in f" {trim} " else "auto-honda-city-sedan"
+    return None
+
+
+# Families whose real listings may belong to a sibling family because the
+# aggregator returns them under one shared model spelling. The key is the
+# family the row currently sits in; the value is the (brand, model) the
+# trim split applies to. gm-onixplus is included so a hatch row that
+# somehow landed in the sedan family moves back, too.
+REATTRIBUTE_SOURCES: dict[str, tuple[str, str]] = {
+    "gm-onix": ("chevrolet", "onix"),
+    "gm-onixplus": ("chevrolet", "onix"),
+    "honda-city": ("honda", "city"),
+    "auto-honda-city-hatchback": ("honda", "city"),
+    "auto-honda-city-sedan": ("honda", "city"),
+}
+
+
+def reattribute_listings(con) -> dict:
+    """One-time re-attribution of existing real listings, in place, no API calls.
+
+    Rows collected before the trim split existed (run 3, 2026-12-06) sit under
+    the shared-model family: ONIX rows under gm-onix (hatch), CITY rows under
+    honda-city. The targeted re-run could not move them because ingest dedups
+    by (source, external_id). This moves each row to the sibling family its
+    trim text names, using split_family_by_trim; rows with no trim text stay
+    where they are. Only real rows (synthetic=0) are examined. Idempotent:
+    a second run finds every row already in its target family and moves 0.
+    """
+    examined = 0
+    moved: dict[str, int] = {}
+    untouched = 0
+    for family_id, (brand, model) in REATTRIBUTE_SOURCES.items():
+        rows = con.execute(
+            "SELECT id, version_text FROM listings WHERE family_id=? AND synthetic=0",
+            (family_id,)).fetchall()
+        for r in rows:
+            examined += 1
+            target = split_family_by_trim(brand, model, r["version_text"] or "")
+            if target is None or target == family_id:
+                untouched += 1
+                continue
+            con.execute("UPDATE listings SET family_id=? WHERE id=?", (target, r["id"]))
+            moved[target] = moved.get(target, 0) + 1
+    return {"examined": examined, "moved": moved,
+            "moved_total": sum(moved.values()), "untouched": untouched}
+
+
 def _attribute_row(resolver, fam, row):
     """Family id for one collected row, or None to let ingest_listings resolve it.
 
-    Webmotors returns some models in a form the free-text resolver cannot tell
-    apart or cannot place at all (probed 2026-12-06):
-    - ONIX: hatch and sedan come back as model ONIX; the trim text separates
-      them ("PLUS" in the trim -> Onix Plus sedan, gm-onixplus). Without this
-      split every ONIX row would land in the hatch family and the sedan family
-      would never get real data.
-    - CITY: hatch and sedan come back as model CITY; "HATCH" in the trim ->
-      City Hatchback, otherwise City Sedan.
-    - Omoda/Jaecoo come back as bare numbers ("5"/"7"): the resolver has no
-      alias for a bare number, but the search is make-scoped, so a row the
-      resolver cannot place belongs to the family that was searched.
-    Rows with no trim text are left to the resolver (no guess from nothing).
+    Shared-model rows are split by trim via split_family_by_trim; Omoda/Jaecoo
+    come back as bare numbers (\"5\"/\"7\"): the resolver has no alias for a bare
+    number, but the search is make-scoped, so a row the resolver cannot place
+    belongs to the family that was searched. Rows with no trim text are left
+    to the resolver (no guess from nothing).
     """
+    target = split_family_by_trim(row.get("brand") or "", row.get("model") or "",
+                                  row.get("version") or "")
+    if target is not None:
+        return target
     brand = ingest.norm(row.get("brand") or "")
     model = ingest.norm(row.get("model") or "")
-    trim = ingest.norm(row.get("version") or "")
-    if brand == "chevrolet" and model == "onix" and trim:
-        return "gm-onixplus" if " plus " in f" {trim} " else "gm-onix"
-    if brand == "honda" and model == "city" and trim:
-        return "auto-honda-city-hatchback" if " hatch " in f" {trim} " else "auto-honda-city-sedan"
     if resolver.resolve(row.get("brand") or "", row.get("model") or "") is None:
         sent = normalize_model(fam["model"])
         if sent and brand == ingest.norm(fam["brand"]) and model == ingest.norm(sent):
