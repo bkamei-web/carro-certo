@@ -643,6 +643,7 @@ let NEAR={};
 async function loadNear(){const c=R&&R.car,cid=(S.p.cidade||'').trim();if(!c||!cid)return;const k=[c.brand,cid,S.p.uf].join('|');if(NEAR[k]!==undefined)return fillNear(NEAR[k]);
  try{const r=await fetch(API+`/dealers/near?brand=${encodeURIComponent(c.brand)}&cidade=${encodeURIComponent(cid)}&uf=${S.p.uf}`);NEAR[k]=await r.json();}catch(e){NEAR[k]={ativo:false};}fillNear(NEAR[k]);}
 function fillNear(d){const el=document.getElementById('near');if(!el||!d||!d.ativo)return;const L=d.concessionarias||[];
+ const rc=document.getElementById('rede-cid'),perto=L.filter(x=>x.distancia_km!=null&&x.distancia_km<=30).sort((x,y)=>x.distancia_km-y.distancia_km)[0];if(rc&&perto)rc.textContent=`O Google já mostra uma loja a ${perto.distancia_km} km de ${d.cidade}: ${perto.nome}.`;
  el.innerHTML=`<section class="card"><header><h2>Concessionárias ${esc(d.marca)} perto de ${esc(d.cidade)}</h2><p>Notas e avaliações do Google.</p></header>${L.length?`<div class="tw cards"><table><thead><tr><th>Concessionária</th><th class="r">Nota Google</th><th class="r">Distância</th></tr></thead><tbody>${L.map(x=>`<tr><td><b>${esc(x.nome)}</b><br><span class="hint">${esc(x.endereco||'')}</span></td><td class="r" data-l="Nota Google">${x.nota?String(x.nota).replace('.',',')+'★':'—'} <span class="hint">(${x.avaliacoes||0})</span></td><td class="r" data-l="Distância">${x.distancia_km!=null?x.distancia_km+' km':'—'}${x.mapa?` · <a href="${esc(x.mapa)}" target="_blank" rel="noopener">mapa</a>`:''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="note">${esc(d.aviso||'Nenhuma concessionária encontrada.')}</p>`}<p class="disc">Dados do Google.</p></section>`;}
 function oRefs(){const f=R.referencias;if(!f)return'';const c=R.car,L=[];
  const src=(u,d)=>u?` <a href="${esc(u)}" target="_blank" rel="noopener">fonte${d&&/\d{4}-\d{2}/.test(d)?' ('+esc(String(d).match(/\d{4}-\d{2}/)[0])+')':''}</a>`:'';
@@ -668,7 +669,7 @@ function redeMarca(c){const n=redeInfo(c.brand),k=n?n.nivel:'menor',big=k==='amp
  if(n&&n.uf){const u=n.uf,cid=S.p.cidade;
   if(!u.pontos)L.push(`Na lista da marca de ${redeMes(u.data)} não havia concessionária em ${u.uf}. A rede cresceu desde então: confirme no site da marca.`);
   else{L.push(`Em ${u.uf} eram ${u.pontos}, nestas cidades: ${u.cidades.map(esc).join(', ')} (lista da marca de ${redeMes(u.data)}; a rede cresceu desde então). <a href="${esc(u.fonte)}" target="_blank" rel="noopener">fonte</a>`);
-   if(cid)L.push(u.na_cidade?`${esc(cid)} está na lista.`:`${esc(cid)} não aparecia nessa lista: a revisão pode exigir viagem até uma dessas cidades. Confirme no site da marca se já abriu loja mais perto.`);}}
+   if(cid)L.push(u.na_cidade?`${esc(cid)} está na lista.`:`<span id="rede-cid">${esc(cid)} não aparecia nessa lista: a revisão pode exigir viagem até uma dessas cidades. Confirme no site da marca se já abriu loja mais perto.</span>`);}}
  else L.push(`Referência geral: ${t}.`);
  L.push(`Confira a concessionária mais próxima de ${esc(S.p.cidade||'você')} antes de fechar; oficinas independentes atendem bem ${big?'esta marca':'as marcas mais vendidas'} depois da garantia.`);
  return`<section class="callout"><b>Assistência da ${esc(c.brand)}</b><p>${L.join(' ')}</p></section>`;}
