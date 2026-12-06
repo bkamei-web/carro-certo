@@ -19,7 +19,7 @@ from . import buy, energy, orders, subscribe
 
 
 DEFAULT_STATE = {
-    "p": {"comprador": "pf", "regime": "simples", "vd": 0, "cidade": "", "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "corp": ["suv", "hatch"], "cambio": "auto",
+    "p": {"comprador": "pf", "regime": "simples", "vd": 0, "cidade": "", "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "sete_lugares": False, "corp": ["suv", "hatch"], "cambio": "auto",
           "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
                                                        "avaliacoes": 3},
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None},
@@ -130,15 +130,32 @@ def health():
             "synthetic_share": round(n_l[1] or 0, 2)}
 
 
+@functools.lru_cache(maxsize=1)
+def _car_image_overrides():
+    """Per-model photo overrides for the renders CarImagesAPI gets wrong (data/car_image_overrides.csv):
+    a Wikimedia Commons photo, checked before the API call. brand/model match is case-insensitive."""
+    import csv
+    out = {}
+    p = ROOT / "data" / "car_image_overrides.csv"
+    if p.exists():
+        for r in csv.DictReader(open(p, encoding="utf-8")):
+            if (r.get("image_url") or "").strip():
+                out[(r["brand"].strip().lower(), r["model"].strip().lower())] = r["image_url"].strip()
+    return out
+
+
 @app.get("/api/car-image")
 def car_image(brand: str, model: str):
-    """Photo of one catalog model, via CarImagesAPI (studio render).
-
-    The key lives only in the environment (Railway variable CARIMAGES_API_KEY) and
-    is never written to a file. The browser is 302-redirected to the provider's
-    image URL (front34 angle, 800 px); the frontend hides the <img> on error, so
-    a missing render never breaks the card.
+    """Photo of one catalog model: a Wikimedia Commons override when the CarImagesAPI render is wrong
+    (Haval H6/H9, Citroën C3, GWM Ora 5 — see data/car_image_overrides.csv), else via CarImagesAPI
+    (studio render). The key lives only in the environment (Railway variable CARIMAGES_API_KEY) and
+    is never written to a file. The browser is 302-redirected to the image URL (front34 angle, 800 px
+    for the API renders); the frontend hides the <img> on error, so a missing render never breaks the card.
+    Overrides do not need the API key, so the four fixed photos work even when it is unset.
     """
+    override = _car_image_overrides().get((brand.strip().lower(), model.strip().lower()))
+    if override:
+        return RedirectResponse(override, status_code=302)
     key = os.environ.get("CARIMAGES_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "Imagens de carros não configuradas (CARIMAGES_API_KEY)")
@@ -999,6 +1016,11 @@ class OrderIn(BaseModel):
     state: dict
     nome: str = Field(min_length=2, max_length=80)
     contato: str = Field(min_length=6, max_length=120, description="WhatsApp com DDD ou e-mail")
+    telefone: str | None = Field(None, max_length=20, description="WhatsApp com DDD")
+    email: str | None = Field(None, max_length=120)
+    cpf: str | None = Field(None, max_length=14, description="CPF (pessoa física)")
+    endereco: str | None = Field(None, max_length=200)
+    cep: str | None = Field(None, max_length=10)
     cidade: str = Field(min_length=2, max_length=80)
     consent: bool
     com_troca: bool = True
@@ -1056,6 +1078,26 @@ def create_order(x: OrderIn):
             raise HTTPException(422, "Informe a razão social da empresa")
         comprador = {"tipo": j["rotulo"], "regime": j["regime_nome"], "documento": doc, "razao_social": (x.razao_social or "").strip() or None,
                      "documentos": j["documentos"], "desconto_pct": j["desconto_pct"]}
+    # Contact and address from the step-7 form: stored encrypted with the buyer (LGPD), like the name and contact.
+    from .integrations import privacy
+    cpf = "".join(ch for ch in (x.cpf or "") if ch.isdigit())
+    if x.cpf and not privacy.cpf_valid(cpf):
+        raise HTTPException(422, "Informe um CPF válido")
+    if x.email and not _contact_ok(x.email):
+        raise HTTPException(422, "Informe um e-mail válido")
+    extras = {}
+    if (x.email or "").strip():
+        extras["email"] = (x.email or "").strip()
+    if (x.endereco or "").strip():
+        extras["endereco"] = (x.endereco or "").strip()
+    cep = "".join(ch for ch in (x.cep or "") if ch.isdigit())
+    if cep:
+        extras["cep"] = cep
+    if comprador is not None:
+        comprador.update(extras)
+    elif not r.get("cnpj") and (cpf or extras):
+        comprador = {"tipo": "Pessoa física", "regime": None, "documento": cpf or None, "razao_social": None,
+                     "documentos": [], "desconto_pct": 0, **extras}
     if r.get("cnpj") and r["cnpj"]["desconto_pct"] > 0:  # the discount the customer typed, not an official price
         preco.update(preco=r["finance"]["P"], origem="venda_direta_informada")
     u, troca = r["used"], None

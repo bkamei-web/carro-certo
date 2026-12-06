@@ -118,9 +118,13 @@ def test_company_purchase_direct_sale_and_lucro_real():
     simples = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "simples", "vd": 10}})
     assert simples["finance"]["P"] == pytest.approx(pf["finance"]["P"] * .9)
     assert simples["cnpj"]["impostos"] is None and simples["cnpj"]["desconto_valor"] == pytest.approx(pf["finance"]["P"] * .1)
-    # in the ranking every car gets the same % as an estimate, so a company sees what fits after the discount
+    # in the ranking each car gets only its own documented discount (or none): the quoted % no longer
+    # spreads over every model, so a company sees what actually fits after the discount
     own_pf = {r["id"]: r["own_month"] for r in pf["recs"]}
-    assert all(r["own_month"] < own_pf[r["id"]] for r in simples["recs"])
+    assert all(r["own_month"] <= own_pf[r["id"]] for r in simples["recs"])
+    by_id = {r["id"]: r for r in simples["recs"]}
+    assert by_id["fiat-strada-endurance"]["own_month"] < own_pf["fiat-strada-endurance"]  # 21,5% documented for CNPJ
+    assert by_id["tyt-ccross-xre"]["own_month"] == pytest.approx(own_pf["tyt-ccross-xre"])  # no documented discount
     real = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "real"}})
     t = real["cnpj"]["impostos"]
     assert t and t["economia_compra"] > 0 and t["economia_assinatura"] > 0 and t["imposto_ganho_venda"] >= 0

@@ -192,3 +192,80 @@ def test_reference_data_and_twin_safety(client):
     assert ref["garantia"]["anos"] >= 5 and ref["garantia"]["bateria_anos"] == 8  # battery: 8 years for every brand
     assert ref["revisoes"]["precos"] and all(ref["revisoes"]["precos"])
     assert extras.payload(pricing.car_by_id("fiat-strada-endurance"))["kg"] > 500
+
+
+# ---------- personas fixes (Dec 2026): 7 seats, per-model discounts, step-7 form ----------
+
+def test_seven_seats_buyer_ranks_seven_seat_cars_first():
+    """Renata's case: a family of 5 that needs 7 seats was shown a 5-seat Fastback first. With
+    'preciso de 7 lugares' on, no 5-seat car may rank above a 7-seat one."""
+    import copy
+    from app.main import DEFAULT_STATE
+    from app import pricing
+    st = copy.deepcopy(DEFAULT_STATE)
+    st["p"].update(pessoas=5, sete_lugares=True, orc=200000, corp=["suv", "minivan", "hatch"])
+    recs = pricing.recommend(st)
+    seats = {r["id"]: pricing.car_by_id(r["id"])["seats"] for r in recs}
+    pos = {r["id"]: i for i, r in enumerate(recs)}
+    best7 = next(r for r in recs if seats[r["id"]] >= 7)
+    best5 = next(r for r in recs if seats[r["id"]] < 7)
+    assert pos[best7["id"]] < pos[best5["id"]]
+    five = [r for r in recs if seats[r["id"]] < 7]
+    assert five and all(any("7 lugares" in w for w in r["warn"]) for r in five)
+    # control: the same buyer without the toggle is not cut for seats (5 people fit a 5-seat car)
+    st["p"]["sete_lugares"] = False
+    recs2 = {r["id"]: r for r in pricing.recommend(st)}
+    assert not any("7 lugares" in w for w in recs2["fiat-fastback-t200"]["warn"])
+
+
+def test_ranking_discount_uses_only_each_models_own_documented_range():
+    """The buyer's quoted % was applied to every car in the ranking. Now each car gets the midpoint
+    of its own documented range, and a model with no documented discount gets none; the generic
+    brand-wide band stays only as a display range, never as a price."""
+    from app import pricing
+    strada = pricing.car_by_id("fiat-strada-endurance")
+    tcross = pricing.car_by_id("vw-tcross-sense")
+    toro = pricing.car_by_id("fiat-toro-freedom")
+    st = {"p": {"comprador": "rural", "vd": 21.5}, "f": {"desc": 0}, "_vd_all": True}
+    assert pricing.vd_pct(strada, st) == pytest.approx(21.5)  # documented for this exact version
+    assert pricing.neg_price(strada, st) == pytest.approx(strada["price"] * (1 - .215))
+    assert pricing.vd_pct(tcross, st) == 0  # VW has only a brand-wide band for this buyer
+    assert pricing.neg_price(tcross, st) == pytest.approx(tcross["price"])
+    assert pricing.vd_pct(toro, st) == 0  # 18% is documented for the Volcano, another version
+    # the chosen car still gets the buyer's quoted % — that is what the quote was for
+    st2 = {"p": {"comprador": "rural", "vd": 10}, "f": {"desc": 0}, "_vd_car": "vw-tcross-sense"}
+    assert pricing.vd_pct(tcross, st2) == pytest.approx(10)
+    assert pricing.neg_price(tcross, st2) == pytest.approx(tcross["price"] * .9)
+
+
+def test_step7_form_is_a_real_form_with_autocomplete(client):
+    """Step 7 (Fechar pedido) must be a real <form> with standard autocomplete tokens so Chrome
+    and other browsers autofill it. CPF has no standard token: it is autocomplete="off" with
+    inputmode="numeric" (see the comment in fPedido). No card fields: the app never charges a card."""
+    html = client.get("/").text
+    assert '<form id="pedido-form">' in html
+    assert 'type="submit" form="pedido-form"' in html
+    assert 'autocomplete="${o.ac}"' in html  # the txtIn helper emits the token
+    for token in ("ac:'name'", "ac:'email'", "ac:'tel'", "ac:'street-address'", "ac:'postal-code'",
+                  "ac:'address-level2'", "ac:'organization'", "ac:'off'"):
+        assert token in html, token
+    assert "cc-number" not in html and "cc-exp" not in html and "cc-name" not in html
+
+
+def test_order_stores_step7_contact_and_address(client):
+    """The step-7 form collects phone, e-mail, CPF, address and CEP separately; they are stored
+    encrypted with the buyer (LGPD) and shown back on the customer's private order link."""
+    orders.add_dealer({"nome": "Fiat Teste", "marcas": "Fiat", "uf": "SP", "cidade": "Campinas"})
+    o = client.post("/api/orders", json={"state": {"car": "fiat-strada-endurance", "u": {"tem": False}},
+                                          "nome": "Renata", "contato": "11999998888", "cidade": "Campinas", "consent": True,
+                                          "telefone": "11999998888", "email": "renata@exemplo.com.br",
+                                          "cpf": "111.444.777-35", "endereco": "Rua das Flores, 123", "cep": "13000-000"}).json()
+    assert o["comprador"]["tipo"] == "Pessoa física"
+    assert o["comprador"]["documento"] == "11144477735"
+    assert o["comprador"]["email"] == "renata@exemplo.com.br"
+    assert o["comprador"]["endereco"] == "Rua das Flores, 123"
+    assert o["comprador"]["cep"] == "13000000"
+    bad = client.post("/api/orders", json={"state": {"car": "fiat-strada-endurance", "u": {"tem": False}},
+                                            "nome": "Renata", "contato": "11999998888", "cidade": "Campinas", "consent": True,
+                                            "cpf": "111.444.777-36"})
+    assert bad.status_code == 422

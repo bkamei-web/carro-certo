@@ -345,14 +345,14 @@ const UFS=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA'
 const BODY={hatch:'Hatch',sedan:'Sedã',suv:'SUV compacto',suvm:'SUV médio',suvg:'SUV grande / 7 lugares',picape:'Picape compacta',picapem:'Picape média',minivan:'Minivan / 7 lugares'};
 const ANO=2026;
 const DEF={step:0,
-  p:{comprador:'pf',regime:'simples',vd:0,cidade:'',uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
+  p:{comprador:'pf',regime:'simples',vd:0,cidade:'',uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,sete_lugares:false,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3,avaliacoes:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:null},
   car:null,
   u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:false,rev:false,hist:'nenhum',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
   f:{desc:null,descVista:0,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
   c:{gas:null,eta:null,die:null,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
-  ped:{nome:'',contato:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false}};
+  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false}};
 const NULLABLE=new Set(['c.gas','c.eta','c.die','p.bonus','f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi']);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
@@ -382,7 +382,7 @@ function queue(full){clearTimeout(busy);busy=setTimeout(async()=>{await simulate
 /* ---------- UI helpers ---------- */
 const fid=k=>'f-'+k.replace(/\./g,'-');
 function numIn(k,label,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp">${o.pre?`<span>${o.pre}</span>`:''}<input id="${fid(k)}" type="number" inputmode="decimal" data-k="${k}" value="${v??''}"${o.ph!=null?` placeholder="${o.ph}"`:''} step="${o.step||1}" min="${o.min??0}"${o.max!=null?` max="${o.max}"`:''}>${o.suf?`<span>${o.suf}</span>`:''}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
-function txtIn(k,label,o={}){return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><input id="${fid(k)}" type="text" data-k="${k}" value="${esc(get(k))}" placeholder="${o.ph||''}"></div></div>`;}
+function txtIn(k,label,o={}){return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><input id="${fid(k)}" type="${o.type||'text'}"${o.inputmode?` inputmode="${o.inputmode}"`:''}${o.ac?` autocomplete="${o.ac}"`:''}${o.req?' required':''} data-k="${k}" value="${esc(get(k))}" placeholder="${o.ph||''}"></div></div>`;}
 function sel(k,label,opts,o={}){const v=get(k);return`<div class="field"><label for="${fid(k)}">${label}</label><div class="inp"><select id="${fid(k)}" data-k="${k}"${o.full?' data-full':''}>${opts.map(([val,l])=>`<option value="${esc(val)}"${String(val)===String(v)?' selected':''}>${esc(l)}</option>`).join('')}</select></div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function chips(k,opts,o={}){const v=get(k);return`<div class="field"><span class="lbl">${o.label||''}</span><div class="chips" role="group" aria-label="${o.label||''}">${opts.map(([val,l])=>{const on=o.multi?v.includes(val):String(v)===String(val);return`<button type="button" class="chip" aria-pressed="${on}" data-chip="${k}" data-v="${val}"${o.multi?' data-multi':''}${o.num?' data-num':''}>${l}</button>`;}).join('')}</div>${o.hint?`<span class="hint">${o.hint}</span>`:''}</div>`;}
 function tog(k,label){return`<label class="tog" for="${fid(k)}"><input type="checkbox" id="${fid(k)}" data-k="${k}"${get(k)?' checked':''}><span>${label}</span></label>`;}
@@ -416,6 +416,7 @@ ${chips('p.uso',[['cidade','Mais cidade'],['misto','Cidade e estrada'],['estrada
 </section>`;}
 function fQ2(){const p=S.p;return`<section class="card"><header><h2>Para quem é o carro</h2></header>
 ${chips('p.pessoas',[[2,'Até 2 pessoas'],[4,'3 a 4'],[5,'5'],[7,'6 a 7']],{label:'Quantas pessoas costumam andar juntas',num:1})}
+${tog('p.sete_lugares','Preciso de 7 lugares (3ª fileira)')}
 ${chips('p.corp',Object.entries(BODY),{label:'Carrocerias que te interessam',multi:1,hint:'Deixe todas desmarcadas se não tiver preferência.'})}
 <div class="fields">${chips('p.cambio',[['auto','Automático'],['manual','Manual'],['indif','Tanto faz']],{label:'Câmbio'})}
 ${chips('p.comb',[['indif','Tanto faz'],['flex','Flex'],['eletrificado','Híbrido ou elétrico'],['diesel','Diesel']],{label:'Motorização'})}</div>
@@ -628,14 +629,20 @@ function oCustos(){const c=R.car,C=R.costs,m=C.monthly,t=C.tco,sg=C.insurance,f=
  ${R.subscribe&&R.subscribe.aviso_app?`<section class="callout"><b>Assinatura</b><p>${esc(R.subscribe.aviso_app)}</p></section>${oAluguel()}`:R.subscribe&&R.subscribe.mostrar!==false?`<section class="callout${R.subscribe.veredito==='assinar'?' good':''}"><b>Carro por assinatura: ${subTitulo(R.subscribe)}</b><p>Inclui seguro, IPVA e revisões, sem combustível. ${subTexto(R.subscribe)}</p>${limAssinar(R.subscribe)}</section>`:''}`;}
 
 function fPedido(){if(!S.ped.cidade&&S.p.cidade)S.ped.cidade=S.p.cidade;const P=S.ped,ev=R&&R.car&&['Elétrico','Híbrido plug-in'].includes(R.car.fuel_label);
+ // Sessions saved before the contact split keep a single `contato`: unfold it once into telefone/e-mail.
+ if(!P.telefone&&!P.email&&(P.contato||'').trim()){if(P.contato.includes('@'))P.email=P.contato;else P.telefone=P.contato;}
+ // CPF (and CNPJ/IE) have no standard autocomplete token in the HTML spec, so they use autocomplete="off"
+ // with inputmode="numeric"; the standard tokens are used where they exist (name, email, tel,
+ // street-address, postal-code, address-level2, organization). No card fields: the app never charges
+ // anything — payment is settled at the dealer, so no card data is ever posted to /api/orders.
  if(S.pedido)return`<section class="callout good"><b>Você já tem um pedido em andamento.</b><p>Acompanhe o aceite da concessionária e os próximos passos no painel.</p><div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><a class="btn acc" href="/pedido/${encodeURIComponent(S.pedido)}">Abrir meu pedido</a><button class="btn ghost" data-newped>Fazer outro pedido</button></div></section>`;
  return`<section class="card"><header><h2>Seus dados para o pedido</h2><p>Só vão para a concessionária depois que ela aceitar o preço e a troca.</p></header>
-<div class="fields">${txtIn('ped.nome','Nome',{ph:'Como você quer ser chamado'})}${txtIn('ped.contato','WhatsApp com DDD ou e-mail',{ph:`(${({AC:68,AL:82,AP:96,AM:92,BA:71,CE:85,DF:61,ES:27,GO:62,MA:98,MT:65,MS:67,MG:31,PA:91,PB:83,PR:41,PE:81,PI:86,RJ:21,RN:84,RS:51,RO:69,RR:95,SC:48,SP:11,SE:79,TO:63})[S.p.uf]||11}) 99999-9999`})}${txtIn('ped.cidade','Cidade',{ph:'Para achar a concessionária mais perto'})}
-${R&&R.cnpj?(R.cnpj.rural?txtIn('ped.doc','Inscrição estadual de produtor rural',{ph:'Só números'}):txtIn('ped.doc',R.cnpj.regime==='mei'?'CNPJ do MEI':'CNPJ da empresa',{ph:'00.000.000/0000-00'})+txtIn('ped.razao','Razão social',{ph:'Como está no cartão CNPJ'})):''}</div>
+<form id="pedido-form"><div class="fields">${txtIn('ped.nome','Nome',{ph:'Como você quer ser chamado',ac:'name',req:1})}${txtIn('ped.telefone','WhatsApp com DDD',{type:'tel',inputmode:'tel',ac:'tel',ph:`(${({AC:68,AL:82,AP:96,AM:92,BA:71,CE:85,DF:61,ES:27,GO:62,MA:98,MT:65,MS:67,MG:31,PA:91,PB:83,PR:41,PE:81,PI:86,RJ:21,RN:84,RS:51,RO:69,RR:95,SC:48,SP:11,SE:79,TO:63})[S.p.uf]||11}) 99999-9999`})}${txtIn('ped.email','E-mail',{type:'email',ac:'email',ph:'voce@email.com'})}${txtIn('ped.endereco','Endereço',{ac:'street-address',ph:'Rua, número e complemento'})}${txtIn('ped.cep','CEP',{inputmode:'numeric',ac:'postal-code',ph:'00000-000'})}${txtIn('ped.cidade','Cidade',{ac:'address-level2',ph:'Para achar a concessionária mais perto',req:1})}
+${R&&R.cnpj?(R.cnpj.rural?txtIn('ped.doc','Inscrição estadual de produtor rural',{inputmode:'numeric',ac:'off',ph:'Só números'}):txtIn('ped.doc',R.cnpj.regime==='mei'?'CNPJ do MEI':'CNPJ da empresa',{inputmode:'numeric',ac:'off',ph:'00.000.000/0000-00'})+txtIn('ped.razao','Razão social',{ac:'organization',ph:'Como está no cartão CNPJ'})):txtIn('ped.cpf','CPF',{inputmode:'numeric',ac:'off',ph:'000.000.000-00'})}</div>
 ${R&&R.cnpj?`<div class="callout"><b>Documentos que a montadora costuma pedir na ${esc(R.cnpj.rotulo.charAt(0).toLowerCase()+R.cnpj.rotulo.slice(1))}</b><ul class="why">${R.cnpj.documentos.map(d=>`<li>${esc(d)}</li>`).join('')}</ul></div>`:''}
 ${S.u.tem&&R&&R.used?`<label class="tog"><input type="checkbox" data-k="ped.troca" id="f-ped-troca"${R.used.chosen==='dealer_tradein'?' checked':''}> Dar meu usado na troca para a concessionária, pelo valor calculado (sujeito a vistoria)</label>`:''}
 ${chips('ped.int',[...(ev?[['recarga','Instalar carregador'],['solar','Energia solar']]:[]),['seguro','Cotar seguro']],{label:'Quero receber também',multi:1})}
-${tog('ped.consent','Autorizo compartilhar meu nome e contato com a concessionária parceira depois do aceite (LGPD)')}</section>`;}
+${tog('ped.consent','Autorizo compartilhar meu nome e contato com a concessionária parceira depois do aceite (LGPD)')}</form></section>`;}
 function precoOrigem(){const np=R.buy&&R.buy.preco_nacional;if(R.cnpj&&R.cnpj.desconto_pct>0)return'venda_direta_informada';return np?np.origem:(R.car.price_source==='estimate'?'estimativa':'tabela');}
 const PRECO_TXT={oferta_oficial:'Oferta oficial da montadora',tabela:'Preço de tabela divulgado',estimativa:'Preço de referência (estimado)',venda_direta_informada:'Preço de venda direta'};
 function empresa(){return!!(S.p.comprador==='cnpj'&&S.p.regime&&S.p.regime!=='mei');}
@@ -659,7 +666,7 @@ function oPedido(){if(S.pedido)return'';const c=R.car,F=R.finance,o=F.options.fi
  ${proprio?`<p class="note">Você vende o seu usado por conta própria (${brl(ch.net)} líquidos) e esse dinheiro entra na entrada. Se preferir dar o usado na troca, marque a opção em "Seus dados": ${o.n?`a entrada cai ${brl(Math.max(0,ch.net-e.channels.dealer_tradein.net))} e a parcela é recalculada na hora`:(()=>{const falta=(R.finance.P+S.c.emplac)-(e.channels.dealer_tradein.net+(S.p.cash||0));return falta>0?`você recebe ${brl(Math.max(0,ch.net-e.channels.dealer_tradein.net))} a menos e faltam ${brl(falta)} para pagar à vista: aumente a entrada ou financie essa parte`:`você recebe ${brl(Math.max(0,ch.net-e.channels.dealer_tradein.net))} a menos, e o seu dinheiro ainda cobre o à vista`;})()}. Venda particular leva em média ${e.days_to_sell_private||20} dias: combine a data de entrega do novo.</p>`:''}
  ${troca&&ps&&ps.net>tv.net?`<p class="note">Na troca, o seu usado rende ${brl(ps.net-tv.net)} a menos do que vendendo por conta própria; entrada e parcela já estão calculadas com o valor da troca.</p>`:''}
  ${tv?`<p class="note">Valor de troca de ${brl(tv.value)} calculado pelo Carro Certo${S.u.verificado?' com histórico verificado pela placa':''}. A concessionária confirma na vistoria; diferenças de estado ajustam o valor por tabela, sem renegociar.</p>`:''}
- <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn acc" data-order>Reservar online</button><span id="ordmsg" class="note" aria-live="polite"></span></div></section>
+ <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn acc" type="submit" form="pedido-form">Reservar online</button><span id="ordmsg" class="note" aria-live="polite"></span></div></section>
  <section class="callout"><b>Como funciona</b><p>1. A concessionária parceira mais próxima recebe o pedido e responde em poucas horas. 2. Com o aceite, ela fala com você para vistoria, documentos e entrega, e você acompanha tudo no painel. 3. ${R.cnpj?'Na venda direta, a desistência segue as condições da montadora: confirme antes do faturamento.':oficial()?'Compra feita fora da loja: você pode desistir em até 7 dias (Código de Defesa do Consumidor, art. 49).':'As condições de desistência são as da concessionária: confirme antes de assinar.'}</p></section>`;}
 function oBuy(c){const b=R.buy;if(!b)return'';const po=b.preco_oficial;
  if(!b.opcoes.length)return`<section class="card"><header><h2>Reserva online</h2><p>${esc(b.aviso)}</p></header></section>`;
@@ -879,15 +886,6 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
  if(d.cmp){const a=S.comparar||(S.comparar=[]);const i=a.indexOf(d.cmp);i>=0?a.splice(i,1):(a.length>=3?a.shift():0,a.push(d.cmp));save();render();queue(true);return;}
  if(d.sheet!=null){$('#aside').scrollIntoView({behavior:'smooth',block:'start'});return;}
  if(d.newped!=null){S.pedido=null;save();render();return;}
- if(d.order!=null){const msg=$('#ordmsg'),P=S.ped;
-   if(!P.nome.trim()||!P.contato.trim()||!P.cidade.trim()){msg.textContent='Preencha nome, contato e cidade.';return;}
-   if(R.cnpj&&!(P.doc||'').trim()){msg.textContent=R.cnpj.rural?'Informe a inscrição estadual de produtor.':'Informe o CNPJ.';return;}
-   if(!P.consent){msg.textContent='Marque a autorização para enviar o pedido.';return;}
-   b.disabled=true;msg.textContent='Enviando…';
-   try{const r=await fetch(API+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:{p:S.p,car:S.car,u:S.u,f:{...S.f,desc:null,descVista:0},c:S.c},nome:P.nome,contato:P.contato,cidade:P.cidade,consent:true,documento:P.doc||null,razao_social:P.razao||null,com_troca:!!(S.u.tem&&R.used&&R.used.chosen==='dealer_tradein'),interesses:P.int})});
-     const j=await r.json();if(!r.ok){msg.textContent=j.detail&&typeof j.detail==='string'?j.detail:'Não foi possível enviar agora.';b.disabled=false;return;}
-     S.pedido=j.id;save();location.href='/pedido/'+encodeURIComponent(j.id);}
-   catch(e){msg.textContent='Não foi possível enviar agora.';b.disabled=false;}return;}
  if(d.reset!=null){S=clone(DEF);save();R=null;render();await simulate();render();return;}
  if(d.plate!=null){const msg=$('#platemsg');if(!S.u.consent){msg.textContent='Marque a autorização para consultar a placa.';return;}
    msg.textContent='Consultando…';
@@ -902,6 +900,21 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
    const fall=()=>{$('#copyfall').innerHTML=`<textarea class="copyfall" readonly>${esc(txt)}</textarea>`;const ta=$('#copyfall textarea');ta.focus();ta.select();msg.textContent='Selecione e copie o texto abaixo.';};
    try{navigator.clipboard.writeText(txt).then(()=>{msg.textContent='Resumo copiado.';},fall);}catch(e){fall();}return;}
 });
+/* The reservation is a real <form> (id pedido-form, step 7): the submit button lives in the order
+   summary and points at it with form="pedido-form". The browser autofills name/e-mail/phone/address
+   from the autocomplete attributes; CPF has no standard token, so it is autocomplete="off". */
+document.addEventListener('submit',async e=>{if(e.target.id!=='pedido-form')return;e.preventDefault();const msg=$('#ordmsg'),P=S.ped,b=e.submitter;
+  const contato=((P.telefone||'').trim()||(P.email||'').trim());
+  if(!P.nome.trim()||!contato||!P.cidade.trim()){msg.textContent='Preencha nome, WhatsApp ou e-mail, e cidade.';return;}
+  const cpf=(P.cpf||'').replace(/\D/g,'');
+  if(cpf&&cpf.length!==11){msg.textContent='Confira o CPF: são 11 números.';return;}
+  if(R.cnpj&&!(P.doc||'').trim()){msg.textContent=R.cnpj.rural?'Informe a inscrição estadual de produtor.':'Informe o CNPJ.';return;}
+  if(!P.consent){msg.textContent='Marque a autorização para enviar o pedido.';return;}
+  b.disabled=true;msg.textContent='Enviando…';
+  try{const r=await fetch(API+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:{p:S.p,car:S.car,u:S.u,f:{...S.f,desc:null,descVista:0},c:S.c},nome:P.nome,contato,cidade:P.cidade,telefone:P.telefone||null,email:P.email||null,cpf:P.cpf||null,endereco:P.endereco||null,cep:P.cep||null,consent:true,documento:P.doc||null,razao_social:P.razao||null,com_troca:!!(S.u.tem&&R.used&&R.used.chosen==='dealer_tradein'),interesses:P.int})});
+    const j=await r.json();if(!r.ok){msg.textContent=j.detail&&typeof j.detail==='string'?j.detail:'Não foi possível enviar agora.';b.disabled=false;return;}
+    S.pedido=j.id;save();location.href='/pedido/'+encodeURIComponent(j.id);}
+  catch(err){msg.textContent='Não foi possível enviar agora.';b.disabled=false;}});
 (async()=>{render();
  try{FAM=await (await fetch(API+'/used/families')).json();}catch(e){FAM=[];}
  if(FAM.length&&!FAM.some(f=>f.family_id===S.u.family_id)){S.u.brand=FAM[0].brand;S.u.family_id=FAM[0].family_id;}

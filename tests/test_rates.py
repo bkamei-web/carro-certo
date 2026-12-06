@@ -80,3 +80,21 @@ def test_simulate_offers_captive_and_tool():
         assert {o["id"] for o in j["finance"]["options"]} == {"vista", "cdc"}
     out = json.loads(run_tool(_default_state(), "taxas_financiamento", {"marca": "Chevrolet"})[0])
     assert out["banco_da_montadora"]["banco"] == "Banco GM" and out["bancos_varejo"][0]["banco"] == "Caixa"
+
+
+def test_card_warning_uses_the_plans_captive_rate_not_the_market_average():
+    """Personas gap #2: the card warning quoted the market rate (1.96%/mo) while the plan offers the
+    captive bank (Banco GM 1.17%/mo) — Sr. José was warned R$ 1.885 for a plan of R$ 1.618."""
+    import re
+    st = _state()
+    st["p"].update(cash=0, parcMax=1000)  # force the warning on every car
+    st["f"].update(taxa=1.96)  # the market rate, as the ranking sets it
+    recs = {r["id"]: r for r in pricing.recommend(st)}
+    car = pricing.car_by_id("gm-tracker-lt")
+    fin = pricing.neg_price(car, st) + (st["c"].get("emplac") or 0)  # no down payment, no trade-in
+    warn = next(w for w in recs["gm-tracker-lt"]["warn"] if w.startswith("Parcela estimada"))
+    m = re.search(r"Parcela estimada de R\$ ([\d.]+) em (\d+)x", warn)
+    assert m, warn
+    warned = float(m.group(1).replace(".", ""))
+    assert warned == pytest.approx(pricing.loan(fin, 0.0117, int(m.group(2)), 1200)["parc"], rel=2e-3)
+    assert warned < pricing.loan(fin, 0.0196, int(m.group(2)), 1200)["parc"]  # the market rate would warn higher

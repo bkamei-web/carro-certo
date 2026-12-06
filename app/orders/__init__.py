@@ -205,8 +205,9 @@ def create(car: dict, preco: dict, emplacamento: float, troca: dict | None, paga
     now = _iso(_now())
     with db.session() as con:
         if comprador:  # the CNPJ or state registration is personal data for a rural producer: kept encrypted like the name
-            comprador = {**comprador, "documento": privacy.encrypt(comprador["documento"]),
-                         "razao_social": privacy.encrypt(comprador["razao_social"]) if comprador.get("razao_social") else None}
+            comprador = {**comprador, "documento": privacy.encrypt(comprador["documento"]) if comprador.get("documento") else None,
+                         "razao_social": privacy.encrypt(comprador["razao_social"]) if comprador.get("razao_social") else None,
+                         **{k: privacy.encrypt(comprador[k]) for k in ("email", "endereco", "cep") if comprador.get(k)}}
         con.execute("""INSERT INTO orders (id, created_at, updated_at, status, car_id, car_label, brand, preco, preco_origem, preco_fonte,
                        emplacamento, troca, pagamento, interesses, uf, cidade, cliente_nome, cliente_contato, comprador)
                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -325,8 +326,11 @@ def _buyer(o, reveal: bool):
         return None
     out = {"tipo": c["tipo"], "regime": c["regime"], "documentos": c["documentos"], "desconto_pct": c.get("desconto_pct")}
     if reveal:
-        out["documento"] = privacy.decrypt(c["documento"])
+        out["documento"] = privacy.decrypt(c["documento"]) if c.get("documento") else None
         out["razao_social"] = privacy.decrypt(c["razao_social"]) if c.get("razao_social") else None
+        for k in ("email", "endereco", "cep"):  # step-7 form fields, encrypted with the buyer
+            if c.get(k):
+                out[k] = privacy.decrypt(c[k])
     return out
 
 

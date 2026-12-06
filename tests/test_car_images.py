@@ -38,11 +38,45 @@ def test_car_image_503_when_key_unset(client, monkeypatch):
 
 def test_car_image_url_encodes_brand_and_model(client, monkeypatch):
     monkeypatch.setenv("CARIMAGES_API_KEY", "ci_test_key")
-    r = client.get("/api/car-image", params={"brand": "Citroën", "model": "C3"},
+    r = client.get("/api/car-image", params={"brand": "Citroën", "model": "Basalt"},
                    follow_redirects=False)
     assert r.status_code == 302
     assert "Citro%C3%ABn" in r.headers["location"]
     assert "make=Citro" in r.headers["location"]
+
+
+def test_car_image_override_beats_the_api_for_the_four_wrong_renders(client, monkeypatch):
+    """CarImagesAPI serves the wrong car for Haval H6 (old generation), Haval H9 (a Hover H3),
+    Citroën C3 (the European C3) and GWM Ora 5 (the Ora/ES11): those four redirect to the
+    Wikimedia Commons photo in data/car_image_overrides.csv instead, key or no key."""
+    monkeypatch.setenv("CARIMAGES_API_KEY", "ci_test_key")
+    for brand, model in (("GWM", "Haval H6"), ("GWM", "Haval H9"), ("Citroën", "C3"), ("GWM", "Ora 5")):
+        r = client.get("/api/car-image", params={"brand": brand, "model": model}, follow_redirects=False)
+        assert r.status_code == 302
+        assert r.headers["location"].startswith("https://thumb.wikimedia.org/wikipedia/commons/thumb/")
+        assert "carimagesapi.com" not in r.headers["location"]
+
+
+def test_car_image_override_needs_no_api_key(client, monkeypatch):
+    monkeypatch.delenv("CARIMAGES_API_KEY", raising=False)
+    r = client.get("/api/car-image", params={"brand": "GWM", "model": "Haval H9"}, follow_redirects=False)
+    assert r.status_code == 302
+    assert "Haval_H9_II_001.jpg" in r.headers["location"]
+
+
+def test_car_image_overrides_csv_has_attribution_for_every_row():
+    """Every override records where the photo came from and who took it, so the
+    attribution the Commons licence requires is never lost."""
+    import csv
+    from app.config import DATA_DIR
+    with open(DATA_DIR / "car_image_overrides.csv", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert {(r["brand"], r["model"]) for r in rows} == {("GWM", "Haval H6"), ("GWM", "Haval H9"),
+                                                         ("Citroën", "C3"), ("GWM", "Ora 5")}
+    for r in rows:
+        assert r["image_url"].startswith("https://thumb.wikimedia.org/wikipedia/commons/thumb/")
+        assert r["source_url"].startswith("https://commons.wikimedia.org/wiki/File:")
+        assert r["author"] and r["license"]
 
 
 def test_car_image_requires_brand_and_model(client, monkeypatch):

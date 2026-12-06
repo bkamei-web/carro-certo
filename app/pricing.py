@@ -306,6 +306,27 @@ def lucro_real(st) -> bool:
     return is_pj(st) and st["p"].get("regime") == "real"
 
 
+def vd_pct(c, st):
+    """Direct-sale discount for this version. The buyer's quoted % applies to the chosen version only; in the
+    ranking each car gets the midpoint of its own documented range — a model with no documented discount gets
+    none. The generic brand-wide band (e.g. VW 'up to 21,5%') stays only as a display range in the references,
+    never as a price."""
+    if not venda_direta(st):
+        return 0.0
+    if st.get("_vd_car") == c["id"]:
+        return (st.get("p") or {}).get("vd") or 0
+    if st.get("_vd_all"):
+        from . import extras as _ex
+        p = st.get("p") or {}
+        buyer = "produtor" if p.get("comprador") == "rural" else ("mei" if p.get("regime") == "mei" else p.get("comprador"))
+        rows = _ex.vd_range(c, buyer)  # one-element list (most specific first) or None
+        row = rows[0] if rows else None
+        if row and row.get("modelo") and not row.get("outra_versao"):
+            vals = [v for v in (row["min"], row["max"]) if v is not None]
+            return sum(vals) / len(vals) if vals else 0.0
+    return 0.0
+
+
 def neg_price(c, st):
     d = st["f"].get("desc")
     if d is None:  # no haggling: the automaker's national price (official offer when live, else list price)
@@ -313,9 +334,9 @@ def neg_price(c, st):
         p = national_price(c)["preco"]
     else:
         p = c["price"] * (1 - d / 100)
-    vd = (st.get("p") or {}).get("vd") or 0
-    if venda_direta(st) and vd > 0 and (st.get("_vd_car") == c["id"] or st.get("_vd_all")):
-        p *= 1 - vd / 100  # direct-sale discount: quoted for the chosen version; in the ranking, the same % as an estimate
+    vd = vd_pct(c, st)
+    if vd > 0:
+        p *= 1 - vd / 100
     return p
 
 
@@ -747,6 +768,31 @@ def charge_hours(c, p):
     return kwh / 30 + stops * .42
 
 
+def _plan_rate(c, st, snap, promos):
+    """Monthly rate of the financing plan the payment step would offer for this car: the cheapest of the market
+    rate, the brand's captive-bank rate and an active campaign rate on the negotiated price. The card warning used
+    to quote the market rate while the plan offered the captive bank's — Sr. José was warned R$ 1.885 for a plan
+    of R$ 1.618. A campaign priced on the list price is left out: its base price differs, so the rate alone does
+    not say which option is cheaper; the payment step shows that campaign separately."""
+    from . import rates as _rates
+    i = (st["f"].get("taxa") if st["f"].get("taxa") is not None else DEFAULT_FINANCE["cdc_rate"]) / 100
+    cap = _rates.captive_for(c["brand"], snap)
+    if cap:
+        i = min(i, cap["month_pct"] / 100)
+    for pr in promos:  # the payment step offers the first matching campaign only
+        if pr["brand"] != c["brand"]:
+            continue
+        if pr.get("model_ids"):
+            if c["id"] not in pr["model_ids"]:
+                continue
+        elif pr["model"] and pr["model"].lower() not in c["model"].lower():
+            continue
+        if not pr["on_list_price"]:
+            i = min(i, pr["rate_month_pct"] / 100)
+        break
+    return i
+
+
 def recommend(st):
     """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
 
@@ -755,6 +801,8 @@ def recommend(st):
     Each cut is reported as the points it removed, so base - sum(losses) = final score."""
     from .reviews import ranking as reviews
     from .specs import score as spec_score
+    from . import rates as _rates
+    _snap, _promos = _rates.snapshot(), _rates.promotions()  # once per ranking: the warning must use the plan's rate
     p, cat = st["p"], catalog()
     pr = {k: p["pr"].get(k, 0) for k in ATTR_NAMES}  # sessions saved before 'avaliacoes' existed weigh it 0
     reps = reviews.build()["cars"]
@@ -927,8 +975,8 @@ def recommend(st):
         run_m = (a_run["ins"] + a_run["ipva"] + a_run["fuel"] + a_run["service"]) / 12
         down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
         fin = max(0.0, P + st["c"].get("emplac", 0) - down)
-        i_m = (st["f"].get("taxa") if st["f"].get("taxa") is not None else DEFAULT_FINANCE["cdc_rate"]) / 100
-        lo_est = loan(fin, i_m, int(st["f"].get("prazo") or 48), st["f"].get("tarifas") or DEFAULT_FINANCE["fees"]) if fin > 0 else None
+        i_plan = _plan_rate(c, st, _snap, _promos)  # the rate the payment step would offer, not the market average
+        lo_est = loan(fin, i_plan, int(st["f"].get("prazo") or 48), st["f"].get("tarifas") or DEFAULT_FINANCE["fees"]) if fin > 0 else None
         parc_est = lo_est["parc"] if lo_est else 0.0  # the same loan the payment step builds: IOF and fees included
         parc_max = p.get("parcMax") or 0
         if parc_max and parc_est > parc_max:
@@ -936,14 +984,14 @@ def recommend(st):
             f = .4 if parc_est > parc_max * 1.3 else 1 - .5 * over_p / (parc_max * .3)
             n_cur = int(st["f"].get("prazo") or 48)
             fit_n = next((nn for nn in (24, 36, 48, 60, 72) if nn > n_cur and fin > 0
-                          and loan(fin, i_m, nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"] <= parc_max), None)
+                          and loan(fin, i_plan, nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"] <= parc_max), None)
             msg = f"Parcela estimada de {_brl(parc_est)} em {n_cur}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}"
             if over_p <= 50:  # a few reais over the limit: a note, not a broken constraint
                 cuts.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
             elif fit_n:  # a longer term fixes it: say so instead of sinking the car
-                lp = loan(fin, i_m, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
+                lp = loan(fin, i_plan, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
                 cuts.append((max(f, .975), msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
-            elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_m, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
+            elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
                 cuts.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
             else:
                 cuts.append((f, msg, "passar da parcela que cabe"))
@@ -970,6 +1018,8 @@ def recommend(st):
                          "passar do orçamento"))
         if p["pessoas"] > c["seats"]:
             cuts.append((.2, f"Tem {c['seats']} lugares e você precisa de {p['pessoas']}", "ter poucos lugares"))
+        if p.get("sete_lugares") and c["seats"] < 7:
+            cuts.append((.2, "Tem 5 lugares e você precisa de 7 lugares (3ª fileira)", "ter poucos lugares"))
         if p["corp"] and c["body"] not in p["corp"]:
             cuts.append((.6, f"É {_body_lc(c['body'])}, fora dos tipos que você pediu ({', '.join(_body_lc(b) for b in p['corp'])})",
                          f"ser {_body_lc(c['body'])}"))

@@ -210,3 +210,14 @@ def test_cli_default_output_is_the_new_file_not_the_seed(monkeypatch, tmp_path, 
     assert cs.main(["--program", "unidas_livre"]) == 0
     assert captured["out"] == cs.DATA_DIR / "subscription_prices_new.csv"
     assert captured["out"].name != "subscription_prices.csv"
+
+
+def test_seed_file_keeps_no_expired_rows():
+    """The 18 expired Fiat rows (fiat_assinatura, May/Sep 2026) were deleted at Breno's request:
+    the seed file keeps only rows the app would actually seed (dated within the last 60 days)."""
+    import csv
+    from app.config import DATA_DIR
+    with open(DATA_DIR / "subscription_prices.csv", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows and all(r["programa"] == "vw_signdrive" for r in rows)
+    assert all(date.fromisoformat(r["data"]) >= date.today() - timedelta(days=60) for r in rows)
