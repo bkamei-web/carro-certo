@@ -1,0 +1,102 @@
+# Rede de concessionárias por UF
+
+Fonte de dados: `data/dealer_network.csv` (total nacional por marca) e
+`data/dealer_network_uf.csv` (pontos por UF e lista de cidades), lidos por
+`app/extras.py` (`network` / `network_all`). O app nunca inventa um ponto:
+sem linha para a UF, o bloco da UF fica com 0 pontos e sem cidades.
+
+## O que foi levantado (rodada 15, fase 3 — 2026-12-07)
+
+Até então o arquivo por UF só tinha linhas da BYD (27 UFs, mar/2025).
+Levantamento de 2026-12-07 para os estados dos personas da rodada 14:
+
+| Marca | UF | Pontos | Cidades | Fonte |
+|---|---|---|---|---|
+| Ford | AM | 1 | Manaus | poidata.io, ago/2025 (1 de 355 no país) |
+| Toyota | AM | 1 | Manaus | toyolex.com.br, dez/2026 |
+| Fiat | AM | 3 | Manaus | lista de correspondentes Stellantis, jun/2026 |
+| Citroën | PE | 2 | Recife; Jaboatão dos Guararapes | citroenpigalle.com.br, dez/2026 |
+| Fiat | PE | 17 | Recife; Jaboatão; Olinda; Caruaru; Garanhuns; Palmares; Timbaúba; Arcoverde; Salgueiro; Serra Talhada | lista de correspondentes Stellantis, jun/2026 |
+| Renault | PE | 12 | Recife; Jaboatão; Caruaru; Petrolina; Carpina; Garanhuns; Olinda | lista de correspondentes Renault, out/2026 |
+| Volkswagen | PE | 6 | Recife; Petrolina | busca de concessionárias VW + sites das lojas, dez/2026 |
+
+Total nacional da Ford entrou em `dealer_network.csv`: **284** (SEGS,
+nov/2026 — "A Rede Ford hoje é formada por 284 concessionárias"). Não
+foram adicionados totais nacionais de Fiat e Citroën: não há número atual
+publicado e verificado; o app segue usando o nível de referência
+(`ampla` para Fiat, `media` para Citroën).
+
+## Ressalvas por linha
+
+- **Ford AM, 1 ponto.** O poidata (ago/2025) conta 1 concessionária Ford
+  no Amazonas, de 355 listadas no país — o total nacional dele superconta
+  (a rede oficial é de 284). A AutoPapo dizia 2 em AM em 2021, dado
+  desatualizado. A loja é a América Ford (Grupo Parvi), em Manaus.
+- **Toyota AM, 1 ponto.** Só a Toyolex, Av. Constantino Nery 2075,
+  Manaus. A lista de correspondentes Stellantis (jun/2026) traz a Toyolex
+  também na Av. Torquato Tapajós 2651, Manaus, sob outro CNPJ — mas não
+  há evidência de que seja um segundo ponto de vendas (o site da Toyolex
+  e os licenciamentos do IPAAM só mostram a Constantino Nery; o Taxi Day
+  de nov/2026 lista "Toyolex Manaus" como uma unidade). Contado como 1;
+  se a Torquato Tapajós for ponto de vendas, a linha vira 2.
+- **Fiat AM, 3 pontos.** Via Marconi ×2 (Av. Recife 2358 — o site da
+  loja diz Av. Mário Ypiranga 2358 — e Av. Castelo Branco 602) + Fiori ×1
+  (Av. Constantino Nery 5272), todos em Manaus. A lista Stellantis traz a
+  Via Marconi da Av. Recife duas vezes sob CNPJs diferentes (mesma loja):
+  contados endereços distintos, não CNPJs.
+- **Citroën PE, 2 pontos.** Pigalle Imbiribeira (Recife) + Pigalle Piedade
+  (Jaboatão dos Guararapes), segundo o site da Pigalle. O "Citroën Pigalle
+  Afogados" que aparece em guias é a Peugeot Pigalle, não Citroën; a
+  terceira loja da Pigalle (Edson Queiroz) fica em Fortaleza, não em PE.
+- **Fiat PE, 17 pontos.** Contagem de endereços distintos de franquia
+  Fiat na lista Stellantis: Italiana 4, Viasul/Intervia 4, Fiori 3, GVEL 2,
+  Disvesa 1 (Timbaúba), Ivel 1 (Arcoverde), Nocarvel 1 (Salgueiro), Servel
+  1 (Serra Talhada). O total bate com o levantamento Novovarejo de
+  dez/2023 (Pernambuco, 17). Excluídos: Bari (só Jeep), Colinas Motor de
+  Garanhuns (marca incerta) e Disvesa Carpina/Goiana e Servel Araripina
+  (no cadastro acOmprod, mas fora da lista Stellantis — uma só fonte).
+- **Renault PE, 12 pontos.** Contagem das entradas da lista oficial
+  Renault (out/2026): Eurovia 6, Regence 3, Autovia 1 (Petrolina), Vivant
+  1 (Carpina), JPN 1 (Garanhuns). Ressalvas: as duas Eurovia da Av.
+  Mascarenhas (2100 e 2160, Imbiribeira) podem ser uma só loja; e a
+  Regence Caxangá (Av. Caxangá 2477, Recife) não está na lista (talvez
+  seminovos) — os dois efeitos se compensam e o total fica 12.
+- **Volkswagen PE, 6 pontos.** Bremen ×2 (Imbiribeira, Av. Antônio Torres
+  Galvão 158; Afogados, R. João Ivo da Silva 220), GranVia ×1 (Imbiribeira,
+  Av. Mal. Mascarenhas 1801), Meira Lins ×1 (Imbiribeira, Av. Mal.
+  Mascarenhas 1043), Autobrasil ×1 (Arruda, Av. Prof. José dos Anjos
+  1775), Petromol ×1 (Petrolina, Av. Mons. Angelo Sampaio 218). A
+  GranVia é VW (granvia.com.br) e a Meira Lins também (listagem ativa);
+  a Av. Mal. Mascarenhas 1043 aparece na lista Stellantis como Ford
+  (ADTSA) — é uma rua de concessionárias com mais de uma loja no mesmo
+  número.
+
+## Comprar em SP e trazer (rodada 15, item 4)
+
+O bloco `comprar_sp` da resposta de `/api/simulate` (função
+`_comprar_sp` em `app/main.py`) compara, para o carro escolhido:
+
+- o preço de tabela nacional (o mesmo em SP e na região do comprador —
+  **não há economia de preço em SP**);
+- o frete estimado SP → UF do comprador (`pricing.freight_estimate`, a
+  mesma estimativa de `frete`: R$ 6.800 para uma picape média no Norte);
+- o total em SP (tabela + frete) e a diferença — que é o próprio frete.
+
+A conclusão é honesta: comprar em SP custa o frete a mais. Só vale a
+pena por estoque/versão (ou por um desconto da loja de SP, que não está
+na conta). O bloco traz a presença local das marcas do top 6 na UF do
+comprador (de `rede`) e avisa que a concessionária local também pode
+cobrar frete à parte — aí a diferença diminui. O bloco é `null` quando o
+comprador já está em SP ou quando o frete para a UF dele é desconhecido.
+É estimativa: o frete real varia por concessionária e rota, e muitas
+marcas já incluem o frete no preço de tabela.
+
+## Limitação conhecida (não corrigida nesta fase)
+
+`extras.network()` mostra, no bloco da UF, a data e a fonte da **primeira**
+linha da marca no arquivo, não da linha da UF. Hoje isso não distorce
+nada: cada marca tem uma só fonte por UF (BYD: um release; Fiat: uma
+lista Stellantis). Se uma marca ganhar linhas de fontes diferentes por
+UF, o bloco deve passar a usar a data/fonte da linha da UF — e o
+`redeMarca` do front precisa aceitar `data`/`fonte` nulos (hoje ele chama
+`redeMes(u.data)` sem checar, o que quebraria quando a UF não tem linha).

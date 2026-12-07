@@ -522,6 +522,25 @@ def simulate(state: dict):
                            "limite": lim, "oficial": bool(fee),
                            "veredito": ("assinar" if fee and lim and mensalidade <= lim else
                                         "comprar" if fee and lim else None)}
+    # Round 15, item 7 (option b) — surface the best subscription in the ranking instead of
+    # boosting the score: the buyer asked about a car, not about reordering the list, and the
+    # `interesses` signal never reaches simulate (it is only sent on the order), so a boost
+    # keyed on it would be dead code. Among the top 6 with an official fee and an "assinar"
+    # verdict, the biggest (limit − fee) saving wins; None when no official fee exists.
+    melhor_assinatura = None
+    _cands = [(i, r) for i, r in enumerate(recs[:6])
+              if (r.get("assinatura") or {}).get("oficial") and (r.get("assinatura") or {}).get("veredito") == "assinar"]
+    if _cands:
+        _i, _r = max(_cands, key=lambda t: ((t[1]["assinatura"]["limite"] or 0) - (t[1]["assinatura"]["mensalidade"] or 0)))
+        _a = _r["assinatura"]
+        _eco = (_a["limite"] or 0) - (_a["mensalidade"] or 0)
+        melhor_assinatura = {
+            "carro": {"id": _r["id"], "nome": f"{_r['brand']} {_r['model']} {_r['version']}", "posicao": _i + 1},
+            "programa": _a["programa"], "mensalidade": _a["mensalidade"], "limite_mensal": _a["limite"],
+            "economia_mes": _eco, "veredito": "assinar",
+            "texto": (f"A melhor assinatura da sua lista é o {_r['brand']} {_r['model']} {_r['version']} "
+                      f"({_i + 1}º lugar): {_a['programa']} por {pricing._brl(_a['mensalidade'])}/mês, "
+                      f"{pricing._brl(_eco)} por mês abaixo do que comprar esse carro custaria.")}
     # Round 15, item 6b — the #1 rule, stated in the response: when the top car only fits the
     # installment limit on a longer term, say which term it needs, and name the best car that does
     # fit the chosen term (within 10 points of the top — beyond that, promoting it would mean
@@ -559,6 +578,7 @@ def simulate(state: dict):
     # (the chosen car is often not Comfort-eligible: Anderson's #1 HB20 Platinum is not).
     _comfort_rec = next((r for r in recs if any("Aceito no Uber Comfort" in s for s in (r.get("selos") or []))), None)
     comfort = rental.comfort_gain(pricing.car_by_id(_comfort_rec["id"]), st) if _comfort_rec else None
+    rede = _rede(st)
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
@@ -570,7 +590,9 @@ def simulate(state: dict):
         "seminovo": insights.used_instead(car, {**st, "_trade_net": trade_net}),
         "cambio_dica": insights.gearbox_hint(car, st, recs),
         "referencias": _refs(car, st),
-        "rede": _rede(st),
+        "rede": rede,
+        "comprar_sp": _comprar_sp(car, st, rede, recs),
+        "melhor_assinatura": melhor_assinatura,
         "versoes": insights.versions(car, st, recs),
         "viagem": insights.trip(car, st),
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
@@ -654,6 +676,40 @@ def _rede(st):
     return extras.network_all(sorted({c["brand"] for c in pricing.catalog()}), st["p"].get("uf"), st["p"].get("cidade"))
 
 
+def _comprar_sp(car, st, rede, recs):
+    """Buy in SP and bring it home (round 15, item 4): the catalog price is a national list
+    price, so there is no price saving in SP — the SP total is the same price plus the freight
+    to the buyer's state. Worth it only for stock/availability (or a dealer discount there,
+    not priced here). None in SP itself, or when the freight to the buyer's state is unknown."""
+    from .buy import national_price
+    uf = (st.get("p") or {}).get("uf") or ""
+    if uf.upper() == "SP":
+        return None
+    frete = pricing.freight_estimate(car, st)
+    if not frete:
+        return None
+    base = national_price(car)["preco"]
+    marcas = []
+    for r in recs[:6]:  # the brands the buyer is actually choosing among
+        if any(m["marca"] == r["brand"] for m in marcas):
+            continue
+        n = (rede or {}).get(r["brand"]) or {}
+        uf_n = n.get("uf") or {}
+        marcas.append({"marca": r["brand"], "pontos_uf": uf_n.get("pontos"), "na_cidade": uf_n.get("na_cidade"),
+                       "cidades": uf_n.get("cidades")})
+    cidade = st["p"].get("cidade") or uf.upper()
+    return {"uf": uf.upper(), "cidade": cidade, "preco_tabela": base, "frete_sp": frete["valor"],
+            "regiao": frete["regiao"], "total_sp": base + frete["valor"], "diferenca": frete["valor"],
+            "local": marcas, "estimativa": True,
+            "texto": (f"Comprar em SP não sai mais barato no preço: o preço de tabela é nacional "
+                      f"({pricing._brl(base)}). Comprando em SP e trazendo para {cidade}, soma o frete "
+                      f"estimado de {pricing._brl(frete['valor'])}: total {pricing._brl(base + frete['valor'])}, "
+                      f"{pricing._brl(frete['valor'])} a mais que comprar na sua região."),
+            "nota": ((frete.get("nota") or "") + " Vale a pena só se não houver estoque ou a versão na sua "
+                     "região — ou se a loja de SP der um desconto, que não está nesta conta. Confirme o frete "
+                     "e a disponibilidade com a concessionária antes de fechar.")}
+
+
 def _refs(car, st):
     from . import extras
     buyer = st["p"].get("comprador")
@@ -726,6 +782,21 @@ def _pj_summary(car, st, sub, trade_net=0.0):
                               "e o banco costuma pedir o seu CPF como garantia.".replace(".", ",", 0))
         avisos.append("Leasing na venda direta: a nota sai em nome do banco (arrendador). Confirme com a concessionária e o banco que o desconto "
                       "de venda direta vale nessa modalidade antes de assinar.")
+    frota = None
+    limite = (sub or {}).get("limite_mensal")
+    if limite:  # round 15, item 8 — no published per-model fleet-rental rate exists (locadoras
+        # only quote by CNPJ, term and km), so the block is the break-even fee: the same limit
+        # as the subscription comparison, on the same assumptions (contract, no down payment,
+        # no resale at the end). Renting beats buying when the fleet fee stays below it.
+        frota = {"limite_mensal": limite, "prazo_contrato_meses": (sub or {}).get("prazo_contrato"),
+                 "estimativa": True,
+                 "texto": (f"Alugar este carro para a frota sai mais barato que comprar se a mensalidade ficar abaixo de "
+                           f"{pricing._brl(limite)}/mês — mesmo teto da comparação com assinatura, nas mesmas premissas "
+                           f"(contrato de {(sub or {}).get('prazo_contrato') or 24} meses, sem entrada, sem revenda no fim)."),
+                 "nota": ("Estimativa: nenhum preço publicado de locação de frota por modelo foi encontrado — locadoras e "
+                          "frotistas só cotam por CNPJ, prazo e km. Use este teto para pedir a cotação (Localiza, Unidas, "
+                          "Movida e a frota da montadora) e compare com a mensalidade ofertada. A mensalidade de locação, "
+                          "como a de assinatura, é despesa operacional da empresa.")}
     return {"regime": reg, "regime_nome": "Produtor rural" if rural else pricing.PJ_REGIMES.get(reg, reg), "rural": rural,
             "rotulo": "Venda direta ao produtor rural" if rural else ("Venda direta ao MEI" if reg == "mei" else "Venda direta ao CNPJ"),
             "documentos": DOCS_VD["rural" if rural else ("mei" if reg == "mei" else "cnpj")],
@@ -736,6 +807,7 @@ def _pj_summary(car, st, sub, trade_net=0.0):
             "desconto_valor": base * vd / 100, "preco_base": base, "lucro_real": reg == "real", "impostos": tax,
             "economia_imposto_mes": (tax["economia_compra"] / (12 * int(st["c"].get("anos") or 4))) if tax else None,
             "desconto_aplicado": pricing.vd_detail(car, st),
+            "frota": frota,
             "avisos": avisos}
 
 

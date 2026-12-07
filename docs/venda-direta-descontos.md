@@ -45,3 +45,59 @@ o UOL cita a SRV só no varejo à vista (−14,2%, sem venda direta). O app
 mantém o comportamento honesto para o produtor na SRV/SRX: usa o % digitado
 e avisa que não há faixa publicada. É o caso do Valdir (produtor, SRV em
 4º no ranking da rodada 14).
+
+## Rodada 15, fase 3: Corolla Cross, Haval H6, Taos, Kicks (2026-12-07)
+
+Pesquisa de 2026-12-07 (item 8) encontrou preços CNPJ publicados para
+quatro dos seis modelos que faltavam; as linhas entraram no CSV com a
+faixa calculada sobre os preços publicados:
+
+- **Corolla Cross, 6,0%–16,0%** — Mundo do Automóvel para PcD, nov/2026
+  (preços de novembro): XR R$ 164.041,50 (16,0%), XRE R$ 175.311 (11,1%),
+  XRX Flex R$ 190.611 (11,0%), XRX Hybrid R$ 212.600,50 (6,0%). Atenção:
+  o artigo traz na tabela o XR a R$ 159.153,80, que daria 18,5% — mas o
+  próprio texto diz que o desconto do XR é de R$ 31.278,50, o que bate com
+  R$ 164.041,50; a faixa usa o valor do texto (o conservador). Não foi
+  usada a oferta de Black Friday da Mobiauto (XR a R$ 147.990, −23,8%):
+  é preço de campanha até 30/11, não a tabela de venda direta.
+- **Haval H6, 10,0%** — Mundo do Automóvel para PcD, 29/11/2026: 10% em
+  todas as versões (HEV2 R$ 202.500, PHEV19 R$ 225.000, PHEV35 R$ 261.000,
+  GT R$ 293.400). Ressalva: a compra por CNPJ exige pedido de **2 a 5
+  unidades** — quem compra uma só unidade pode não ter o desconto; o app
+  não modela esse mínimo (a faixa vale para o pedido dentro da regra).
+- **Taos, 17,0%** — Mundo do Automóvel para PcD, 19/11/2026 (atualização):
+  17% nas duas versões (Comfortline R$ 165.991,70; Highline R$ 178.026,70),
+  preços enviados por consultor de vendas diretas VW de São Paulo. No
+  início de novembro era ~15%; a faixa usa o valor mais recente.
+- **Kicks, 3,5%–17,0%** — Mundo do Automóvel para PcD, 06/11/2026 (preços
+  consultados no site oficial, válidos até 02/12): Sense R$ 132.790
+  (17,0%), Advance R$ 141.090 (17,0%), Exclusive R$ 173.690 (3,5%),
+  Platinum R$ 183.290 (3,5%). A tabela de parceiros Nissan de maio/2026
+  (AOJESP) mostrava % diferentes (14%/13%/6%/6%) — a faixa usa a de
+  novembro, mais recente. A linha vale para o Kicks novo (1.0 turbo); o
+  Kicks Play (geração anterior, ainda em linha) não tem linha própria.
+
+**Sem fonte publicada (o app mantém "sem faixa documentada"):**
+
+- **BYD Song Plus** — o desconto encontrado (−6%, R$ 234.990 na Song
+  Friday de novembro/2026) é de varejo e **exclui expressamente a venda
+  direta** ("não se aplica às modalidades de venda direta, como frotas,
+  táxis, locadoras e produtores rurais"). Nenhum preço CNPJ publicado foi
+  encontrado para o Song Plus.
+- **Jeep Compass** — todos os descontos encontrados são de varejo para
+  pessoa física (Sport R$ 137.990, −21,1%, lote de 100 unidades até
+  01/12/2026; Longitude R$ 164.990). Nenhum preço CNPJ/venda direta
+  publicado foi encontrado para o Compass.
+
+## Frota: teto de break-even, sem preço publicado (rodada 15, fase 3)
+
+Nenhum preço publicado de locação de frota **por modelo** foi encontrado:
+locadoras (Localiza, Unidas, Movida) e frotistas só cotam por CNPJ, prazo
+e km. O bloco `frota` do CNPJ usa o mesmo teto da comparação com
+assinatura (`subscribe_break_even`, mesmas premissas: contrato, sem
+entrada, sem revenda no fim) e diz isso na tela: alugar sai mais barato
+que comprar se a mensalidade ficar abaixo desse teto. Não foi usado
+nenhum valor de licitação como preço de frota (os valores públicos são
+de contratos governamentais por categoria genérica — ex. Fiat Argo
+R$ 2.625,83/mês e Strada R$ 2.810/mês no pregão MT 003/2026 — e não
+representam a cotação comercial de um modelo).

@@ -59,3 +59,46 @@ Carro Fácil só mostram preços depois de cadastro e análise de crédito — n
 atalho técnico; os preços delas só entram por cotação do comprador (campo
 `assinatura` na simulação) ou por acordo comercial. Por isso o coletor cobre
 só Unidas Livre e VW Sign&Drive.
+
+## Melhor assinatura em destaque (rodada 15, item 7)
+
+Decisão da rodada 15, fase 3: **não há boost no ranking** — a melhor
+assinatura é destacada num bloco próprio (`melhor_assinatura`, no topo da
+resposta de `/api/simulate`), e o ranking continua ordenado só pela nota.
+Dois motivos:
+
+- o sinal de interesse (`interesses: [..., "assinatura"]`) só é enviado no
+  pedido (`POST /api/orders`), nunca chega ao `simulate` — um boost
+  condicionado a ele seria código morto;
+- um boost distorceria a ordem que o comprador vê (a nota é o critério do
+  ranking; a assinatura é uma forma de pagar, não um atributo do carro).
+
+O bloco pega, entre os 6 primeiros do ranking com preço oficial e
+veredito "assinar", o de maior economia (limite − mensalidade), e traz
+carro (id, nome, posição), programa, mensalidade, limite mensal, economia
+por mês, veredito e texto. Sem preço oficial em nenhum dos 6, o bloco é
+`null` — honesto, sem estimativa no destaque (a estimativa continua nos
+cartões e no passo de assinatura).
+
+## Outros programas: o que foi verificado em 2026-12-07 (item 7)
+
+Revisão da pesquisa de 2026-12-06. Unidas Livre e VW Sign&Drive seguem
+sendo os **únicos programas nacionais com preços públicos** no site. O
+que mudou no levantamento:
+
+- **Parvi Assinatura – Flua** (`flua.parviassinatura.com.br`): programa
+  de assinatura do grupo Parvi (Jeep em Recife/PE) **com preços públicos**
+  — Compass Longitude a partir de R$ 3.649/mês, Compass Série S
+  R$ 3.789/mês, Renegade Longitude MHEV R$ 3.719/mês, Commander Limited
+  MHEV R$ 6.659/mês (18–36 meses, 1.000 km/mês). É um programa **regional
+  de um grupo de concessionárias**, não nacional como Unidas e VW: entrar
+  no coletor exigiria um coletor por grupo e um mapeamento por praça.
+  Candidato para depois, não incluído nesta fase.
+- **Bremen Sign&Drive** (`salvador.bremensignanddrive.com/planos/`): páginas
+  de concessionária do mesmo programa VW Sign&Drive (ex. T-Cross 200TSI a
+  partir de R$ 2.649/mês, Taos Highline R$ 4.529/mês) — não é um programa
+  novo.
+- **Awto Meses** (`web.awto.com.br/awtomeses/`): assinatura ultraflexível,
+  mas **sem preços públicos** ("para valores específicos, entre em contato").
+- Localiza/Meoo, Fiat, Renault, Kinto e Porto: seguem sem preço público
+  (cadastro e análise de crédito antes de qualquer valor), como em 2026-12-06.

@@ -65,13 +65,20 @@ def unlock(recs, st, trade_net):
         hint = f" O mais barato que combina com o resto é o {cheap['brand']} {cheap['model']} ({pricing._brl(cheap['preco_efetivo'])})." if cheap else ""
         return {"texto": "Nenhum carro cabe em todas as suas escolhas ao mesmo tempo." + hint, "opcoes": []}
     down = max(0.0, st["p"]["cash"] + trade_net)
-    i = _rate(st)
     s_all = {**st, "_vd_all": True}
     emp = st["c"].get("emplac") or 0
     need = lambda r: pricing.neg_price(pricing.car_by_id(r["id"]), s_all) + emp - down  # noqa: E731
+    # Round 15, phase 3 — the plan's rate per car, not the market rate: the card's installments
+    # (parc_est / parc_72x) already use each car's captive-bank or campaign rate, and destravar
+    # quoted the market CDC (~1,97%/mês) for the same car — Rafael's HB20 Limited "didn't fit
+    # even in 72x (R$ 2.829)" while its card showed 72x R$ 2.111. Same helper recommend() uses.
+    from . import rates as _rates
+    _snap, _promos = _rates.snapshot(), _rates.promotions()
+    plan_i = lambda car: pricing._plan_rate(car, st, _snap, _promos)  # noqa: E731
     orc = st["p"].get("orc") or 0
     only_money = [r for r in only_money if not orc or r["preco_efetivo"] <= orc * 1.3] or only_money  # the smallest change first
-    fits72 = [r for r in only_money if need(r) <= 0 or not lim or pricing.loan(need(r), i, 72, _fees(st))["parc"] <= lim]
+    fits72 = [r for r in only_money if need(r) <= 0 or not lim
+              or pricing.loan(need(r), plan_i(pricing.car_by_id(r["id"])), 72, _fees(st))["parc"] <= lim]
     if gap48:  # the 48x question is about this car: it fits everything else, only the chosen term is over
         best = gap48
     elif fits72:  # the best match that a longer term alone makes possible
@@ -81,6 +88,7 @@ def unlock(recs, st, trade_net):
         best = min([r for r in only_money if r["explain"]["priority_score"] >= top_p - 12], key=need)
     car = pricing.car_by_id(best["id"])
     P = pricing.neg_price(car, s_all) + emp
+    i = plan_i(car)  # this car's plan rate: the 60x/72x options and the extra down payment below match its card
     opts = []
     if P > (st["p"].get("orc") or 0):
         opts.append({"tipo": "orcamento", "texto": f"Subir o teto de preço para {pricing._brl(P - (st['c'].get('emplac') or 0))}"})

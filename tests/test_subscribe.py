@@ -125,12 +125,21 @@ def test_company_purchase_direct_sale_and_lucro_real():
     assert all(r["own_month"] <= own_pf[r["id"]] for r in simples["recs"])
     by_id = {r["id"]: r for r in simples["recs"]}
     assert by_id["fiat-strada-endurance"]["own_month"] < own_pf["fiat-strada-endurance"]  # 21,5% documented for CNPJ
-    assert by_id["tyt-ccross-xrx-hev"]["own_month"] < own_pf["tyt-ccross-xrx-hev"]  # no documented range: typed 10% kept, with warning
-    assert "Não há faixa" in (by_id["tyt-ccross-xrx-hev"]["vd"] or {}).get("aviso") or ""
+    # Corolla Cross has a documented range since round 15, phase 3 (6–16%): the typed 10% is inside it, so it applies with no warning
+    assert by_id["tyt-ccross-xrx-hev"]["own_month"] < own_pf["tyt-ccross-xrx-hev"]
+    assert by_id["tyt-ccross-xrx-hev"]["vd"]["documentado_min"] == 6.0
+    assert by_id["tyt-ccross-xrx-hev"]["vd"]["documentado_max"] == 16.0
+    assert by_id["tyt-ccross-xrx-hev"]["vd"]["aviso"] is None
+    # the Compass still has no documented range: the typed 10% is kept, with the warning
+    assert by_id["jeep-compass-sport"]["own_month"] < own_pf["jeep-compass-sport"]
+    assert "Não há faixa" in (by_id["jeep-compass-sport"]["vd"] or {}).get("aviso") or ""
     # the car the buyer is looking at uses the % they typed in the list too, so its card matches its own screen
     assert by_id["tyt-ccross-xre"]["own_month"] < own_pf["tyt-ccross-xre"]
-    real = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "real"}})
+    real = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "real", "vd": 10}})
     t = real["cnpj"]["impostos"]
     assert t and t["economia_compra"] > 0 and t["economia_assinatura"] > 0 and t["imposto_ganho_venda"] >= 0
-    # in Lucro Real the fee is deductible, so subscribing tolerates a higher fee relative to the price
-    assert real["subscribe"]["limite_pct"] > pf["subscribe"]["limite_pct"]
+    # in Lucro Real the fee is deductible, so subscribing tolerates a higher fee relative to the price.
+    # Compared with Simples at the same typed % (10%): the old PF comparison no longer isolates the
+    # tax effect, because a blank % now applies the documented 11% midpoint to the Corolla Cross
+    # (round 15, phase 3), which lowers the break-even by making the purchase cheaper.
+    assert real["subscribe"]["limite_pct"] > simples["subscribe"]["limite_pct"]
