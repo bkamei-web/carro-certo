@@ -12,6 +12,12 @@ writes a valuation and never falls back to synthetic data.
 same listings table with condition='new' (source 'webmotors-0km' in feed_runs). A 0 km
 run never purges synthetic rows — those are the used-car bootstrap — and the used-car
 medians exclude condition='new', so the two markets never mix.
+
+Year bands (used runs only): the scope's `year_bands` (default [[2016, 2020],
+[2021, 2026]]) split each family's search in two, so the thin old-year cells deepen —
+a single 2016-2026 search returns the newest ads first and each family only gets
+max_pages_per_family pages. An explicit year_min/year_max (CLI or admin endpoint)
+collapses to a single band; 0 km runs always use their own single band.
 """
 from __future__ import annotations
 import json
@@ -133,6 +139,33 @@ def _attribute_row(resolver, fam, row):
     return None
 
 
+def year_bands_for(scope: dict, year_min: int | None, year_max: int | None) -> list[tuple[int, int]]:
+    """Year bands for one used run.
+
+    An explicit year_min/year_max (CLI --year-min/--year-max or the admin endpoint)
+    is one band, exactly as requested. Otherwise the scope's `year_bands` win
+    (default [[2016, 2020], [2021, 2026]]); a scope without bands falls back to the
+    single (year_min, year_max) window. Malformed band entries are ignored; when
+    nothing valid survives, the single window is used — a bad scope line must never
+    stop a collection.
+    """
+    lo = int(scope.get("year_min", REF_YEAR - 5))
+    hi = scope.get("year_max")
+    hi = int(hi) if hi is not None else REF_YEAR
+    if year_min is not None or year_max is not None:
+        return [(int(year_min) if year_min is not None else lo,
+                 int(year_max) if year_max is not None else hi)]
+    bands = []
+    for band in scope.get("year_bands") or []:
+        try:
+            blo, bhi = int(band[0]), int(band[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if blo <= bhi:
+            bands.append((blo, bhi))
+    return bands or [(lo, hi)]
+
+
 def collect_once(families: list[str] | None = None, dry_run: bool = False,
                  client: WebmotorsClient | None = None, condition: str | None = None,
                  year_min: int | None = None, year_max: int | None = None) -> dict:
@@ -141,16 +174,19 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
     `condition`: None (default, the used run — no filter, behaviour unchanged) or
     "new" for the 0 km mode (years 2026-2027 by default, from scope["zero_km"]).
     A 0 km run is recorded under source 'webmotors-0km' and never purges synthetic
-    rows. One family failing (e.g. the aggregator rejecting its model name) no longer
-    aborts the whole run: the failure is recorded and the remaining families
-    still run. The run is 'error' only when no family succeeded, or when a
-    fatal error happens outside the per-family loop."""
+    rows. A used run searches each family in the scope's `year_bands` (two searches
+    per family by default, ~1,400 credits for a full sweep); an explicit year_min /
+    year_max collapses to a single band. One family failing (e.g. the aggregator
+    rejecting its model name) no longer aborts the whole run: the failure is recorded
+    and the remaining families still run. The run is 'error' only when no family
+    succeeded, or when a fatal error happens outside the per-family loop."""
     if condition is not None and condition not in ("new", "used"):
         raise ValueError(f"condition inválido: {condition!r} (use 'new', 'used' ou None)")
     scope = load_scope()
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     stats: dict = {"inserted": 0, "unmatched": 0, "invalid": 0, "duplicates": 0, "families": 0}
     failed_families: list[dict] = []
+    failed_bands: list[dict] = []
     source = "webmotors-0km" if condition == "new" else "webmotors"
     try:
         client = client or WebmotorsClient()
@@ -162,17 +198,39 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
             fams = [f for f in fams if f["family_id"] in wanted]
         if condition == "new":
             zk = scope.get("zero_km", {}) or {}
-            year_min = year_min if year_min is not None else int(zk.get("year_min", REF_YEAR))
-            year_max = year_max if year_max is not None else int(zk.get("year_max", REF_YEAR + 1))
+            bands = [(year_min if year_min is not None else int(zk.get("year_min", REF_YEAR)),
+                      year_max if year_max is not None else int(zk.get("year_max", REF_YEAR + 1)))]
         else:
-            year_min = year_min if year_min is not None else scope.get("year_min", REF_YEAR - 5)
-            year_max = year_max if year_max is not None else scope.get("year_max")
+            bands = year_bands_for(scope, year_min, year_max)
         page_size = int(scope.get("page_size", 100))
         max_pages = int(scope.get("max_pages_per_family", 3))
         for fam in fams:
+            rows: list[dict] = []
+            band_errors = 0
+            for blo, bhi in bands:
+                try:
+                    rows += client.search_all(fam["brand"], fam["model"], year_min=blo, year_max=bhi,
+                                              max_pages=max_pages, page_size=page_size, condition=condition)
+                except Exception as e:  # one bad band must not kill the other band or family
+                    band_errors += 1
+                    failed_bands.append({"family_id": fam["family_id"], "year_min": blo, "year_max": bhi,
+                                         "error": f"{type(e).__name__}: {e}"})
+                    log.warning("listings collection: family %s band %s-%s failed, continuing: %s",
+                                fam["family_id"], blo, bhi, e)
             try:
-                rows = client.search_all(fam["brand"], fam["model"], year_min=year_min, year_max=year_max,
-                                         max_pages=max_pages, page_size=page_size, condition=condition)
+                if band_errors == len(bands):
+                    raise RuntimeError(f"todas as faixas de ano falharam ({len(bands)} faixas)")
+                # One listing has one model year, so it belongs to exactly one band;
+                # still dedupe by (source, external_id) so a band that repeats an ad
+                # (or a fake client that ignores the year filter) never double-counts.
+                seen: set[tuple] = set()
+                unique_rows = []
+                for row in rows:
+                    key = (row.get("source"), row.get("external_id"))
+                    if key not in seen:
+                        seen.add(key)
+                        unique_rows.append(row)
+                rows = unique_rows
                 if dry_run:
                     stats["inserted"] += len(rows)
                     stats["families"] += 1
@@ -190,13 +248,18 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
                                         "error": f"{type(e).__name__}: {e}"})
                 log.warning("listings collection: family %s failed, continuing: %s",
                             fam["family_id"], e)
+        error_parts: list[str] = []
         if failed_families:
             failed = ", ".join(f"{f['family_id']}: {f['error']}" for f in failed_families)
-            error = f"failed families: {failed}"
+            error_parts.append(f"failed families: {failed}")
             status = "error" if stats["families"] == 0 else "ok"
         else:
             status = "ok"
-            error = None
+        if failed_bands:
+            band_txt = ", ".join(
+                f"{b['family_id']} {b['year_min']}-{b['year_max']}: {b['error']}" for b in failed_bands)
+            error_parts.append(f"failed bands: {band_txt}")
+        error = "; ".join(error_parts) if error_parts else None
     except Exception as e:  # a failed run is recorded, never hidden, and writes nothing partial
         status, error = "error", f"{type(e).__name__}: {e}"
         log.exception("listings collection failed")
@@ -207,4 +270,6 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
         out["error"] = error
     if failed_families:
         out["failed_families"] = failed_families
+    if failed_bands:
+        out["failed_bands"] = failed_bands
     return out

@@ -794,6 +794,11 @@ def admin_listings_collect(families: str | None = None, condition: str | None = 
     by default (override with year_min/year_max), stored with condition='new'
     under source 'webmotors-0km'. It never mixes with the used-car medians and
     never purges the synthetic used-car bootstrap.
+
+    A used run searches each family in two year bands (2016-2020 + 2021-2026,
+    from data/market_scope.json) so the thin old-year cells deepen; pass
+    year_min/year_max to collapse to a single band. A full banded used sweep
+    costs ~1,400 ReefAPI credits.
     """
     _auth(x_admin_token)
     from .valuation import collect as listings_collect

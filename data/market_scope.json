@@ -8,6 +8,8 @@
   "version": 1,
   "year_max": 2026,
   "year_min": 2016,
+  "year_bands": [[2016, 2020], [2021, 2026]],
+  "year_bands_note": "A coleta de usados busca cada família em duas faixas de ano em vez de uma só (2016-2026). Uma busca única devolve os anúncios mais recentes primeiro e cada família só tem 3 páginas, então os anos 2016-2020 ficavam finos (Strada 2016: 4 anúncios, Onix 2016: 4, Strada 2017: 3 — abaixo do mínimo de 5 para avaliar). Duas faixas dobram a profundidade dos anos antigos. Custo: ~1.400 créditos por varredura completa de usados (2 créditos por página de busca, 118 famílias, 3 páginas por faixa).",
   "zero_km": {
     "year_min": 2026,
     "year_max": 2027,

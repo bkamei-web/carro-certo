@@ -9,7 +9,8 @@ Usage:  python -m scripts.collect_listings                    # every family in 
                                                               # the used-car medians)
 Cron (daily 03:00 Brasília):  0 3 * * *  cd /srv && python -m scripts.collect_listings
 Needs REEF_API_KEY (ReefAPI key for the Webmotors engine) in the environment.
-A full 0 km sweep costs ~440 ReefAPI credits (2 per search page); the free 1,000
+A full 0 km sweep costs ~440 ReefAPI credits (2 per search page); a full used sweep
+costs ~1,400 (two year bands per family, 2016-2020 + 2021-2026); the free 1,000
 credits cover about two sweeps, Pro (US$15/mo) covers 10,000.
 """
 import argparse
