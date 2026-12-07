@@ -827,6 +827,9 @@ function redeMarca(c){const n=redeInfo(c.brand),k=n?n.nivel:'menor',big=k==='amp
   else{L.push(`Em ${u.uf} eram ${u.pontos}, nestas cidades: ${u.cidades.map(esc).join(', ')} (lista da marca de ${redeMes(u.data)}; a rede cresceu desde então). <a href="${esc(u.fonte)}" target="_blank" rel="noopener">fonte</a>`);
    if(cid)L.push(u.na_cidade?`${esc(cid)} está na lista.`:`<span id="rede-cid">${esc(cid)} não aparecia nessa lista: a revisão pode exigir viagem até uma dessas cidades. Confirme no site da marca se já abriu loja mais perto.</span>`);}}
  else L.push(`Referência geral: ${t}.`);
+ const mp=n&&n.mais_proxima;
+ if(mp){if(mp.sem_dados)L.push(mp.motivo==='sem cidade informada'?'Informe sua cidade para ver a concessionária mais próxima.':`Ainda não levantamos as lojas da ${esc(c.brand)} com endereço — a distância não entrou na nota.`);
+ else L.push(S.p.cidade&&normCity(mp.cidade)===normCity(S.p.cidade)?`Concessionária mais próxima: ${esc(mp.loja)} — ${esc(mp.cidade)}/${esc(mp.uf)}, na sua cidade.`:`Concessionária mais próxima: ${esc(mp.loja)} — ${esc(mp.cidade)}/${esc(mp.uf)}, a ${mp.distancia_km} km de ${esc(S.p.cidade)} (em linha reta, estimativa).`);}
  L.push(`Confira a concessionária mais próxima de ${esc(S.p.cidade||'você')} antes de fechar; oficinas independentes atendem bem ${big?'esta marca':'as marcas mais vendidas'} depois da garantia.`);
  return`<section class="callout"><b>Assistência da ${esc(c.brand)}</b><p>${L.join(' ')}</p></section>`;}
 function oPcdGuia(){if(!S.p.pcd)return'';const d=R.car.pcd,g=R.pcd_guia;

@@ -990,7 +990,9 @@ def fit_label(score):
 
 # Notes that cost points but do not break anything the buyer asked for
 SOFT_CUTS = {"apertar o orçamento", "não ter recarga em casa", "plug-in sem tomada", "ser automático", "parcela no limite", "categoria abaixo da sua",
-             "precisar de prazo maior", "ser versão de frota/PcD"}  # a longer term that fits is a choice, not a broken limit
+             "precisar de prazo maior", "ser versão de frota/PcD", "concessionária longe"}  # a longer term that fits is a choice, not a broken limit;
+# a far dealership is not a failure of fit either (regra-rede-mais-proxima §3): the car fits everything the buyer
+# asked for, the store is just far — so the distance cut never takes the +5 "cabe em tudo" bonus away.
 BODY_RANK = {"hatch": 1, "sedan": 2, "suv": 2, "picape": 2, "suvm": 3, "picapem": 3, "minivan": 3, "suvg": 4}
 
 
@@ -1247,6 +1249,14 @@ def recommend(st):
     # brand's models with depreciation MEASURED in real listings. Live, BYD measures 10,3% (Dolphin) to 18,3% (Shark).
     _brand_dep = _brand_dep_ranges(cat)
     _revenda_peers = _revenda_peer_map(cat)  # round 17, item 9: the rival each card names in its Revenda detail
+    # Nearest-dealership rule (regra-rede-mais-proxima §3): the distance to the
+    # nearest store is a property of the BRAND, not of the version — compute it
+    # once per brand for this buyer and reuse it for every car of the brand in
+    # the loop below. sem_dados brands (no base, incomplete base, no buyer
+    # city) simply get no cut.
+    from . import extras as _ex
+    _dealer_km = {b: _ex.nearest_dealer(b, p.get("uf"), p.get("cidade"))
+                  for b in {c["brand"] for c in cat}}
     out = []
     for c, u, o in zip(cat, use, own):
         gk = _gk(c)
@@ -1617,6 +1627,20 @@ def recommend(st):
         for k in [k for k in n if pr[k] >= 4 and level[k] == "fraco" and not (p.get("app") and k == "revenda")
                   and not (k == "seguranca" and stars is not None and stars <= 1 and pr.get("seguranca", 0) >= 4)]:
             cuts.append((.92, f"{ATTR_NAMES[k]}: nível fraco, e você marcou como importante", f"nível fraco em {ATTR_NAMES[k].lower()}"))
+        # Nearest-dealership rule (regra-rede-mais-proxima §2-§3): past 50 km the
+        # nearest store turns every service visit into a trip, so the score takes
+        # a graduated cut — .95 up to 100 km, .90 up to 200 km, .85 beyond (at
+        # most ~12 points: distance never dominates price or installment). It
+        # fires only for brands whose store base is complete (nearest_dealer
+        # returns sem_dados otherwise), it is a separate pocket from the wallet
+        # cuts (not absorbed by the round-16 worst-pocket rule), and its curto is
+        # in SOFT_CUTS — a far store is not a failure of fit, so the cut never
+        # takes the +5 "cabe em tudo" bonus away.
+        _nd = _dealer_km.get(c["brand"]) or {}
+        if not _nd.get("sem_dados") and _nd.get("distancia_km") is not None:
+            _df = _ex.dealer_distance_factor(_nd["distancia_km"])
+            if _df < 1.0:
+                cuts.append((_df, f"A concessionária {c['brand']} mais próxima fica a {_nd['distancia_km']} km ({_nd['cidade']}/{_nd['uf']})", "concessionária longe"))
         sc = min(1.0, sc0 + sum(b[0] for b in bonus))
         base0 = 100 * max(0, sc0) ** .6
         cur = 100 * max(0, sc) ** .6

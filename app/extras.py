@@ -3,6 +3,7 @@ direct-sale discounts, crash tests of twin platforms, measured resale and pickup
 from __future__ import annotations
 
 import csv
+import math
 from functools import lru_cache
 
 from .pricing import DATA_DIR
@@ -276,7 +277,8 @@ def network(brand, uf=None, cidade=None):
         nivel = "ampla" if brand in BIG_NETWORK else "media" if brand in MID_NETWORK else "menor"
     out = {"marca": brand, "nivel": nivel, "pontos": pts, "estados": int(_num(row["states"])) if row and _num(row["states"]) else None,
            "data": (row or {}).get("date") or None, "fonte": (row or {}).get("source_url") or None,
-           "nota": (row or {}).get("note") or None, "uf": None}
+           "nota": (row or {}).get("note") or None, "uf": None,
+           "mais_proxima": nearest_dealer(brand, uf, cidade)}
     rows_uf = [r for r in _rows("dealer_network_uf.csv") if r["brand"].lower() == brand.lower()]
     if rows_uf and uf:
         r = next((x for x in rows_uf if x["uf"] == uf.upper()), None)
@@ -289,3 +291,90 @@ def network(brand, uf=None, cidade=None):
 
 def network_all(brands, uf=None, cidade=None):
     return {b: network(b, uf, cidade) for b in brands}
+
+
+# ---------------- nearest dealership (regra-rede-mais-proxima) ----------------
+
+def _km(a, b):
+    """Haversine distance in km between two {"latitude", "longitude"} points.
+    Moved here from integrations/google_places.py (nearest-dealership rule):
+    one implementation, shared by the Google section and the static store base."""
+    la1, lo1, la2, lo2 = map(math.radians, (a["latitude"], a["longitude"], b["latitude"], b["longitude"]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+@lru_cache(maxsize=1)
+def _dealer_stores():
+    return _rows("dealer_stores.csv")
+
+
+@lru_cache(maxsize=1)
+def _dealer_coverage():
+    return {_plain(r["brand"]): r for r in _rows("dealer_stores_coverage.csv")}
+
+
+@lru_cache(maxsize=1)
+def _municipios_coord():
+    out = {}
+    for r in _rows("municipios_coord.csv"):
+        lat, lng = _num(r["lat"]), _num(r["lng"])
+        if lat is not None and lng is not None:
+            out[(r["uf"].upper(), _plain(r["cidade"]))] = {"latitude": lat, "longitude": lng}
+    return out
+
+
+def dealer_distance_factor(km):
+    """Score multiplier for the distance to the nearest dealership
+    (regra-rede-mais-proxima §2): up to 50 km no cut; over 50 to 100 km .95;
+    over 100 to 200 km .90; over 200 km .85. The band limits are inclusive at
+    the top: exactly 100 km is .95, exactly 200 km is .90."""
+    if km is None or km <= 50:
+        return 1.0
+    if km <= 100:
+        return .95
+    if km <= 200:
+        return .90
+    return .85
+
+
+def nearest_dealer(brand, uf=None, cidade=None):
+    """The brand's nearest SALES store to the buyer's municipality, from the static
+    store base (data/dealer_stores.csv), distance in a straight line from the
+    municipality seat (data/municipios_coord.csv). Returns sem_dados with a
+    motivo whenever the distance cannot be stated honestly — no buyer city, no
+    store base for the brand, or an INCOMPLETE base: a partial base lies about
+    which store is nearest, so the distance (and the demerit) only exists for
+    brands marked completa=sim in data/dealer_stores_coverage.csv."""
+    out = {"loja": None, "cidade": None, "uf": None, "distancia_km": None,
+           "fonte": None, "data": None, "sem_dados": True, "motivo": None}
+    if not cidade or not uf:
+        out["motivo"] = "sem cidade informada"
+        return out
+    stores = [r for r in _dealer_stores() if _plain(r["brand"]) == _plain(brand) and r["tipo"] == "vendas"]
+    if not stores:
+        out["motivo"] = "sem base de lojas"
+        return out
+    cov = _dealer_coverage().get(_plain(brand))
+    if not cov or cov["completa"] != "sim":
+        out["motivo"] = "base incompleta"
+        return out
+    origin = _municipios_coord().get((uf.upper(), _plain(cidade)))
+    if origin is None:
+        out["motivo"] = "sem cidade informada"
+        return out
+    best = None
+    for r in stores:
+        lat, lng = _num(r["lat"]), _num(r["lng"])
+        if lat is None or lng is None:
+            continue
+        d = _km(origin, {"latitude": lat, "longitude": lng})
+        key = (int(round(d)), r["loja"].lower())  # a tie on the rounded km goes to the first name alphabetically (§5)
+        if best is None or key < best[0]:
+            best = (key, r)
+    if best is None:
+        out["motivo"] = "sem base de lojas"
+        return out
+    (km, _nome), r = best
+    return {"loja": r["loja"], "cidade": r["cidade"], "uf": r["uf"], "distancia_km": km,
+            "fonte": r["fonte"], "data": r["data"], "sem_dados": False, "motivo": None}

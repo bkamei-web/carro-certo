@@ -802,3 +802,74 @@ def test_anchor_null_without_preference(responses):
     if anchor is _MISSING:
         pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
     assert anchor is None, anchor
+
+
+# ---------- Nearest-dealership rule (regra-rede-mais-proxima §9.2) ----------
+# The distance cut is the only network component in the score. Anchors are
+# asserted unchanged above (test_anchor_exact_per_persona and the misfire
+# tests); the local #1s are asserted unchanged by
+# test_local_number_one_unchanged_except_intended. What this section pins is
+# the DISTANCE behaviour itself, from the collected store base
+# (data/dealer_stores.csv, official locators, dez/2026):
+#
+# * João (Manaus/AM): Ford (América) and Toyota (Toyolex) each have exactly
+#   one store in Manaus — 0 km class, no cut on any Ford/Toyota car. BYD and
+#   Chevrolet get no cut either, for the opposite reason: their store bases
+#   are incomplete/absent (sem_dados), so the demerit must NOT fire.
+# * Valdir (Sorriso/MT): the spec's §9.2 estimate said Ford would lose 4
+#   points (nearest store Sinop, ~70 km) — that estimate used the OLD count
+#   of 5 Ford stores in MT. The official Ford locator lists SIX, including
+#   Disbrava Sorriso, in Sorriso itself: Ford is 0 km and there is NO cut.
+#   Toyota (Rodobens) also has a store in Sorriso. The expectation below is
+#   written from the locator data, not from the spec's estimate.
+# * Josefa (Caruaru/PE): several complete-base brands have no store near
+#   Caruaru (their nearest is Recife, ~130 km), so the cut MUST fire
+#   somewhere in her ranking — the demerit is real, not decorative.
+
+def _distance_cuts(resp, brand=None):
+    """The distance-cut adjustments of a response's recs: [(car_id, pontos)]."""
+    out = []
+    for r in resp["recs"]:
+        if brand and r["brand"] != brand:
+            continue
+        for a in r["explain"]["adjustments"]:
+            if a["motivo"].startswith("A concessionária ") and "mais próxima fica a" in a["motivo"]:
+                out.append((r["id"], a["pontos"]))
+    return out
+
+
+@pytest.mark.parametrize("brand", ["Ford", "Toyota", "BYD", "Chevrolet"])
+def test_joao_no_distance_cut_for_manaus_or_unbased_brands(responses, brand):
+    """João (Manaus): Ford/Toyota have a store in his city (no cut); BYD and
+    Chevrolet have no complete store base (no cut either — sem_dados)."""
+    assert _distance_cuts(responses["joao"], brand) == [], brand
+    mp = responses["joao"]["rede"][brand]["mais_proxima"]
+    if brand in ("Ford", "Toyota"):
+        assert mp["sem_dados"] is False and mp["distancia_km"] <= 50, (brand, mp)
+        assert mp["cidade"] == "Manaus", (brand, mp)
+    else:
+        assert mp["sem_dados"] is True and mp["distancia_km"] is None, (brand, mp)
+
+
+@pytest.mark.parametrize("brand", ["Ford", "Toyota"])
+def test_valdir_no_distance_cut_sorriso_has_both_stores(responses, brand):
+    """Valdir (Sorriso/MT): Ford (Disbrava Sorriso) and Toyota (Rodobens
+    Sorriso) have stores IN Sorriso — no distance cut, correcting the spec's
+    §9.2 estimate of Ford −4 (Sinop), which predates the locator collection."""
+    assert _distance_cuts(responses["valdir"], brand) == [], brand
+    mp = responses["valdir"]["rede"][brand]["mais_proxima"]
+    assert mp["sem_dados"] is False and mp["distancia_km"] <= 50, (brand, mp)
+    assert mp["cidade"] == "Sorriso", (brand, mp)
+
+
+def test_josefa_distance_cut_fires_somewhere(responses):
+    """Josefa (Caruaru/PE): at least one car in her ranking takes the distance
+    cut (nearest store of some complete-base brand is Recife, ~130 km away),
+    with negative points — the demerit fires where the network is really far."""
+    cuts = _distance_cuts(responses["josefa"])
+    assert cuts, "no distance cut anywhere in Josefa's ranking"
+    # No cut may ever ADD points; cars already at the bottom of the curve can
+    # show 0 (the x0.85 moves their curved score by less than half a point),
+    # but the demerit must cost real points somewhere in the ranking.
+    assert all(pontos <= 0 for _cid, pontos in cuts), cuts
+    assert any(pontos < 0 for _cid, pontos in cuts), cuts
