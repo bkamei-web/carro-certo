@@ -116,7 +116,7 @@ def test_rede_am_joao(client):
     assert rede["Fiat"]["uf"]["na_cidade"] is True
     assert rede["Ford"]["uf"]["cidades"] == ["Manaus"]
     # the national total came along: Ford is no longer "pontos: None"
-    assert rede["Ford"]["pontos"] == 284 and rede["Ford"]["nivel"] == "media"
+    assert rede["Ford"]["pontos"] == 150 and rede["Ford"]["nivel"] == "menor"  # round 18: 284 -> ~150 (ABRADIF/locator)
 
 
 def test_rede_pe_josefa(client):

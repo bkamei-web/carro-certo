@@ -28,11 +28,16 @@ foram adicionados totais nacionais de Fiat e Citroën: não há número atual
 publicado e verificado; o app segue usando o nível de referência
 (`ampla` para Fiat, `media` para Citroën).
 
+> **Corrigido na rodada 18 (2026-12-07):** o 284 estava errado — reciclava
+> a rede de 2021, anterior à reestruturação da Ford no Brasil. O total
+> passou a **~150** (ABRADIF 151 lojas, set/2026; localizador oficial 147
+> endereços, nov/2026). Ver a seção "Correções dos totais nacionais" abaixo.
+
 ## Ressalvas por linha
 
 - **Ford AM, 1 ponto.** O poidata (ago/2025) conta 1 concessionária Ford
   no Amazonas, de 355 listadas no país — o total nacional dele superconta
-  (a rede oficial é de 284). A AutoPapo dizia 2 em AM em 2021, dado
+  (a rede oficial é de ~150, ver correção da rodada 18 abaixo). A AutoPapo dizia 2 em AM em 2021, dado
   desatualizado. A loja é a América Ford (Grupo Parvi), em Manaus.
 - **Toyota AM, 1 ponto.** Só a Toyolex, Av. Constantino Nery 2075,
   Manaus. A lista de correspondentes Stellantis (jun/2026) traz a Toyolex
@@ -81,7 +86,7 @@ publicado e verificado; o app segue usando o nível de referência
   (finalista do desafio nacional de técnicos, out/2026: "Disbrava,
   Cuiabá (MT)"). O poidata conta 4 em MT (ago/2025) — a contagem dele é
   anterior à confirmação da Disbrava Cuiabá e o total nacional dele
-  superconta (355 contra 284 oficiais); aqui vale a contagem por
+  superconta (355 contra ~150 da rede atual); aqui vale a contagem por
   endereço confirmado, 5. As lojas pré-reestruturação de 2021 (Saga Ford
   Cuiabá, Citavel Várzea Grande, Motomagazine Sinop) não têm evidência
   atual — a Saga hoje é Hyundai — e não entram na conta.
@@ -97,6 +102,55 @@ publicado e verificado; o app segue usando o nível de referência
   Cuiabá, mas 14 no estado (ago/2025); a diferença de 1 é a segunda loja
   de Cuiabá, posterior ao retrato dele. Sorriso, onde mora o Valdir, tem
   ponto Toyota (Rodobens) e nenhum da Ford.
+
+## Correções dos totais nacionais (rodada 18 — 2026-12-07)
+
+Verificação dos 11 totais de `data/dealer_network.csv` contra dados
+públicos (relatório `rede-verificacao.md`, 2026-12-07: Fenabrave,
+declarações das marcas e contagem de endereços nos localizadores oficiais
+pelo Guia Carros, nov/2026). Só os **números** foram corrigidos — a regra
+de exibição da rede não mudou. Resultado: 4 conferiam (Toyota, Hyundai,
+GWM, Geely), 6 estavam desatualizados e 1 divergia (Ford).
+
+| Marca | Era | Passou a | Fonte do novo valor |
+|---|---|---|---|
+| Ford | 284 (SEGS, nov/2026) | **~150** | ABRADIF 151 lojas (set/2026); localizador oficial 147 endereços (nov/2026). O 284 reciclava a rede de 2021, pré-reestruturação. Com 150 pontos, o `nivel` da Ford cai de `media` para `menor` (a régua de faixas não mudou). |
+| Omoda | 100 (jul/2026) | **115** | Rede **compartilhada** com a Jaecoo: ~115 lojas (declarações da marca, 28/nov/2026; 112 em 19/nov). |
+| Jaecoo | 100 (jul/2026) | **115** | Mesma rede da Omoda. As duas linhas guardam o mesmo total da rede única, com nota "não somar" — somar as linhas contaria uma rede de ~115 como 230. |
+| Renault | 250 (out/2025) | **300** | ABRARE "cerca de 300 lojas" (set/2026); localizador 300 (nov/2026). |
+| BYD | 200 (out/2025) | **233** | Site da BYD + localizador oficial (Guia Carros, nov/2026). Ver abaixo a contagem ao vivo de dez/2026. |
+| Chevrolet | 565 (set/2025) | **554** | Fenabrave, 30ª pesquisa anual (out/2026). Alternativa: 532 (localizador, nov/2026). |
+| Volkswagen | 443 (set/2025) | **465** | VW do Brasil (abr/2026). Alternativa: 463 (localizador, nov/2026). |
+| Toyota | 300 (abr/2026) | **304** | Localizador oficial (Guia Carros, nov/2026). Dentro da tolerância. |
+| GWM | 131 (mar/2026) | **130** | GWM oficial (fim de 2025, reafirmado mai/2026). Dentro da tolerância. |
+| Hyundai | 240 | 240 (sem mudança) | Confere com o localizador (nov/2026). |
+| Geely | 60 (nov/2026) | 60 (sem mudança) | Confere (Geely do Brasil, nov/2026). |
+
+### BYD por UF — atualização pendente (não inventar números)
+
+As 27 linhas da BYD em `data/dealer_network_uf.csv` continuam as de
+**mar/2025** (total 165) — desatualizadas como conjunto, porque o total
+nacional já é 233. Não há fonte pública com a decomposição atual por UF:
+o localizador oficial (byd.com/br/find-store) é uma página dinâmica sem
+filtro por UF, e a contagem por UF precisa ser derivada contando as
+linhas renderizadas pelo estado do endereço.
+
+O que já se sabe da contagem ao vivo (2026-12-07, filtro **Vendas** do
+localizador oficial): **252 pontos de vendas** no país (o Guia Carros
+contou 233 em nov/2026 — a diferença é data e crescimento da rede, não
+erro: a rede BYD abre lojas toda semana); por UF, contados **MG 27** e
+**SP 55**. Falta a contagem completa das 27 UFs para reescrever o arquivo.
+
+**Ressalva de MG (não resolvida):** a Vitória Motors (Grupo Águia Branca)
+declara **31 concessionárias só em MG** (out/2026, com a abertura de Patos
+de Minas), mas a contagem do localizador achou 27 linhas de endereço
+terminando em Minas Gerais. As duas contagens usam definições que podem
+diferir (a lista de Vendas do localizador pode não incluir pontos só de
+serviço ou showrooms; o número do grupo pode contá-los). Não escrever
+MG = 27 por cima do 31 do grupo sem reconciliar — falta conferir se as
+lojas da Vitória Motors estão todas na lista do localizador e se o
+filtro **Serviço** muda a contagem. Até lá, as linhas por UF da BYD ficam
+como estão (mar/2025) e o total nacional usa 233 (nov/2026).
 
 ## Comprar em SP e trazer (rodada 15, item 4)
 
