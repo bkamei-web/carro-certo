@@ -495,6 +495,9 @@ def simulate(state: dict):
     rec_car = next(r for r in recs if r["id"] == car["id"])
     # the chosen car's card shows the plan's own numbers (the payment the buyer picked)
     rec_car.update(parc_est=monthly["parc"], bolso_mes=monthly["total"])
+    # the chosen car's card always carries its discount warning (round 15, item 1):
+    # the ranking is computed before the car is chosen, so vd_card could not know it yet.
+    rec_car["vd"] = pricing.vd_card(car, {**st, "car": car["id"]})
     sub = subscribe.options(car, st, trade_net, P)
     if st["p"].get("app"):  # subscription contracts usually forbid paid passenger transport: rental for drivers is the path
         sub["aviso_app"] = ("Contratos de carro por assinatura costumam proibir uso em aplicativo. Para rodar no app, "
@@ -535,6 +538,8 @@ def simulate(state: dict):
         "avaliacoes_na_base": sum(1 for r in recs if r.get("reputation")),
         "limite_assinatura": limits,
         "cnpj": _pj_summary(car, st, sub, trade_net),
+        "ipva_rs": pricing.ipva_rs_info(st, car),
+        "pcd_guia": _pcd_guia(st),
         "aluguel_app": rental.compare(car, st),
         "used": used,
         "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
@@ -592,6 +597,17 @@ def _vs_cpf(car, st, trade_net):
     return {"cnpj": me, "cpf": other, "economia_mes": other["custo_mes"] - me["custo_mes"],
             "disponivel": float(trade_net or 0) + float(st["p"].get("cash") or 0), "emplac": float(st["c"].get("emplac") or 0),
             "economia_total": (other["custo_mes"] - me["custo_mes"]) * 12 * int(st["c"].get("anos") or 4)}
+
+
+def _pcd_guia(st):
+    """The PcD process guide in the /api/simulate payload (round 15, item 2): the same steps
+    web/index.html renders (oPcdGuia) — pricing.PCD_GUIA_PASSOS is the single source of truth
+    for the texts. The MG step only applies in MG. None when the buyer is not PcD."""
+    if not (st.get("p") or {}).get("pcd"):
+        return None
+    uf = (st.get("p") or {}).get("uf")
+    return {"passos": [s for s in pricing.PCD_GUIA_PASSOS if not s.get("so_uf") or s["so_uf"] == uf],
+            "nota": pricing.PCD_GUIA_NOTA}
 
 
 def _rede(st):

@@ -118,13 +118,15 @@ def test_company_purchase_direct_sale_and_lucro_real():
     simples = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "simples", "vd": 10}})
     assert simples["finance"]["P"] == pytest.approx(pf["finance"]["P"] * .9)
     assert simples["cnpj"]["impostos"] is None and simples["cnpj"]["desconto_valor"] == pytest.approx(pf["finance"]["P"] * .1)
-    # in the ranking each car gets only its own documented discount (or none): the quoted % no longer
-    # spreads over every model, so a company sees what actually fits after the discount
+    # in the ranking each car gets the one % (round 15, item 1): the typed % capped at its
+    # own documented max, or the documented midpoint when blank — a model with no documented
+    # range keeps the typed % with a warning, so a company sees what actually fits
     own_pf = {r["id"]: r["own_month"] for r in pf["recs"]}
     assert all(r["own_month"] <= own_pf[r["id"]] for r in simples["recs"])
     by_id = {r["id"]: r for r in simples["recs"]}
     assert by_id["fiat-strada-endurance"]["own_month"] < own_pf["fiat-strada-endurance"]  # 21,5% documented for CNPJ
-    assert by_id["tyt-ccross-xrx-hev"]["own_month"] == pytest.approx(own_pf["tyt-ccross-xrx-hev"])  # no documented discount
+    assert by_id["tyt-ccross-xrx-hev"]["own_month"] < own_pf["tyt-ccross-xrx-hev"]  # no documented range: typed 10% kept, with warning
+    assert "Não há faixa" in (by_id["tyt-ccross-xrx-hev"]["vd"] or {}).get("aviso") or ""
     # the car the buyer is looking at uses the % they typed in the list too, so its card matches its own screen
     assert by_id["tyt-ccross-xre"]["own_month"] < own_pf["tyt-ccross-xre"]
     real = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "real"}})

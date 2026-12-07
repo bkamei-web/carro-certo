@@ -206,7 +206,7 @@ def options(car: dict, st: dict, trade_net: float, P: float, today: date | None 
     return {"programas": progs, "mensalidade": fee, "oficial": origem == "oficial", "origem": origem,
             "programa_do_preco": next((p["nome"] for p in progs if origem == "oficial" and p["id"] == fees[0]["programa"]), None),
             "comparacao": cmp, "recomenda_assinar": veredito == "assinar", "veredito": veredito, "motivo_depende": motivo_depende, "generico": generico,
-            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": (d.get("investimento_pj") if st["p"].get("regime") in ("real", "presumido") else
+            "faixa_mercado": [base_price * MARKET_LOW, base_price * MARKET_HIGH], "investimento": (d.get("investimento_pj") if pricing.norm_regime(st) in ("real", "presumido") else
                                 {**d.get("investimento_pj", {}), "aviso": "Simulação com o CDI líquido de IR, não é recomendação de investimento."})
                                if pricing.is_pj(st) else d.get("investimento"),
             "limite_mensal": limit, "limite_pct": limit / P if limit and P else None, "franquia": franquia,

@@ -236,13 +236,20 @@ def _ipva_rs_desconto(st):
     Bom Motorista 15% (3 years without fines), 10% (2), 5% (1); Bom Cidadão 5% (150+ notes
     in the counting period), 3% (100-149), 1% (51-99); combined capped at 20%. Only when
     the buyer declares the eligibility — without it the full rate applies. Returns
-    (discount, explanation) or (0.0, None)."""
+    (discount, explanation) or (0.0, None). "3 ou mais anos" counts as 3; values may
+    arrive as strings from the wizard, so both fields are coerced to int."""
     if (st.get("p") or {}).get("uf") != "RS":
         return 0.0, None
     p = st["p"]
-    anos = p.get("bom_motorista_anos")
-    bm = {3: .15, 2: .10, 1: .05}.get(int(anos), 0) if anos is not None else 0
-    notas = p.get("nfg_notas")
+    try:
+        anos = int(p.get("bom_motorista_anos")) if p.get("bom_motorista_anos") is not None else None
+    except (TypeError, ValueError):
+        anos = None
+    bm = .15 if anos is not None and anos >= 3 else .10 if anos == 2 else .05 if anos == 1 else 0
+    try:
+        notas = int(p.get("nfg_notas")) if p.get("nfg_notas") is not None else None
+    except (TypeError, ValueError):
+        notas = None
     bc = .05 if notas is not None and notas >= 150 else .03 if notas is not None and notas >= 100 else \
          .01 if notas is not None and notas >= 51 else 0
     total = min(.20, bm + bc)
@@ -254,6 +261,33 @@ def _ipva_rs_desconto(st):
     if bc:
         parts.append(f"Bom Cidadão {bc:.0%}")
     return total, " + ".join(parts) + f": desconto de {total:.0%} no IPVA"
+
+
+def ipva_rs_info(st, c=None):
+    """The RS IPVA discount as its own block in the /api/simulate response (round 15, item 2):
+    the applied discount when the buyer declared Bom Motorista / Bom Cidadão, and — when
+    nothing was declared — the explanation that they may qualify for up to 20% off and
+    what to declare (the wizard fields exist in web/index.html, shown only when UF=RS).
+    Returns None outside RS. The full rate and the applied rate are both shown so the
+    buyer sees what the discount is worth."""
+    if (st.get("p") or {}).get("uf") != "RS":
+        return None
+    base = _ipva_info_base(st, c)
+    desc, expl = _ipva_rs_desconto(st)
+    out = {"uf": "RS", "aliquota_cheia": base["aliquota"],
+           "aliquota_aplicada": round(base["aliquota"] * (1 - desc), 3),
+           "desconto_pct": round(desc * 100, 1), "detalhe": expl, "pode_ter_direito": None}
+    if base["regra"] == "informada por você":
+        out["detalhe"] = ("Alíquota informada por você: ela já é o que você paga, "
+                          "então o desconto não é aplicado de novo.")
+        return out
+    if not desc:
+        out["pode_ter_direito"] = ("Você pode ter direito a até 20% de desconto no IPVA do RS: até 15% pelo Bom Motorista "
+                                   "(3 anos sem multa; 10% com 2 anos, 5% com 1 ano) e até 5% pelo Bom Cidadão "
+                                   "(150 ou mais notas fiscais gaúchas com CPF no ano; 3% com 100 a 149, 1% com 51 a 99). "
+                                   "Informe os anos sem multa e o número de notas no passo Seguro e custos para o plano "
+                                   "aplicar o desconto (estimativa, SEFAZ-RS).")
+    return out
 
 
 def ipva_info(st, c=None) -> dict:
@@ -443,31 +477,37 @@ def vd_detail(c, st):
 
 
 def vd_card(c, st):
-    """The discount block for a ranking card: the % actually applied to this car,
-    the documented range, and a warning only when this is the car being looked at
-    and the applied % differs from what the buyer typed (or was filled in blank)."""
+    """The discount block for a ranking card: the % actually applied to this car
+    (the one % of round 15, item 1 — vd_detail's pct, see vd_pct), the documented
+    range, and a warning. The warning shows on the card, not only in the CNPJ block:
+    always on the chosen car's card, and on every card when the buyer typed a % (each
+    card applies its own cap, so the buyer sees why their number changed). The
+    blank-% note ("you didn't type a discount, the plan uses the midpoint") only
+    shows on the chosen car's card — it is already explained once above the list."""
     if not venda_direta(st):
         return None
     d = vd_detail(c, st)
     d["pct"] = vd_pct(c, st)
-    if st.get("car") != c["id"]:
+    quoted = (st.get("p") or {}).get("vd") or 0
+    if st.get("car") != c["id"] and not quoted:
         d["aviso"] = None
     return d
 
 
 def vd_pct(c, st):
-    """Direct-sale discount for this version. The buyer's quoted % applies to the chosen version only; in the
-    ranking each car gets the midpoint of its own documented range — a model with no documented discount gets
-    none. The generic brand-wide band (e.g. VW 'up to 21,5%') stays only as a display range in the references,
-    never as a price. A quoted % above the documented max is capped at the max; a blank % uses the documented
-    midpoint instead of 0 (see vd_detail)."""
+    """Direct-sale discount for this version — ONE % across the whole response (round 15,
+    item 1): when the buyer leaves % blank, the midpoint of the documented range; when
+    the buyer types a %, min(typed, documented max). That single value (vd_detail's
+    pct) is used everywhere: the ranking card (vd_card / preco_efetivo), the financing
+    (neg_price) and the CNPJ block (desconto_pct). The old split — midpoint in the
+    ranking, capped typed % on the chosen car — showed two prices for the same
+    discount (Valdir's Ranger: 10,6% on the card, 16,1% in the CNPJ block).
+    With no _vd_car/_vd_all flag the discount is 0: market_price() relies on that
+    (resale, insurance and later IPVA follow the market value, not the invoice)."""
     if not venda_direta(st):
         return 0.0
-    quoted = (st.get("p") or {}).get("vd") or 0
-    if st.get("_vd_car") == c["id"] or (st.get("_vd_all") and quoted and st.get("car") == c["id"]):
-        return vd_detail(c, st)["pct"]  # the car the buyer is looking at: typed % (capped) or documented midpoint
-    if st.get("_vd_all"):
-        return vd_detail(c, {**st, "p": {**(st.get("p") or {}), "vd": 0}})["pct"]
+    if st.get("_vd_car") == c["id"] or st.get("_vd_all"):
+        return vd_detail(c, st)["pct"]
     return 0.0
 
 
@@ -504,6 +544,22 @@ PCD_ICMS_TETO = 120000.0  # Convênio ICMS 38/2012: no ICMS exemption above R$ 1
 PCD_ICMS_INTEGRAL = 70000.0  # up to R$ 70 mil the ICMS exemption is full; above, only the R$ 70 mil portion
 PCD_IPI_RATE = .07         # TIPI NC (87-4): 7% is the lowest documented flex rate (1.0); conservative for bigger engines
 PCD_ICMS_RATE = .12        # MG vehicle rate (SEF-MG); the usual effective vehicle rate in other states too
+
+# Single source of truth for the PcD process guide (round 15, item 2): the API returns
+# it as pcd_guia (main._pcd_guia) and web/index.html renders it (oPcdGuia) — the texts
+# must stay identical in both places; edit here, not in the HTML. Same steps as
+# docs/pcd-isencao.md. "lead" is the bold lead-in, "texto" the rest of the sentence.
+PCD_GUIA_PASSOS = [
+    {"lead": "Laudo médico", "texto": "com o CID da deficiência (médico do SUS ou particular)."},
+    {"lead": "Pedido no Sisen", "texto": "(site da Receita Federal) antes de comprar: sem a autorização, não há isenção — comprar primeiro e pedir depois não funciona."},
+    {"lead": "", "texto": "Com a autorização, a concessionária fatura com o desconto na nota."},
+    {"lead": "3 anos sem vender:", "texto": "o carro não pode ser vendido nem transferido por 3 anos; se vender antes, os impostos voltam a ser cobrados."},
+    {"lead": "Acima de R$ 120 mil de tabela,", "texto": "perde-se o ICMS (fica só o IPI) e o IPVA de MG; acima de R$ 200 mil, perde-se tudo."},
+    {"lead": "IPI só até 31/12/2026:", "texto": "a partir de 2027 valem as regras de IBS/CBS."},
+    {"lead": "IPVA em MG:", "texto": "peça a isenção pelo SIARE em até 90 dias depois da compra.", "so_uf": "MG"},
+]
+PCD_GUIA_NOTA = ("Valores estimados (IPI 7%, ICMS 12% em MG). Isto é orientação, não consultoria jurídica: "
+                 "confirme os valores com a concessionária.")
 
 
 def pcd_exemption(c, st, base=None):
@@ -624,9 +680,13 @@ def cdi_tax(st):
     PIS/Cofins on financial income (4.65%); an individual, MEI or Simples company pays the 15% income tax of long investments."""
     if st.get("_cdi_tax") is not None:  # a side-by-side comparison keeps one yield on both sides
         return st["_cdi_tax"]
-    if is_pj(st) and st["p"].get("regime") == "real":
+    # norm_regime, not the raw string: "lucro_real" is the same regime as "real" (round 14
+    # fixed the alias in lucro_real() but this comparison still read the raw value, so a
+    # Lucro Real buyer typed as "lucro_real" got the individual's 15% instead of 34%+PIS/Cofins
+    # and the vs-CPF comparison disagreed with the same buyer typed as "real").
+    if is_pj(st) and norm_regime(st) == "real":
         return 1 - (1 - .0465) * (1 - PJ_TAX)  # PIS/Cofins on financial income (non-cumulative regime), then IRPJ/CSLL
-    if is_pj(st) and st["p"].get("regime") == "presumido":
+    if is_pj(st) and norm_regime(st) == "presumido":
         return PJ_TAX
     return DEFAULT_FINANCE["ir_on_cdi"]
 

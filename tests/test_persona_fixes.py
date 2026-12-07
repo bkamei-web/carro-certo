@@ -219,19 +219,32 @@ def test_seven_seats_buyer_ranks_seven_seat_cars_first():
 
 
 def test_ranking_discount_uses_only_each_models_own_documented_range():
-    """The buyer's quoted % was applied to every car in the ranking. Now each car gets the midpoint
-    of its own documented range, and a model with no documented discount gets none; the generic
-    brand-wide band stays only as a display range, never as a price."""
+    """Round 15, item 1 — ONE % across the whole response: the ranking uses the same
+    vd_detail pct as the financing and the CNPJ block (typed % capped at the model's
+    own documented max, or the documented midpoint when blank). A model with no
+    documented discount keeps the typed % with a warning that no range is published;
+    the generic brand-wide band stays only as a display range, never as a price."""
     from app import pricing
     strada = pricing.car_by_id("fiat-strada-endurance")
     tcross = pricing.car_by_id("vw-tcross-sense")
     toro = pricing.car_by_id("fiat-toro-freedom")
     st = {"p": {"comprador": "rural", "vd": 21.5}, "f": {"desc": 0}, "_vd_all": True}
-    assert pricing.vd_pct(strada, st) == pytest.approx(21.5)  # documented for this exact version
+    assert pricing.vd_pct(strada, st) == pytest.approx(21.5)  # typed, below the documented 22,8% max
     assert pricing.neg_price(strada, st) == pytest.approx(strada["price"] * (1 - .215))
-    assert pricing.vd_pct(tcross, st) == 0  # VW has only a brand-wide band for this buyer
-    assert pricing.neg_price(tcross, st) == pytest.approx(tcross["price"])
-    assert pricing.vd_pct(toro, st) == 0  # 18% is documented for the Volcano, another version
+    # VW has only a brand-wide band for this buyer: no documented range, so the typed %
+    # is kept and the card warns there is no published range for the model
+    assert pricing.vd_documented(tcross, st) is None
+    assert pricing.vd_pct(tcross, st) == pytest.approx(21.5)
+    assert pricing.neg_price(tcross, st) == pytest.approx(tcross["price"] * (1 - .215))
+    assert "Não há faixa" in (pricing.vd_card(tcross, st) or {}).get("aviso") or ""
+    assert pricing.vd_pct(toro, st) == pytest.approx(21.5)  # 18% is documented for the Volcano, another version
+    assert "Não há faixa" in (pricing.vd_detail(toro, st) or {}).get("aviso") or ""
+    # blank % in the ranking: the documented midpoint (or exact value), none when undocumented
+    # (for a rural buyer the Strada documents 21,5%; the 22,8% is the MEI row)
+    st0 = {"p": {"comprador": "rural", "vd": 0}, "f": {"desc": 0}, "_vd_all": True}
+    assert pricing.vd_pct(strada, st0) == pytest.approx(21.5)
+    assert pricing.vd_pct(tcross, st0) == 0
+    assert pricing.vd_pct(toro, st0) == 0
     # the chosen car still gets the buyer's quoted % — that is what the quote was for
     st2 = {"p": {"comprador": "rural", "vd": 10}, "f": {"desc": 0}, "_vd_car": "vw-tcross-sense"}
     assert pricing.vd_pct(tcross, st2) == pytest.approx(10)

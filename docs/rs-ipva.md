@@ -30,3 +30,12 @@ Bom Cidadão / Nota Fiscal Gaúcha).
   já é o valor que ele paga).
 - O desconto vale para o IPVA de qualquer motorização; o benefício precisa ser
   renovado todo ano (o app assume que o comprador mantém o direito).
+
+## O bloco `ipva_rs` na resposta do `/api/simulate` (rodada 15, item 2)
+
+A resposta traz `ipva_rs` (só quando UF = RS) com a alíquota cheia, a
+alíquota aplicada, o desconto em % e o detalhe — e, quando nada foi
+declarado, `pode_ter_direito` explica que o comprador pode ter direito a
+até 20% e o que declarar no passo Seguro e custos. Antes da rodada 15 o
+desconto existia no cálculo mas era invisível: sem declaração não havia
+nenhuma menção a Bom Motorista / Bom Cidadão na resposta.

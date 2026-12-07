@@ -200,6 +200,9 @@ def test_lucro_real_alias_quantifies_tax():
     assert j["economia_imposto_mes"] > 500
     assert j["vs_cpf"]["economia_mes"] > 0  # the CNPJ is now cheaper than the CPF, not dearer
     assert any("deixa de pagar" in a for a in j["avisos"])
+    # the Hilux SRV now has a documented 9,6% CNPJ range (round 15, item 1), so the
+    # CNPJ price carries that discount — and the alias must still match "real" exactly
+    assert j["desconto_pct"] == pytest.approx(9.6)
     real = simulate(_ricardo("real"))
     assert real["cnpj"]["impostos"] == j["impostos"]
     assert real["cnpj"]["vs_cpf"]["economia_mes"] == pytest.approx(j["vs_cpf"]["economia_mes"])

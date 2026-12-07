@@ -104,6 +104,15 @@ confirma os valores com a concessionária.
 - **Regras de 2027 (IBS/CBS):** o procedimento ainda depende de
   regulamentação; o app mostra o aviso de que o IPI vale até 31/12/2026.
 
+## O guia de processo na resposta do `/api/simulate` (rodada 15, item 2)
+
+A resposta traz `pcd_guia` (só quando o comprador é PcD) com os passos do
+processo — Sisen antes da compra, 3 anos sem vender, tetos de R$ 120 mil
+(ICMS) e R$ 200 mil (IPI), IPI só até 31/12/2026, IPVA em MG pelo SIARE.
+A fonte única dos textos é `app/pricing.py` (`PCD_GUIA_PASSOS`); o
+`web/index.html` (`oPcdGuia`) renderiza o bloco da API. Antes da rodada 15
+o guia existia só no HTML e nunca aparecia no payload.
+
 ## Divergência encontrada nas fontes
 
 Uma fonte (Orlandi & Sanches) diz que o IPI pode ser usado "uma vez a

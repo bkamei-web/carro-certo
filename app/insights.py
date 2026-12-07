@@ -96,10 +96,25 @@ def used_instead(car, st):
     """The same model two years old: price from the depreciation curve, financed at the used-car rate, and its monthly cost
     over the same horizon. A rough guide, not an offer."""
     import csv
+    from .valuation import engine as _engine
+    rows = list(csv.DictReader(open(pricing.DATA_DIR / "used_families.csv", encoding="utf-8")))
     first = None
-    for r in csv.DictReader(open(pricing.DATA_DIR / "used_families.csv", encoding="utf-8")):
+    for r in rows:
         if r["brand"].lower() == car["brand"].lower() and r["model"].lower() == car["model"].lower():
             first = int(r["first_year"] or 0) or None
+    if first is None:
+        # Split families (round 15, item 3): the valuation aggregates sub-families
+        # (valuation/engine.py SUBFAMILIES, via subfamilies()), but this path matched
+        # the CSV by exact model — "City Sedan" never matched the parent row "City",
+        # so Fernanda's seminovo said the model was not in the used table while the
+        # valuation of the same model worked. Reuse the engine helper as the authority
+        # for "this is a split family" instead of duplicating the mapping: a car whose
+        # model is a child of a split parent's model uses the parent's first_year.
+        for r in rows:
+            if (r["brand"].lower() == car["brand"].lower() and _engine.subfamilies(r["family_id"])
+                    and car["model"].lower().startswith(r["model"].lower() + " ")):
+                first = int(r["first_year"] or 0) or None
+                break
     if first is None or first > 2024:  # no two-year-old car of this model exists yet (or we do not know it)
         return {"disponivel": False,
                 "motivo": (f"O {car['brand']} {car['model']} chegou ao Brasil em {first}: ainda não há seminovos "
