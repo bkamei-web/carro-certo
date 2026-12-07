@@ -451,8 +451,16 @@ def _clean(o):
 #        match is normalised, so a body variant of the family counts (City -> City
 #        Sedan / City Hatchback); a different model that only shares the name prefix
 #        does not (Yaris hatch is not the Yaris Cross, Corolla sedan is not the
-#        Corolla Cross) — see _same_model.
+#        Corolla Cross) — see _same_model. Round 18, item 1: never for an app driver
+#        (p.app) — the trade-in is the work tool being replaced, not the car they came
+#        back for; the work car anchors instead (see +40 below).
 #   +40  the car the buyer explicitly named in the request (state["car"]).
+#   +40  the best-ranked car on the Uber Comfort list (pricing.UBER_COMFORT_IN), for an
+#        app driver only (round 18, item 1): the car that solves the declared use. The
+#        ranking already judges which work car is best for this buyer, so only the
+#        best-ranked Comfort car gets the signal — the others keep whatever points
+#        their own signals give them (Anderson: the HB20S Limited, his #1, anchors;
+#        the Onix Plus he is leaving does not, although it is also Comfort-eligible).
 #   +25  fuel matches the declared preference (diesel -> diesel; flex -> flex
 #        combustion; eletrificado -> hev/phev/ev — the same mapping recommend() cuts on).
 #   +25  7 seats needed (p.sete_lugares) and the rec has 7+ seats.
@@ -464,14 +472,26 @@ def _clean(o):
 #   +10  body is one of the declared types (p.corp).
 #   +5   seats cover the household (seats >= p.pessoas).
 #   +5   effective price fits the declared budget (preco_efetivo <= p.orc).
-# An anchor needs a specific signal (chosen car, trade-in model, fuel, 7 seats or a
-# documented discount) worth >= 20 points and a total >= 30: a buyer who only marked
-# a body type, or nothing at all, gets no anchor — the ranking stays exactly as is
-# (Breno's fallback rule; never invent a preference). Ties on points are broken by the
-# ranking score, then by the lower monthly cost: two cars that match the declared
-# preference equally are ordered by the ranking itself.
+# An anchor needs a specific signal (chosen car, trade-in model, work car, fuel,
+# 7 seats or a documented discount) worth >= 20 points and a total >= 30: a buyer who
+# only marked a body type, or nothing at all, gets no anchor — the ranking stays
+# exactly as is (Breno's fallback rule; never invent a preference). Ties on points are
+# broken by the ranking score, then by the lower monthly cost: two cars that match the
+# declared preference equally are ordered by the ranking itself. One exception
+# (round 18, item 2 — the version rule, Breno's voice note 2026-12-07): when the tied
+# cars are versions of the SAME model AND the tie is driven by a model preference
+# (the same-model trade-in bonus), the anchor shows the version the buyer would buy —
+# the entry (cheapest effective price) version — not the one that happens to score a
+# point higher (João: Hilux SRV 68 vs SR 67 live). A named car or a documented
+# discount still breaks the tie first, because those change the points themselves; and
+# the score tie-break still decides between different models (Renata: Spin vs Tiggo 8
+# Pro — her Spin versions tie on 7 seats, not on a model preference, so the ranking
+# score still picks the Premier locally).
 # p.uso is deliberately not scored: no rec field maps to it cleanly, and scoring it
 # (e.g. "terra implies diesel") would invent a preference the buyer did not declare.
+# p.app is the one declared use that IS acted on: it gates the same-model bonus and
+# carries the work-car signal above — an app driver is buying a work tool, and the
+# trade-in is the tool being replaced.
 # Known gap, by design: a preference that lives only in the interview notes and never
 # reaches the payload cannot anchor anything. Eduardo's hybrid was the case (his
 # round-16 payload had comb "indif" and an Onix trade-in, so no anchor) — but the
@@ -483,6 +503,7 @@ _ANCHOR_SPECIFIC_MIN = 20
 _ANCHOR_TOTAL_MIN = 30
 _ANCHOR_TRADEIN = 40
 _ANCHOR_CHOSEN = 40
+_ANCHOR_WORK = 40  # round 18, item 1: the best-ranked Uber Comfort car, app drivers only
 _ANCHOR_FUEL = 25
 _ANCHOR_SEVEN = 25
 _ANCHOR_VD_DOCUMENTED = 20
@@ -541,6 +562,15 @@ def _anchor(recs, st, explicit_car=None):
     if tradein:
         top_rank = max((pricing.body_rank(b, 0) for b in corp), default=0)
         tradein_counts = pricing.body_rank(tradein[2], 0) >= top_rank
+    # Round 18, item 1 — the use check: an app driver is replacing the work tool, so
+    # the same-model bonus never fires for them (Anderson: the Onix Plus he drives
+    # 6.000 km/mês is the car he wants to leave). The anchor is instead the car that
+    # solves the use: the best-ranked rec on the Uber Comfort list (recs arrive
+    # ranking-ordered, so the first Comfort-eligible rec is the best work car).
+    app_use = bool(p.get("app"))
+    work_best = None
+    if app_use:
+        work_best = next((r["id"] for r in recs if (r.get("model") or "") in pricing.UBER_COMFORT_IN), None)
     comb = p.get("comb") or "indif"
     fuel_ok = {"diesel": lambda r: r.get("fuel") == "diesel",
                "flex": lambda r: r.get("fuel") == "ice" and "flex" in (r.get("fuel_label") or "").lower()
@@ -552,6 +582,7 @@ def _anchor(recs, st, explicit_car=None):
     scored = []
     for r in recs:
         specific, total, motivos = 0, 0, []
+        same_model_pref = False
         if explicit_car and r["id"] == explicit_car:
             specific += _ANCHOR_CHOSEN
             total += _ANCHOR_CHOSEN
@@ -560,12 +591,20 @@ def _anchor(recs, st, explicit_car=None):
         # matches the declared p.comb — a buyer who declared switching fuel
         # (Marcos: "eletrificado", Tucson ice) must never anchor the car they
         # want to leave. fuel_ok is None when comb is "indif" (no declared
-        # fuel), so the gate passes there.
+        # fuel), so the gate passes there. Round 18, item 1: it never fires for
+        # an app driver either — the trade-in is the work tool being replaced.
         if (tradein_counts and tradein and _same_model(r, tradein)
-                and (fuel_ok is None or fuel_ok(r))):
+                and (fuel_ok is None or fuel_ok(r)) and not app_use):
             specific += _ANCHOR_TRADEIN
             total += _ANCHOR_TRADEIN
+            same_model_pref = True
             motivos.append(f"É o mesmo modelo do carro que você tem hoje ({tradein[0]} {tradein[1]}) — a troca natural dele.")
+        # Round 18, item 1: the work car — only the best-ranked Comfort car gets the
+        # signal, so the anchor is the car that solves the use, not every car on the list.
+        if work_best and r["id"] == work_best:
+            specific += _ANCHOR_WORK
+            total += _ANCHOR_WORK
+            motivos.append("É o melhor carro para rodar no aplicativo — está na lista do Uber Comfort.")
         if fuel_ok and fuel_ok(r):
             specific += _ANCHOR_FUEL
             total += _ANCHOR_FUEL
@@ -594,9 +633,23 @@ def _anchor(recs, st, explicit_car=None):
                 motivos.append(f"Sai por {pricing._brl(r['preco_efetivo'])} com o desconto — dentro do seu teto de {pricing._brl(orc)}.")
             else:
                 motivos.append(f"Custa {pricing._brl(r['preco_efetivo'])} — dentro do seu teto de {pricing._brl(orc)}.")
-        scored.append((total, specific, r["score"], -(r.get("own_month") or 0), r, motivos))
+        scored.append((total, specific, r["score"], -(r.get("own_month") or 0), r, motivos, same_model_pref))
     scored.sort(key=lambda t: (t[0], t[2], t[3]), reverse=True)
-    total, specific, _score, _own, best, motivos = scored[0]
+    # Round 18, item 2 — the version rule (Breno, voice note 2026-12-07): when the winner
+    # is anchored by a model preference (the same-model trade-in bonus) and other
+    # versions of the SAME model tie it on points, the anchor shows the version the
+    # buyer would buy — the entry (cheapest effective price) version — not the one that
+    # happens to score a point higher (João: Hilux SRV 68 vs SR 67 live). The rule only
+    # fires on a model preference: versions tied on an attribute signal (Renata's Spin
+    # LTZ/Premier, tied on 7 seats with no model bonus) still tie-break on ranking
+    # score. And it never overrides a car the buyer explicitly named.
+    _top = scored[0]
+    if _top[6] and not (explicit_car and _top[4]["id"] == explicit_car):
+        _tied_same = [t for t in scored if t[0] == _top[0] and t[6]
+                      and (t[4]["brand"], t[4]["model"]) == (_top[4]["brand"], _top[4]["model"])]
+        if len(_tied_same) > 1:
+            scored[0] = min(_tied_same, key=lambda t: (t[4].get("preco_efetivo") or t[4].get("price") or 0))
+    total, specific, _score, _own, best, motivos, _same_pref = scored[0]
     if specific < _ANCHOR_SPECIFIC_MIN or total < _ANCHOR_TOTAL_MIN:
         return None
     anchor = dict(best)
@@ -779,9 +832,10 @@ def simulate(state: dict):
     # Round 15, item 6b — the #1 rule, stated in the response: when the top car only fits the
     # installment limit on a longer term, say which term it needs, and name the best car that does
     # fit the chosen term (within 10 points of the top — beyond that, promoting it would mean
-    # recommending a much worse match just for the term). The stronger .90 cut in recommend()
-    # already lets a near-tie 48x-fitting car pass the top car on score; this note covers the
-    # cases where none does (Anderson, Rafael: no near-tie car fits 48x).
+    # recommending a much worse match just for the term). Round 18, item 9 removed the .90 cut
+    # that used to let a near-tie 48x-fitting car pass the top car on score, so the top car now
+    # keeps its score and this note also covers the cases where a near-tie car fits 48x
+    # (Anderson, Rafael) — the note names it instead of promoting it.
     prazo_primeiro = None
     _cur_n = int(st["f"].get("prazo") or 48)
     _lim = st["p"].get("parcMax") or 0

@@ -79,7 +79,10 @@ reproduce them, so asserting them would fail for the wrong reason)
   the local probe — all 8 live anchors reproduce locally except Renata's
   (live chery-tiggo8-pro, local gm-spin-premier: the same synthetic-fixture
   score reorder that makes her local #1 the Spin; the anchor tie-breaks on
-  ranking score among equal-point cars). Where an anchor exists, 2-3
+  ranking score among equal-point cars) and Anderson's (round 18, item 1:
+  live hy-hb20s-comfortplus, local gm-onixplus-lt — the fixture buries the
+  HB20S at 29th, so the best-ranked Comfort car differs; the live anchor is
+  asserted by tests/test_live_anchor.py). Where an anchor exists, 2-3
   alternatives are asserted too. Fernanda and Marcos are pinned as strict
   xfail targets (their live anchors are the two round-16 misfires); see
   test_fernanda_anchor_must_be_city_ex / test_marcos_anchor_must_not_be_combustion.
@@ -293,6 +296,15 @@ IRENE_DOCUMENTED = {"fiat-toro-volcano-diesel": 18.0, "fiat-toro-ultra-diesel": 
 #   anderson -> gm-onixplus-lt, ricardo -> tyt-ccross-xrx-hev,
 #   paulo -> jeep-compass-sport; null for camila, lucas, jose, bianca,
 #   josefa, sonia, rafael.
+# Round 18, item 1: anderson is the second local/live split (like Renata).
+# Locally the best-ranked Uber Comfort car is the Onix Plus LT (the synthetic
+# fixture buries the HB20S Limited at 29th — the same fixture split that makes
+# his local #1 the Onix Turbo AT, see the module docstring) — so the LOCAL
+# anchor stays gm-onixplus-lt, but it now anchors for the WORK reason (the
+# work-car signal), not because it is the trade-in model: the same-model
+# motivo is gone. Live the best-ranked Comfort car is the HB20S Limited
+# (his live #1, 73), which is the round-18 anchor — asserted by the live
+# test (tests/test_live_anchor.py), not here.
 # Round 17, item 3: eduardo is no longer null — his payload now sends
 # comb="eletrificado" (the wizard's fuel answer), so he anchors the Yaris
 # Cross XRE Hybrid (tyt-yaris-cross-xre-hev), verified in the local probe:
@@ -314,6 +326,9 @@ ANCHOR_EXPECTED = {
     "lucas": None,
     "renata": "gm-spin-premier",  # live: chery-tiggo8-pro (see above)
     "valdir": "tyt-hilux-sr",
+    # Round 18, item 1 — LOCAL id (see the comment above): the best-ranked
+    # Comfort car locally is the Onix Plus LT; live it is the HB20S Limited
+    # (hy-hb20s-comfortplus), asserted by tests/test_live_anchor.py.
     "anderson": "gm-onixplus-lt",
     "ricardo": "tyt-ccross-xrx-hev",
     "jose": None,

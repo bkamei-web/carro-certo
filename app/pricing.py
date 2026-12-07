@@ -1409,12 +1409,19 @@ def recommend(st):
             msg = f"Parcela estimada de {_brl(parc_est)} em {n_cur}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}"
             if over_p <= 50:  # a few reais over the limit: a note, not a broken constraint
                 afford.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
-            elif fit_n:  # a longer term fixes it: say so instead of sinking the car — but it now costs
-                # real points (round 15, item 6b). The old 2-point slap let a car whose 48x does not
-                # fit stay #1; at factor .90 (~8 points) a near-tie car whose 48x fits passes it,
-                # while a much better match stays #1 and the response names the term it needs.
+            elif fit_n:  # Round 18, item 9 — score with the term the buyer will actually use.
+                # The 48x the buyer picked does not fit, but the shortest longer term that does
+                # (fit_n — the same term already shown as prazo_cabe) is the term he will actually
+                # sign, so the installment at THAT term fits the limit and costs no points. The
+                # 48x gap stays visible as a warning — the message still names it and the term it
+                # needs — and the cut entry is kept at factor 1.0 so the message survives into
+                # warn/why (a 0-point cut never blocks "caber em tudo": its curto is a SOFT_CUTS
+                # one). Round 15, item 6b's .90 (~8 points) read as a failing grade for a
+                # legitimate work car (Anderson's #1: 73 while its 72x, R$ 1.986, fits his
+                # R$ 2.200 limit). Buyers whose 48x already fits never reach this branch (no cut
+                # at all); buyers for whom even 72x does not fit still take the .85 / f cuts below.
                 lp = loan(fin, i_plan, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
-                afford.append((max(f, .90), msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
+                afford.append((1.0, msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
             elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
                 afford.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
             else:

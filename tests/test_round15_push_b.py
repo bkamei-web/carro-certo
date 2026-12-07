@@ -164,7 +164,10 @@ def test_prazo_primeiro_names_the_term(client):
     consistency checks: their #1 is NOT stable in-suite, because that same snapshot gives
     their cars the captive-bank rate (Banco GM 1,17%/mês) and in the full suite Anderson's
     top car fits 48x, so prazo_primeiro is None there. Their numbers are verified live
-    instead (see docs/rodada15-fase2.md)."""
+    instead (see docs/rodada15-fase2.md). Round 18, item 9: the top car now keeps its
+    score when a longer term fits (the .90 cut is gone), so for Anderson/Rafael the
+    note may now NAME a near-tie 48x-fitting car (melhor_48x) instead of the top car
+    passing it — the branch below accepts either."""
     st = _p(corp=["hatch", "sedan"], cambio="indif", orc=200000, parcMax=1400, renda=20000, cash=10000, idade=40)
     r = _sim(st, dict(_U_NONE))
     pp = r["prazo_primeiro"]
@@ -180,7 +183,19 @@ def test_prazo_primeiro_names_the_term(client):
             assert pp is not None, prof["cidade"]
             assert pp["prazo_atual"] == 48 and "48x" in pp["texto"]
             assert pp["prazo"] is None or pp["prazo"] > 48
-            assert pp["melhor_48x"] is None
+            # Round 18, item 9: the top car now keeps its score when a longer
+            # term fits (the .90 cut is gone), so a near-tie car that fits
+            # 48x may now be NAMED here instead of passing the top car —
+            # melhor_48x is that car (within 10 points, fits 48x), or None
+            # when no near-tie car does. Either way the note names the term.
+            best48 = pp["melhor_48x"]
+            if best48 is not None:
+                by_id = {x["id"]: x for x in r["recs"]}
+                assert by_id[best48["id"]]["score"] >= top["score"] - 10
+                assert (by_id[best48["id"]].get("prazo_cabe") or 99) <= 48
+                assert best48["nome"] in pp["texto"]
+            else:
+                assert "Nenhum carro" in pp["texto"]
         else:  # the top car fits the chosen term: there is nothing to explain
             assert pp is None, prof["cidade"]
         # the displayed scores still order the list
@@ -189,21 +204,29 @@ def test_prazo_primeiro_names_the_term(client):
 
 
 def test_48x_miss_costs_real_points(client):
-    """The longer-term fix is no longer a 2-point slap: a car whose 48x does not fit loses
-    real points — factor .90 (~7 points on the Kwid) when a longer term fits, a bigger cut
-    when not even 72x fits. Same crafted state as above — no trade-in, parcMax R$ 1.400,
-    below the Kwid's 48x at either rate the suite can leave behind (R$ 2.111 at the market
-    rate, R$ 1.722 with the mocked Banco Central snapshot from test_rates.py) — so the
-    48x-miss adjustment is always there and always costs at least 4 points. (Anderson's #1
-    is not used: in the full suite the snapshot gives his cars the captive-bank rate and
-    his top car fits 48x; his live numbers are verified against the deployed app.)"""
+    """Round 18, item 9 — REPLACES the round-15 item 6b pin below (a 48x miss
+    cost factor .90, ~7 points on the Kwid, when a longer term fit): the
+    installment is now scored at the term the buyer will actually use. Same
+    crafted state — no trade-in, parcMax R$ 1.400, below the Kwid's 48x at
+    either rate the suite can leave behind (R$ 2.111 at the market rate,
+    R$ 1.722 with the mocked Banco Central snapshot from test_rates.py).
+    Which branch fires depends on the rate the suite leaves behind: with the
+    snapshot the 72x (R$ 1.281) fits, so the miss costs no points — but the
+    48x gap stays visible as a warning; at the market rate no term fits, so
+    it still costs real points. The old assertion (always <= -4) is kept
+    only for the no-term-fits branch."""
     st = _p(corp=["hatch", "sedan"], cambio="indif", orc=200000, parcMax=1400, renda=20000, cash=10000, idade=40)
     r = _sim(st, dict(_U_NONE))
     kw = next(x for x in r["recs"] if x["id"] == "rn-kwid-zen")
     assert kw["parc_est"] > 1400
-    assert kw.get("prazo_cabe") is None or kw["prazo_cabe"] > 48
     adj = [a for a in kw["explain"]["adjustments"] if a["motivo"].startswith("Parcela estimada")]
-    assert adj and adj[0]["pontos"] <= -4
+    assert adj
+    assert any("em 48x passa" in w for w in kw["warn"])  # the 48x gap stays visible either way
+    if kw.get("prazo_cabe") and kw["prazo_cabe"] > 48:  # a longer term fits: no points
+        assert adj[0]["pontos"] == 0
+    else:  # no term fits at all: still costs real points
+        assert kw.get("prazo_cabe") is None
+        assert adj[0]["pontos"] <= -4
 
 
 # ---------- item 9: destravar + Renata PHEV ----------

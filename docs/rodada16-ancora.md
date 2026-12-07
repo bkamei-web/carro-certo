@@ -28,6 +28,7 @@ Só do payload do simulate (p, u, f, c) + campos do rec. Pontos por rec:
 |---|---|
 | Carro nomeado explicitamente no pedido (`state["car"]`) | +40 |
 | Mesmo modelo da troca (marca+modelo em `data/used_families.csv`) | +40 |
+| Melhor carro da lista do Uber Comfort, só para motorista de aplicativo (`p.app`) — o carro que resolve o uso (rodada 18, item 1) | +40 |
 | Combustível casa com `p.comb` (diesel→diesel; flex→flex; eletrificado→hev/phev/ev, o mesmo mapa que `recommend()` corta) | +25 |
 | Precisa de 7 lugares (`p.sete_lugares`) e o rec tem 7+ | +25 |
 | Desconto de venda direta documentado para esta versão e este comprador (o bloco `vd` do próprio rec) | +20 |
@@ -35,10 +36,18 @@ Só do payload do simulate (p, u, f, c) + campos do rec. Pontos por rec:
 | Lugares cobrem a casa (`seats >= p.pessoas`) | +5 |
 | Preço efetivo cabe no teto (`preco_efetivo <= p.orc`) | +5 |
 
-Âncora exige um sinal específico (carro escolhido, modelo da troca, combustível,
-7 lugares ou desconto documentado) de pelo menos 20 pontos e total de pelo menos
-30. Empate em pontos é desempatado pela nota do ranking e depois pelo menor custo
-mensal. A regra nunca reordena nem recalcula `recs`: só lê.
+Âncora exige um sinal específico (carro escolhido, modelo da troca, carro
+do trabalho, combustível, 7 lugares ou desconto documentado) de pelo menos
+20 pontos e total de pelo menos 30. Empate em pontos é desempatado pela
+nota do ranking e depois pelo menor custo mensal — com uma exceção
+(rodada 18, item 2, a regra da versão): quando o empate é entre versões do
+mesmo modelo e vem de uma preferência de modelo (o bônus de mesmo modelo
+da troca), a âncora é a versão de entrada (menor preço efetivo), a versão
+que o comprador compraria — não a que pontua 1 ponto a mais (João: Hilux
+SR, não SRV). Entre modelos diferentes, a nota ainda decide (Renata:
+Spin vs Tiggo 8 Pro). A regra nunca reordena nem recalcula `recs`: só lê.
+Ver `docs/rodada18-ancora.md` para as regras da 18 e a decisão sobre o
+ranking da Hilux.
 
 Dois detalhes de juízo:
 
@@ -47,6 +56,11 @@ Dois detalhes de juízo:
   classe acima do carro que tem está subindo de tamanho — a Irene (Strada, picape)
   marcou `picapem`, então a Strada não ancora; o João (Hilux, picapem) já está na
   maior classe marcada, então a Hilux ancora.
+- **Trocar de uso.** O bônus de "mesmo modelo da troca" nunca vale para um
+  motorista de aplicativo (`p.app`): a troca é a ferramenta de trabalho sendo
+  substituída, não o carro que ele veio buscar de novo (rodada 18, item 1 —
+  Anderson: o Onix Plus que ele roda 6.000 km/mês não ancora; ancora o melhor
+  carro da lista do Uber Comfort no ranking, o HB20S Limited ao vivo).
 - **Desconto documentado, não digitado.** O % que o comprador digitou sozinho não
   é sinal — na rodada 15 ele foi aplicado a todo modelo sem faixa publicada. O
   sinal é existir faixa publicada para aquela versão: é o carro para o qual o preço
