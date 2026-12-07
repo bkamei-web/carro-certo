@@ -71,23 +71,30 @@ Hyundai (240) e Geely (60) conferidos, sem mudança. Fonte e data
 registrados por linha em `data/dealer_network.csv`; tabela completa em
 `docs/dealer-network.md`.
 
-**Pendente — BYD por UF:** as 27 linhas de `data/dealer_network_uf.csv`
-continuam as de mar/2025 (total 165). A contagem ao vivo do localizador
-oficial (07/12/2026, filtro Vendas) achou **252 pontos de vendas** (MG 27,
-SP 55 contados pelo estado do endereço) contra 233 do Guia Carros
-(nov/2026) — diferença de data e crescimento da rede. Em MG há três
-números que ainda não batem numa única definição: 31 (declaração da
-Vitória Motors), 27 (linhas de endereço do localizador) e 22 (lojas
-verificadas no levantamento de lojas da frente da concessionária mais
-próxima). Sem a lista completa contada UF a UF numa definição só, as
-linhas não são reescritas — nenhum número inventado. O que falta: a
-contagem completa das 27 UFs a partir do localizador (ou derivar do
-`dealer_stores.csv` quando aquela base for concluída e commitada).
+**BYD por UF — FEITO (2026-12-07, frente da concessionária mais
+próxima):** a contagem completa das 27 UFs a partir do localizador
+oficial foi concluída — cada entrada renderizada contada pelo estado do
+endereço, filtro **Vendas**: **252 pontos de venda** no país (SP 55,
+MG 27, RJ 19, RS 18, PR 16, SC 15, BA 13, GO 10, PE 10, MT 8,
+CE 7, PA 7, DF 6, ES 6, MA 5, PB 4, RN 4, RO 4, AL 3, MS 3, SE 3,
+AM 2, PI 2, TO 2, AC 1, AP 1, RR 1; nenhuma UF com zero). As 27 linhas
+de `data/dealer_network_uf.csv` foram reescritas com essas contagens
+(fonte: localizador oficial, 2026-12) e o total nacional em
+`data/dealer_network.csv` passou de 233 para **252** pela mesma
+contagem, substituindo o 233 do Guia Carros (nov/2026) — diferença de
+data e crescimento da rede, não erro. A ressalva de MG se resolveu: as
+"31 lojas" da Vitória Motors são o total do grupo em **ES+MG+GO+DF**
+somados (anúncio do próprio grupo), não MG sozinho — vale o 27 do
+localizador. As listas de cidades das linhas continuam as do release de
+mar/2025 (piso, não a lista atual): a contagem entrega contagens por
+UF, não listas de cidades, e nada foi derivado do `dealer_stores.csv`
+(a base de lojas da BYD lá é parcial, 201 de 252). A flag de cobertura
+da BYD no `dealer_stores_coverage.csv` segue `nao`. Detalhes em
+`docs/dealer-network.md`.
 
 ## O que continua aberto para o Breno
 
 - Item 5 segue **held**: rotular "sem dados" ou expandir a cobertura da
   rede é decisão dele, não desta rodada.
-- A BYD por UF acima.
 - O teste com as 18 personas da rodada 18 **não foi rodado** nesta
   execução — roda depois, em separado.

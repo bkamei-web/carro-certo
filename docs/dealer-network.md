@@ -118,7 +118,7 @@ GWM, Geely), 6 estavam desatualizados e 1 divergia (Ford).
 | Omoda | 100 (jul/2026) | **115** | Rede **compartilhada** com a Jaecoo: ~115 lojas (declarações da marca, 28/nov/2026; 112 em 19/nov). |
 | Jaecoo | 100 (jul/2026) | **115** | Mesma rede da Omoda. As duas linhas guardam o mesmo total da rede única, com nota "não somar" — somar as linhas contaria uma rede de ~115 como 230. |
 | Renault | 250 (out/2025) | **300** | ABRARE "cerca de 300 lojas" (set/2026); localizador 300 (nov/2026). |
-| BYD | 200 (out/2025) | **233** | Site da BYD + localizador oficial (Guia Carros, nov/2026). Ver abaixo a contagem ao vivo de dez/2026. |
+| BYD | 200 (out/2025) | **233 → 252** | 233: site da BYD + localizador oficial (Guia Carros, nov/2026). Depois substituído por **252**: contagem completa do localizador oficial em 07/12/2026 (ver a seção BYD por UF abaixo). |
 | Chevrolet | 565 (set/2025) | **554** | Fenabrave, 30ª pesquisa anual (out/2026). Alternativa: 532 (localizador, nov/2026). |
 | Volkswagen | 443 (set/2025) | **465** | VW do Brasil (abr/2026). Alternativa: 463 (localizador, nov/2026). |
 | Toyota | 300 (abr/2026) | **304** | Localizador oficial (Guia Carros, nov/2026). Dentro da tolerância. |
@@ -126,31 +126,49 @@ GWM, Geely), 6 estavam desatualizados e 1 divergia (Ford).
 | Hyundai | 240 | 240 (sem mudança) | Confere com o localizador (nov/2026). |
 | Geely | 60 (nov/2026) | 60 (sem mudança) | Confere (Geely do Brasil, nov/2026). |
 
-### BYD por UF — atualização pendente (não inventar números)
+### BYD por UF — atualização FEITA (2026-12-07)
 
-As 27 linhas da BYD em `data/dealer_network_uf.csv` continuam as de
-**mar/2025** (total 165) — desatualizadas como conjunto, porque o total
-nacional já é 233. Não há fonte pública com a decomposição atual por UF:
-o localizador oficial (byd.com/br/find-store) é uma página dinâmica sem
-filtro por UF, e a contagem por UF precisa ser derivada contando as
-linhas renderizadas pelo estado do endereço.
+As 27 linhas da BYD em `data/dealer_network_uf.csv` foram reescritas com
+a **contagem completa do localizador oficial**
+(https://www.byd.com/br/find-store, filtro **Vendas**) feita em
+**07/12/2026**: cada entrada renderizada da lista foi contada pelo
+estado do endereço. Total: **252 pontos de venda**, nas 27 UFs, nenhuma
+com zero:
 
-O que já se sabe da contagem ao vivo (2026-12-07, filtro **Vendas** do
-localizador oficial): **252 pontos de vendas** no país (o Guia Carros
-contou 233 em nov/2026 — a diferença é data e crescimento da rede, não
-erro: a rede BYD abre lojas toda semana); por UF, contados **MG 27** e
-**SP 55**. Falta a contagem completa das 27 UFs para reescrever o arquivo.
+| UF | Pontos | UF | Pontos | UF | Pontos |
+|---|---|---|---|---|---|
+| SP | 55 | BA | 13 | PB | 4 |
+| MG | 27 | GO | 10 | RN | 4 |
+| RJ | 19 | PE | 10 | RO | 4 |
+| RS | 18 | MT | 8 | AL | 3 |
+| PR | 16 | CE | 7 | MS | 3 |
+| SC | 15 | PA | 7 | SE | 3 |
+| DF | 6 | MA | 5 | AM | 2 |
+| ES | 6 | PI | 2 | TO | 2 |
+| AC | 1 | AP | 1 | RR | 1 |
 
-**Ressalva de MG (não resolvida):** a Vitória Motors (Grupo Águia Branca)
-declara **31 concessionárias só em MG** (out/2026, com a abertura de Patos
-de Minas), mas a contagem do localizador achou 27 linhas de endereço
-terminando em Minas Gerais. As duas contagens usam definições que podem
-diferir (a lista de Vendas do localizador pode não incluir pontos só de
-serviço ou showrooms; o número do grupo pode contá-los). Não escrever
-MG = 27 por cima do 31 do grupo sem reconciliar — falta conferir se as
-lojas da Vitória Motors estão todas na lista do localizador e se o
-filtro **Serviço** muda a contagem. Até lá, as linhas por UF da BYD ficam
-como estão (mar/2025) e o total nacional usa 233 (nov/2026).
+O total nacional em `data/dealer_network.csv` passou de 233 para
+**252** pela mesma contagem: o 233 (Guia Carros, nov/2026) foi
+substituído pela contagem completa de dez/2026 — a diferença é data e
+crescimento da rede, não erro (a rede BYD abre lojas toda semana).
+
+**A ressalva de MG se resolveu.** A Vitória Motors (Grupo Águia
+Branca) declara 31 concessionárias — mas é o total do grupo em
+**ES+MG+GO+DF somados** (anúncio do próprio grupo, out/2026), não MG
+sozinho. Vale para MG o **27** contado no localizador. (O levantamento
+de lojas da frente da concessionária mais próxima tem 22 linhas de MG
+verificadas individualmente no `dealer_stores.csv` — base parcial da
+BYD, 201 de 252 no país; a flag de cobertura da marca lá segue `nao` e
+nada desta seção foi derivado daquela base.)
+
+**Proveniência mista das linhas (registrada, não escondida):** as
+contagens por UF e a fonte/data das 27 linhas são da contagem de
+07/12/2026; as **listas de cidades** de cada linha continuam as do
+release de mar/2025 — um piso (as cidades que já tinham loja), não a
+lista atual, porque a contagem entrega contagens por UF, não listas de
+cidades. O texto do cartão ("a rede cresceu desde então") cobre essa
+leitura, e o `na_cidade` do bloco da UF significa "estava na lista de
+mar/2025".
 
 ## Comprar em SP e trazer (rodada 15, item 4)
 
