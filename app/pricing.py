@@ -1372,7 +1372,7 @@ def recommend(st):
         if p["uso"] == "cidade" and elet and cheap_enough and not (c["fuel"] == "phev" and not p["recarga"]):
             bonus.append((.05, "Eletrificado economiza mais no trânsito da cidade", "ser eletrificado na cidade"))
         cuts = []
-        warn_ev = warn_bolso = None
+        warn_ev = warn_bolso = warn_renda20 = None
         a_run = annual_costs(c, st, P, use_quote=False)
         run_m = (a_run["ins"] + a_run["ipva"] + a_run["fuel"] + a_run["service"]) / 12
         down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
@@ -1431,6 +1431,15 @@ def recommend(st):
             afford.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
                           if work else f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento"),
                          "apertar o orçamento"))
+        # Round 17, item 11a — the 20% income alert Josefa asked for: a WARNING, not a cut and not a
+        # score change (the 35% bolso cut above still does the scoring). The installment the buyer
+        # would actually pay: the shortest term that fits her limit, else the smallest one (72x),
+        # else the 48x estimate when no limit was stated; cash (0) never warns.
+        if renda:
+            _parc_pagar = parc_prazo_cabe if prazo_cabe else (parc_72x if parc_max else parc_est)
+            if _parc_pagar and _parc_pagar > .20 * renda:
+                warn_renda20 = (f"A parcela de {_brl(_parc_pagar)} é {_parc_pagar / renda:.0%} da sua renda "
+                                f"— acima de 20%")
         limite = limite_preco(st, i_plan)
         if P > limite:
             over = P - limite
@@ -1612,6 +1621,8 @@ def recommend(st):
             warn.append(warn_ev)
         if warn_bolso:
             warn.insert(0, warn_bolso)
+        if warn_renda20:  # round 17, item 11a: right behind the 35% outlay warning
+            warn.insert(1 if warn_bolso else 0, warn_renda20)
         if pcd and not pcd["elegivel"]:  # above the IPI/ICMS ceilings: the buyer pays full price
             warn.append(pcd["motivo"] + "; sem isenção de IPI/ICMS")
         if c["fuel"] == "ev" and p["kmMes"] > 2500:
@@ -1752,8 +1763,9 @@ def recommend(st):
         if pcd and pcd["elegivel"]:
             if pcd.get("icms") == "nao":
                 selos.append("Isenção PcD só de IPI (estimativa)")
-                warn.append(f"Passa do teto de R$ 120 mil do ICMS para PcD: perde a isenção de ICMS"
-                            + (" e de IPVA em MG" if (p.get("uf") == "MG") else "") + "; uma versão abaixo do teto pode sair mais barata")
+                # Round 17, item 11c — the ceiling reason is stated ONCE, on the
+                # highest-ranked car above it (see after the sort below): repeating
+                # it on every card put "R$ 120 mil" 99 times in Sônia's response.
             else:
                 selos.append("Isenção PcD: sem IPI e ICMS (estimativa)")
         if elet and not any("carregar" in x for x in warn) and (c["fuel"] == "hev" or p["recarga"]):
@@ -1813,6 +1825,16 @@ def recommend(st):
         a = next((a for a in x["explain"]["attributes"] if a["nome"] == ATTR_NAMES.get(top_k)), None)
         return lv.get(a["nivel"], 1) if a else 1
     out = sorted(out, key=lambda x: (-x["score"], -top_level(x), x["own_month"]))
+    # Round 17, item 11c — the R$ 120 mil PcD ceiling, stated once: the highest-ranked car above
+    # it carries the reason; every affected card still flags the loss with its selo
+    # ("Isenção PcD só de IPI") and its pcd.icms field, and the pcd_guia states the ceiling too.
+    if p.get("pcd"):
+        _teto = next((r for r in out if (r.get("pcd") or {}).get("elegivel")
+                      and (r.get("pcd") or {}).get("icms") == "nao"), None)
+        if _teto is not None:
+            _teto["warn"].append(f"Passa do teto de R$ 120 mil do ICMS para PcD: perde a isenção de ICMS"
+                                 + (" e de IPVA em MG" if (p.get("uf") == "MG") else "")
+                                 + "; uma versão abaixo do teto pode sair mais barata")
     # the displayed score orders the list: on equal scores the car better on the
     # buyer's top priority goes first, then the cheaper one. (A 1-2 point swap used
     # to reorder near-ties here, so a lower score could rank above a higher one.)

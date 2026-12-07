@@ -19,6 +19,8 @@ Levantamento de 2026-12-07 para os estados dos personas da rodada 14:
 | Fiat | PE | 17 | Recife; Jaboatão; Olinda; Caruaru; Garanhuns; Palmares; Timbaúba; Arcoverde; Salgueiro; Serra Talhada | lista de correspondentes Stellantis, jun/2026 |
 | Renault | PE | 12 | Recife; Jaboatão; Caruaru; Petrolina; Carpina; Garanhuns; Olinda | lista de correspondentes Renault, out/2026 |
 | Volkswagen | PE | 6 | Recife; Petrolina | busca de concessionárias VW + sites das lojas, dez/2026 |
+| Ford | MT | 5 | Cuiabá; Rondonópolis; Primavera do Leste; Sinop; Tangará da Serra | sites das lojas (Disbrava + Fancar), dez/2026 |
+| Toyota | MT | 15 | Cuiabá (×2); Várzea Grande; Rondonópolis; Sinop; Sorriso; Água Boa; Primavera do Leste; Barra do Garças; Lucas do Rio Verde; Tangará da Serra; Nova Mutum; Pontes e Lacerda; Juína; Cáceres | sites dos grupos (Canopus + Kampai + Rodobens), dez/2026 |
 
 Total nacional da Ford entrou em `dealer_network.csv`: **284** (SEGS,
 nov/2026 — "A Rede Ford hoje é formada por 284 concessionárias"). Não
@@ -70,6 +72,31 @@ publicado e verificado; o app segue usando o nível de referência
   a Av. Mal. Mascarenhas 1043 aparece na lista Stellantis como Ford
   (ADTSA) — é uma rua de concessionárias com mais de uma loja no mesmo
   número.
+- **Ford MT, 5 pontos.** Disbrava ×3 (Cuiabá, Av. Fernando Corrêa da
+  Costa 3010; Sinop, R. Colonizador Ênio Pipino 2333; Tangará da Serra,
+  Av. Lions Internacional 751 W) + Fancar ×2 (Rondonópolis, R. Fernando
+  Corrêa da Costa 3244; Primavera do Leste, R. do Comércio 2129), segundo
+  os sites dos grupos (disbravaford.com.br, ford.fancar.com.br), dez/2026.
+  A Disbrava Cuiabá é confirmada como ponto atual pela própria Ford
+  (finalista do desafio nacional de técnicos, out/2026: "Disbrava,
+  Cuiabá (MT)"). O poidata conta 4 em MT (ago/2025) — a contagem dele é
+  anterior à confirmação da Disbrava Cuiabá e o total nacional dele
+  superconta (355 contra 284 oficiais); aqui vale a contagem por
+  endereço confirmado, 5. As lojas pré-reestruturação de 2021 (Saga Ford
+  Cuiabá, Citavel Várzea Grande, Motomagazine Sinop) não têm evidência
+  atual — a Saga hoje é Hyundai — e não entram na conta.
+- **Toyota MT, 15 pontos em 14 cidades.** Canopus ×7 (Cuiabá, Av.
+  Fernando Corrêa da Costa 1800; Várzea Grande, Av. da FEB 1555; Tangará
+  da Serra; Nova Mutum; Pontes e Lacerda; Juína; Cáceres) + Kampai ×1
+  (Cuiabá, Av. República do Líbano 2280 — inaugurada em 20/12/2024,
+  ABRADIT News jan–mar/2025) + Rodobens ×7 (Rondonópolis; Sinop; Sorriso;
+  Água Boa; Primavera do Leste; Barra do Garças; Lucas do Rio Verde),
+  segundo os sites dos três grupos (toyotacanopus.com.br,
+  mt.kampaitoyota.com.br, automoveistoyota.rodobens.com.br), dez/2026.
+  Cuiabá tem 2 pontos (Kampai + Canopus) — o poidata também conta 2 em
+  Cuiabá, mas 14 no estado (ago/2025); a diferença de 1 é a segunda loja
+  de Cuiabá, posterior ao retrato dele. Sorriso, onde mora o Valdir, tem
+  ponto Toyota (Rodobens) e nenhum da Ford.
 
 ## Comprar em SP e trazer (rodada 15, item 4)
 
