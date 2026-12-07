@@ -522,9 +522,47 @@ def simulate(state: dict):
                            "limite": lim, "oficial": bool(fee),
                            "veredito": ("assinar" if fee and lim and mensalidade <= lim else
                                         "comprar" if fee and lim else None)}
+    # Round 15, item 6b — the #1 rule, stated in the response: when the top car only fits the
+    # installment limit on a longer term, say which term it needs, and name the best car that does
+    # fit the chosen term (within 10 points of the top — beyond that, promoting it would mean
+    # recommending a much worse match just for the term). The stronger .90 cut in recommend()
+    # already lets a near-tie 48x-fitting car pass the top car on score; this note covers the
+    # cases where none does (Anderson, Rafael: no near-tie car fits 48x).
+    prazo_primeiro = None
+    _cur_n = int(st["f"].get("prazo") or 48)
+    _lim = st["p"].get("parcMax") or 0
+    _top = recs[0] if recs else None
+    if _top and _lim and (_top.get("parc_est") or 0) > _lim:
+        _pc = _top.get("prazo_cabe")
+        if _pc is None or _pc > _cur_n:  # no term fits, or only a longer one does
+            _best48 = next((r for r in recs if (r.get("prazo_cabe") or 99) <= _cur_n
+                            and r["score"] >= _top["score"] - 10), None)
+            if _pc is None:
+                _termo = (f"não cabe no seu limite de {pricing._brl(_lim)} nem em 72x "
+                          f"({pricing._brl(_top.get('parc_72x') or 0)})")
+            else:
+                _termo = (f"só cabe no seu limite de {pricing._brl(_lim)} em {_pc}x "
+                          f"({pricing._brl(_top.get('parc_prazo_cabe') or 0)})")
+            prazo_primeiro = {
+                "prazo": _pc, "parcela": _top.get("parc_prazo_cabe"),
+                "parcela_prazo_atual": _top.get("parc_est"), "prazo_atual": _cur_n,
+                "melhor_48x": ({"id": _best48["id"], "nome": f"{_best48['brand']} {_best48['model']} {_best48['version']}",
+                                "nota": _best48["score"]} if _best48 else None),
+                "texto": (f"O primeiro da lista, o {_top['brand']} {_top['model']} {_top['version']}, {_termo}; "
+                          f"em {_cur_n}x a parcela é {pricing._brl(_top.get('parc_est') or 0)}. "
+                          + (f"O melhor que cabe em {_cur_n}x é o {_best48['brand']} {_best48['model']} "
+                             f"{_best48['version']} (nota {_best48['score']})." if _best48 else
+                             f"Nenhum carro próximo do topo cabe em {_cur_n}x: por isso o primeiro da lista é o "
+                             f"que cabe em {(_pc or 72)}x." if _pc else
+                             f"Nenhum carro próximo do topo cabe em {_cur_n}x."))}
+    # Round 15, item 6a — the Comfort gain, for the best Comfort-eligible car in the ranking
+    # (the chosen car is often not Comfort-eligible: Anderson's #1 HB20 Platinum is not).
+    _comfort_rec = next((r for r in recs if any("Aceito no Uber Comfort" in s for s in (r.get("selos") or []))), None)
+    comfort = rental.comfort_gain(pricing.car_by_id(_comfort_rec["id"]), st) if _comfort_rec else None
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
+        "prazo_primeiro": prazo_primeiro, "comfort": comfort,
         "frete": pricing.freight_estimate(car, st),
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
         "destravar": insights.unlock(recs, st, st["_trade_net"]),

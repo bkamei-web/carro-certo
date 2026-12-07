@@ -40,8 +40,21 @@ def terms(car, st, trade_net, plan=None):
 
 def unlock(recs, st, trade_net):
     """When the best match breaks a stated limit, say what would make a car that fits the rest of the profile possible:
-    a longer term, a bigger down payment, or subscribing."""
-    if any(r["dentro_do_perfil"] for r in recs[:5]):  # something near the top already fits everything
+    a longer term, a bigger down payment, or subscribing.
+    Round 15, item 9 — a longer term fitting is not the end of the question. When the best match
+    fits everything only because a longer term fixes the installment, the buyer still wants to
+    know how much more down payment makes the chosen term fit (Rafael: the 60x/72x fit, so
+    destravar came back empty and the 48x answer never appeared). Only return None when the
+    chosen term fits too."""
+    lim, cur_n = st["p"].get("parcMax") or 0, int(st["f"].get("prazo") or 48)
+    gap48 = None  # the best top-5 match that fits everything except the chosen term's installment
+    if lim and any(r["dentro_do_perfil"] for r in recs[:5]):
+        over = [r for r in recs[:5] if r["dentro_do_perfil"] and (r.get("parc_est") or 0) > lim]
+        if over:
+            gap48 = max(over, key=lambda r: r["explain"]["priority_score"])
+        else:
+            return None  # something near the top already fits everything, at the chosen term too
+    if not gap48 and any(r["dentro_do_perfil"] for r in recs[:5]):  # something near the top already fits everything
         return None
     pay = ("Parcela estimada", "Custa ", "Sai do bolso", "Parcela, seguro e IPVA")
     soft = ("Sem tomada em casa", "É automático", "Plug-in sem tomada", "É sedã compacto", "Custa menos da metade")
@@ -52,14 +65,16 @@ def unlock(recs, st, trade_net):
         hint = f" O mais barato que combina com o resto é o {cheap['brand']} {cheap['model']} ({pricing._brl(cheap['preco_efetivo'])})." if cheap else ""
         return {"texto": "Nenhum carro cabe em todas as suas escolhas ao mesmo tempo." + hint, "opcoes": []}
     down = max(0.0, st["p"]["cash"] + trade_net)
-    lim, i, cur_n = st["p"].get("parcMax") or 0, _rate(st), int(st["f"].get("prazo") or 48)
+    i = _rate(st)
     s_all = {**st, "_vd_all": True}
     emp = st["c"].get("emplac") or 0
     need = lambda r: pricing.neg_price(pricing.car_by_id(r["id"]), s_all) + emp - down  # noqa: E731
     orc = st["p"].get("orc") or 0
     only_money = [r for r in only_money if not orc or r["preco_efetivo"] <= orc * 1.3] or only_money  # the smallest change first
     fits72 = [r for r in only_money if need(r) <= 0 or not lim or pricing.loan(need(r), i, 72, _fees(st))["parc"] <= lim]
-    if fits72:  # the best match that a longer term alone makes possible
+    if gap48:  # the 48x question is about this car: it fits everything else, only the chosen term is over
+        best = gap48
+    elif fits72:  # the best match that a longer term alone makes possible
         best = max(fits72, key=lambda r: (r["explain"]["priority_score"], -r["own_month"]))
     else:  # otherwise the closest to fitting among the good matches
         top_p = max(r["explain"]["priority_score"] for r in only_money)
@@ -84,11 +99,25 @@ def unlock(recs, st, trade_net):
         lo = pricing.market_price(car, st) * .020
         if lim and lo <= lim:
             opts.append({"tipo": "assinatura", "texto": f"Assinar: ofertas de mercado a partir de cerca de {pricing._brl(lo)} por mês, sem entrada"})
+    if gap48:  # it fits everything except the chosen term: say which term fits, then answer the 48x question
+        _fit = [o for o in opts if o["tipo"] == "prazo" and o["cabe"]]
+        if _fit:
+            texto = (f"O {best['brand']} {best['model']} cabe no seu limite de {pricing._brl(lim)}"
+                     f" em {_fit[0]['prazo']}x ({pricing._brl(_fit[0]['parcela'])});"
+                     f" para a parcela caber em {cur_n}x:")
+        else:  # not even 72x fits: say so plainly instead of claiming it fits (Anderson locally,
+            # Rafael: 72x is R$ 11 over) — the entrada option below still answers the 48x question
+            _p72 = pricing.loan(P - down, i, 72, _fees(st))["parc"] if P - down > 0 else 0
+            texto = (f"O {best['brand']} {best['model']} não cabe no seu limite de {pricing._brl(lim)}"
+                     + (f" nem em 72x ({pricing._brl(_p72)});" if _p72 else ";")
+                     + f" para a parcela caber em {cur_n}x:")
+    else:
+        texto = (f"Nenhum carro cabe em tudo o que você pediu. "
+                 + (f"O primeiro da lista, o {best['brand']} {best['model']}, fica possível assim:" if best["id"] == recs[0]["id"] else
+                    f"O primeiro da lista é o {recs[0]['brand']} {recs[0]['model']}; o que fica possível com a menor mudança é o "
+                    f"{best['brand']} {best['model']}:"))
     return {"carro": {"id": best["id"], "nome": f"{best['brand']} {best['model']} {best['version']}", "nota_sem_limite": best["explain"]["priority_score"]},
-            "texto": (f"Nenhum carro cabe em tudo o que você pediu. "
-                      + (f"O primeiro da lista, o {best['brand']} {best['model']}, fica possível assim:" if best["id"] == recs[0]["id"] else
-                         f"O primeiro da lista é o {recs[0]['brand']} {recs[0]['model']}; o que fica possível com a menor mudança é o "
-                         f"{best['brand']} {best['model']}:")),
+            "texto": texto,
             "opcoes": opts}
 
 
@@ -168,23 +197,45 @@ def versions(car, st, recs):
             pays = dp / -df
         elif dp < 0 and df > 0:
             pays = -dp / df
-        out.append({"id": c["id"], "versao": c["version"], "combustivel": pricing.fuel_label(c), "dif_preco": dp, "dif_combustivel_mes": df,
-                    "cambio": "automático" if c["trans"] == "auto" else "manual", "cv": c["hp"], "dif_cv": c["hp"] - car["hp"],
-                    "lugares": c["seats"], "carga_l": c["trunk_l"],
-                    "dif_custo_mes": by_id[c["id"]]["own_month"] - by_id[car["id"]]["own_month"] if car["id"] in by_id else None,
-                    "meses_para_pagar": pays})
+        x = {"id": c["id"], "versao": c["version"], "combustivel": pricing.fuel_label(c), "dif_preco": dp, "dif_combustivel_mes": df,
+             "cambio": "automático" if c["trans"] == "auto" else "manual", "cv": c["hp"], "dif_cv": c["hp"] - car["hp"],
+             "lugares": c["seats"], "carga_l": c["trunk_l"],
+             "dif_custo_mes": by_id[c["id"]]["own_month"] - by_id[car["id"]]["own_month"] if car["id"] in by_id else None,
+             "meses_para_pagar": pays}
+        if c["fuel"] == "phev" and not p.get("recarga") and p.get("garagem"):
+            # Round 15, item 9 — Renata: she has a garage but no charger yet, so the comparison
+            # above prices the PHEV as if it almost never charged (10% of km on the battery).
+            # A PHEV buyer with a garage would fit a charger: show the same comparison with home
+            # charging, without counting the charger install (not priced here).
+            st_chg = {**s_all, "p": {**s_all["p"], "recarga": True}}
+            df_chg = pricing.annual_costs(c, st_chg, use_quote=False)["fuel"] / 12 - me_f
+            pays_chg = dp / -df_chg if dp > 0 and df_chg < 0 else None
+            x["dif_combustivel_mes_com_recarga"] = df_chg
+            x["meses_para_pagar_com_recarga"] = pays_chg
+            yrs = int(st["c"].get("anos") or 4)
+            x["com_recarga_texto"] = (
+                f"Com recarga em casa (você tem garagem), a {c['version']} economizaria "
+                f"{pricing._brl(-df_chg)}/mês de combustível e "
+                + (f"se pagaria em {pays_chg / 12:.1f} anos.".replace(".", ",", 1)
+                   if pays_chg and pays_chg <= 12 * yrs else
+                   f"não se paga em {yrs} anos nem com recarga em casa.")
+                + " (sem contar o custo de instalar a tomada.)")
+        out.append(x)
     concl = None
     dearer = [x for x in out if x["dif_preco"] > 0 and x["dif_combustivel_mes"] < 0]
     if dearer:
         x = dearer[0]
         yrs = int(st["c"].get("anos") or 4)
         pays = x["meses_para_pagar"] and x["meses_para_pagar"] <= 12 * yrs
-        concl = (f"Pelo bolso, a versão {x['versao']} ({x['combustivel'].lower()}) "
+        concl = (f"Pelo bolso, a versão {x['versao']} ({x['combustivel'].lower()}) economiza "
+                 f"{pricing._brl(-x['dif_combustivel_mes'])}/mês de combustível e "
                  + (f"se paga em {x['meses_para_pagar'] / 12:.1f} anos de economia de combustível.".replace(".", ",", 1) if pays else
                     f"não se paga em {yrs} anos rodando {_n(st['p'].get('kmMes') or 0)} km por mês: escolha por outros motivos "
                     + ("(4x4, torque, carga)" if car['body'] in ('picape', 'picapem') else
                        "(conforto, desempenho, rodízio)" if st['p'].get('uf') == "SP" and st['p'].get('reg') == "capital" else "(conforto, desempenho)")
                     + ", não pela economia."))
+        if x.get("com_recarga_texto"):
+            concl += " " + x["com_recarga_texto"]
     cheaper = [x for x in out if x["dif_preco"] < 0 and x["dif_custo_mes"] is not None and x["dif_custo_mes"] < 0]
     if not concl and cheaper:
         x = min(cheaper, key=lambda x: x["dif_custo_mes"])

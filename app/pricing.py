@@ -1287,6 +1287,20 @@ def recommend(st):
         lo_est = loan(fin, i_plan, int(st["f"].get("prazo") or 48), st["f"].get("tarifas") or DEFAULT_FINANCE["fees"]) if fin > 0 else None
         parc_est = lo_est["parc"] if lo_est else 0.0  # the same loan the payment step builds: IOF and fees included
         parc_max = p.get("parcMax") or 0
+        # Round 15, item 6b — the shortest term whose installment fits the limit (0 = cash covers it,
+        # None = no limit stated, or not even 72x fits). The #1 rule reads this: the best car whose
+        # 48x (the buyer's chosen term) fits is #1; when no near-tie car fits, #1 stays the best
+        # match and the response names the term it needs instead.
+        prazo_cabe, parc_prazo_cabe, parc_72x = None, None, None
+        if parc_max and fin > 0:
+            for _nn in (24, 36, 48, 60, 72):
+                _lp = loan(fin, i_plan, _nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
+                if _lp <= parc_max:
+                    prazo_cabe, parc_prazo_cabe = _nn, _lp
+                    break
+            parc_72x = loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
+        elif parc_max:
+            prazo_cabe, parc_prazo_cabe = 0, 0.0
         if parc_max and parc_est > parc_max:
             over_p = parc_est - parc_max
             f = .4 if parc_est > parc_max * 1.3 else 1 - .5 * over_p / (parc_max * .3)
@@ -1296,9 +1310,12 @@ def recommend(st):
             msg = f"Parcela estimada de {_brl(parc_est)} em {n_cur}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}"
             if over_p <= 50:  # a few reais over the limit: a note, not a broken constraint
                 cuts.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
-            elif fit_n:  # a longer term fixes it: say so instead of sinking the car
+            elif fit_n:  # a longer term fixes it: say so instead of sinking the car — but it now costs
+                # real points (round 15, item 6b). The old 2-point slap let a car whose 48x does not
+                # fit stay #1; at factor .90 (~8 points) a near-tie car whose 48x fits passes it,
+                # while a much better match stays #1 and the response names the term it needs.
                 lp = loan(fin, i_plan, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
-                cuts.append((max(f, .975), msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
+                cuts.append((max(f, .90), msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
             elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
                 cuts.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
             else:
@@ -1328,6 +1345,25 @@ def recommend(st):
                    if limite > p["orc"] else
                    f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})")
             cuts.append((f, msg, "passar do orçamento"))
+        # Round 15, item 5 — DECISION: keep the affordability ceiling (limite_preco = what the buyer
+        # can actually pay: cash + trade-in + what the installment limit finances over 72x), do NOT
+        # hard-cap at orc — that would re-break João (R$ 35 mil + R$ 150 mil of trade-in against a
+        # R$ 150 mil cap). But never show a car above the stated cap in silence: when P is over orc
+        # yet inside the affordability ceiling, the card says why, naming the cap and the math.
+        orc_explicacao = None
+        _orc = p.get("orc") or 0
+        if _orc and P > _orc and P <= limite:
+            orc_explicacao = (f"Passa {_brl(P - _orc)} do teto de {_brl(_orc)} que você informou, mas aparece porque "
+                              f"cabe no que você pode pagar: entrada de {_brl(down)} (dinheiro + troca) e parcela de até "
+                              f"{_brl(parc_max)} em até 72x, teto de {_brl(limite)}.")
+        elif _orc and c["price"] > _orc and P <= _orc and vd_pct(c, st) > 0:
+            # the list price is over the cap but the discount brings the price under it: the reason
+            # the car shows is the discount, not the affordability ceiling (Irene's Toro: list
+            # R$ 220.490, 18% producer discount, effective R$ 180.802 against a R$ 200 mil cap).
+            _vd = vd_pct(c, st)
+            orc_explicacao = (f"O preço de tabela ({_brl(c['price'])}) passa {_brl(c['price'] - _orc)} do seu teto "
+                              f"de {_brl(_orc)}, mas com o desconto de venda direta ({f'{_vd:g}'.replace('.', ',')}%) "
+                              f"sai por {_brl(P)} — abaixo do teto.")
         if p["pessoas"] > c["seats"]:
             cuts.append((.2, f"Tem {c['seats']} lugares e você precisa de {p['pessoas']}", "ter poucos lugares"))
         if p.get("sete_lugares") and c["seats"] < 7:
@@ -1376,7 +1412,15 @@ def recommend(st):
             cuts.append((.7, "Pouco adequado para estrada de terra (altura e suspensão)", "ser pouco adequado para terra"))
 
         if used_rank and not p.get("app") and body_rank(c["body"], c["price"], c["model"]) < used_rank:
-            cuts.append((.87, f"É {_body_lc(c['body'])}{' compacto' if c['body'] == 'sedan' else ''}, categoria abaixo do seu carro atual, e o seu orçamento permite subir", "categoria abaixo da sua"))
+            # Round 15, item 10 — the cut's weight now scales with the size of the step down.
+            # Round 14's budget change widened the gate (limite_preco instead of orc), so the cut
+            # started firing where it had not: Sr. José's City (compact sedan, one class below his
+            # Corolla) lost 11 points and the Tiggo 7 took #1, although the City's own score had
+            # risen 87 -> 88. One class down inside the same family is a small compromise, so it
+            # costs ~4 points (.95, like the sibling "categoria abaixo" cut); two or more classes
+            # down (a minicar after a mid-size SUV — Marcos's EX2) keeps the full .87.
+            _gap = used_rank - body_rank(c["body"], c["price"], c["model"])
+            cuts.append((.95 if _gap <= 1 else .87, f"É {_body_lc(c['body'])}{' compacto' if c['body'] == 'sedan' else ''}, categoria abaixo do seu carro atual, e o seu orçamento permite subir", "categoria abaixo da sua"))
         elif p["orc"] >= 150000 and P < .5 * p["orc"]:
             cuts.append((.95, f"Custa menos da metade do seu orçamento: categoria abaixo do que ele permite", "categoria abaixo da sua"))
         # for a driver, resale is already inside the cost per km: do not charge it twice
@@ -1414,6 +1458,8 @@ def recommend(st):
 
         cut_msgs = {full for _, full, _ in cuts}
         warn = [a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0 or a["motivo"] in cut_msgs]  # worst first
+        if orc_explicacao:  # round 15, item 5: the over-orc explanation is a warning too, so the card shows it
+            warn.append(orc_explicacao)
         if warn_ev:
             warn.append(warn_ev)
         if warn_bolso:
@@ -1571,6 +1617,8 @@ def recommend(st):
                     "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
+                    "orc_explicacao": orc_explicacao, "prazo_cabe": prazo_cabe, "parc_prazo_cabe": parc_prazo_cabe,
+                    "parc_72x": parc_72x,
                     "vd": vd_card(c, st), "frete": freight_estimate(c, st),
                     "pcd": pcd,
                     "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
