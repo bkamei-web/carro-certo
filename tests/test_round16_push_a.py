@@ -64,8 +64,7 @@ def test_irene_undocumented_models_get_zero_not_typed_pct(client):
         assert rec["vd"]["pct"] == 0.0, cid
         assert rec["vd"]["digitado"] == pytest.approx(21.5), cid
         assert rec["preco_efetivo"] == pytest.approx(rec["price"]), cid
-        assert rec["vd"]["aviso"] and "não aplica desconto" in rec["vd"]["aviso"], cid
-        assert "21,5%" in rec["vd"]["aviso"], cid
+        assert rec["vd"]["aviso"] is None, cid  # note only on chosen card + CNPJ block
     # and the #1 is the diesel she came for again, not the flex
     assert r["recs"][0]["id"] == "fiat-toro-volcano-diesel"
 
@@ -111,7 +110,7 @@ def test_valdir_ranger_kept_hilux_srv_zero(client):
     srv = _rec(r, "tyt-hilux-srv")
     assert srv["vd"]["pct"] == 0.0
     assert srv["vd"]["digitado"] == pytest.approx(23)
-    assert "não aplica desconto" in (srv["vd"]["aviso"] or "")
+    assert srv["vd"]["aviso"] is None  # note only on chosen card + CNPJ block
     assert srv["preco_efetivo"] == pytest.approx(314690)
 
 
@@ -126,6 +125,28 @@ def test_undocumented_model_never_triggers_discount_orc_explanation(client):
     assert rec["vd"]["pct"] == 0.0
     assert rec["orc_explicacao"] is not None
     assert "desconto de venda direta" not in rec["orc_explicacao"]
+
+
+def test_undocumented_warning_only_on_chosen_card(client):
+    """The 'you typed X%, no published range' note must not repeat on every card:
+    with the restore it appeared on 186 of 187 cards live (same orange sentence
+    on each). It now shows only on the chosen car's card (vd_card with car set)
+    and in the CNPJ block (vd_detail); ranking cards of undocumented models
+    show 0% with no aviso, and the rule is explained once above the list.
+    Documented-model cap warnings are untouched (per-model, still per card)."""
+    r = simulate(_payload("irene"))
+    undoc = ["fiat-toro-endurance", "fiat-toro-freedom", "gm-montana-lt",
+             "gm-montana-premier", "ford-maverick-hybrid", "gwm-poer-p30"]
+    for cid in undoc:
+        rec = _rec(r, cid)
+        assert rec["vd"]["pct"] == 0.0
+        assert rec["vd"]["aviso"] is None, (cid, rec["vd"]["aviso"])
+    # the chosen car's card (car set) still carries the note
+    chosen = _rec(r, "fiat-toro-volcano-diesel")
+    assert chosen["vd"]["pct"] == 18.0
+    assert chosen["vd"]["aviso"] and "21,5" in chosen["vd"]["aviso"]
+    # the CNPJ block still explains the chosen car's discount
+    assert r["cnpj"]["desconto_aplicado"]["aviso"]
 
 
 def test_blank_pct_still_uses_documented_midpoint():

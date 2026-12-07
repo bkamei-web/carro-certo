@@ -131,11 +131,11 @@ def test_company_purchase_direct_sale_and_lucro_real():
     assert by_id["tyt-ccross-xrx-hev"]["vd"]["documentado_max"] == 16.0
     assert by_id["tyt-ccross-xrx-hev"]["vd"]["aviso"] is None
     # the Compass still has no documented range: the typed 10% is NOT applied (round 16,
-    # item 1), so it costs the same as for a PF buyer — with the warning that no discount
-    # is applied
+    # item 1), so it costs the same as for a PF buyer — the note lives on the chosen
+    # car's card + CNPJ block, not on every ranking card
     assert by_id["jeep-compass-sport"]["own_month"] == pytest.approx(own_pf["jeep-compass-sport"])
     assert by_id["jeep-compass-sport"]["vd"]["pct"] == 0.0
-    assert "não aplica desconto" in (by_id["jeep-compass-sport"]["vd"] or {}).get("aviso") or ""
+    assert by_id["jeep-compass-sport"]["vd"]["aviso"] is None
     # the car the buyer is looking at uses the % they typed in the list too, so its card matches its own screen
     assert by_id["tyt-ccross-xre"]["own_month"] < own_pf["tyt-ccross-xre"]
     real = simulate({**base, "p": {**base["p"], "comprador": "cnpj", "regime": "real", "vd": 10}})

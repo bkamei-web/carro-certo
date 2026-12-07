@@ -486,19 +486,27 @@ def vd_detail(c, st):
 def vd_card(c, st):
     """The discount block for a ranking card: the % actually applied to this car
     (the one % of round 15, item 1 — vd_detail's pct, see vd_pct), the documented
-    range, and a warning. A model with no documented range shows 0% with the
-    'no published range' warning (round 16, item 1: the typed % is never applied
-    there). The warning shows on the card, not only in the CNPJ block:
-    always on the chosen car's card, and on every card when the buyer typed a % (each
-    card applies its own cap, so the buyer sees why their number changed). The
-    blank-% note ("you didn't type a discount, the plan uses the midpoint") only
-    shows on the chosen car's card — it is already explained once above the list."""
+    range, and a warning. A model with no documented range shows 0% (round 16,
+    item 1: the typed % is never applied there). The warning shows on the card,
+    not only in the CNPJ block: always on the chosen car's card, and on every
+    card when the buyer typed a % AND the model has a documented range (each
+    card applies its own cap, so the buyer sees why their number changed). A
+    model with NO documented range shows the 'you typed X%, no published range'
+    note only on the chosen car's card — repeating it on every card drowned the
+    list in the same sentence (Irene: 186 of 187 cards); the rule is explained
+    once above the list instead. The blank-% note ("you didn't type a discount,
+    the plan uses the midpoint") only shows on the chosen car's card too."""
     if not venda_direta(st):
         return None
     d = vd_detail(c, st)
     d["pct"] = vd_pct(c, st)
     quoted = (st.get("p") or {}).get("vd") or 0
     if st.get("car") != c["id"] and not quoted:
+        d["aviso"] = None
+    elif d["documentado_min"] is None and d["documentado_max"] is None and st.get("car") != c["id"]:
+        # No documented range: the note is explained once above the list (vdNote)
+        # and on the chosen car's card (rec_car, computed with car set) — not on
+        # every card. The card still shows 0% / "Sem desconto publicado" at list.
         d["aviso"] = None
     return d
 

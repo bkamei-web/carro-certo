@@ -240,7 +240,11 @@ def test_ranking_discount_uses_only_each_models_own_documented_range():
     assert pricing.vd_pct(tcross, st) == 0.0
     assert pricing.vd_detail(tcross, st)["digitado"] == pytest.approx(21.5)
     assert pricing.neg_price(tcross, st) == pytest.approx(tcross["price"])
-    assert "não aplica desconto" in (pricing.vd_card(tcross, st) or {}).get("aviso") or ""
+    # the note lives in vd_detail and on the chosen car's card — not on every
+    # ranking card (round 16: it repeated on 186 of 187 cards for Irene)
+    assert "não aplica desconto" in pricing.vd_detail(tcross, st)["aviso"]
+    assert pricing.vd_card(tcross, st)["aviso"] is None
+    assert "não aplica desconto" in pricing.vd_card(tcross, {**st, "car": "vw-tcross-sense"})["aviso"]
     assert pricing.vd_pct(toro, st) == 0.0  # 18% is documented for the Volcano, another version
     assert "não aplica desconto" in (pricing.vd_detail(toro, st) or {}).get("aviso") or ""
     # blank % in the ranking: the documented midpoint (or exact value), none when undocumented
