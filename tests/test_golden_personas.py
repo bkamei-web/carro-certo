@@ -488,6 +488,22 @@ def test_irene_undocumented_models_get_zero_discount(responses):
         assert (by_id[cid].get("vd") or {}).get("pct") == pytest.approx(pct), cid
 
 
+def test_irene_215_mentions_scoped_to_chosen_car(responses):
+    """Round 18, item 10 — GUARD: the "21,5" mention count in Irene's whole
+    response must not creep back unseen. It was 44 in round 15, 8 in round
+    16 and 11 in round 17: the 3 new round-17 mentions were the round-17
+    referencia rótulos on three Strada cards (the nearest published range
+    is the Endurance's 21,5% — her typed number, repeated on cards where
+    no discount applies), on top of the typed-% aviso then carried by 5
+    non-chosen documented cards. After the phase-4 scoping (aviso only on
+    the chosen car's card; a referencia equal to the typed % not shown),
+    "21,5" appears exactly 3 times: the chosen car's card, its anchor
+    copy and the CNPJ block. Any new leak anywhere in the response fails
+    this test."""
+    import json as _json
+    assert _json.dumps(responses["irene"], ensure_ascii=False).count("21,5") == 3
+
+
 def test_irene_number_one_is_volcano_diesel(responses):
     """Irene's #1 must be the Toro Volcano diesel she came for (round 14: #1).
 

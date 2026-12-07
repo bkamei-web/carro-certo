@@ -153,11 +153,19 @@ def used_instead(car, st):
                 first = int(r["first_year"] or 0) or None
                 break
     if first is None or first > 2024:  # no two-year-old car of this model exists yet (or we do not know it)
+        # Round 18, item 6b — say it plainly instead of silence / a bare
+        # "not in the table": there is no seminovo of this model in the base
+        # yet because the model is too new, and NO price is estimated for it
+        # (never invent a seminovo price). Eduardo's Yaris Cross is the case:
+        # the model has no row in used_families.csv at all, so the old text
+        # only said it was missing from a table the buyer never asked about.
         return {"disponivel": False,
-                "motivo": (f"O {car['brand']} {car['model']} chegou ao Brasil em {first}: ainda não há seminovos "
-                           "de dois anos deste modelo com preço de referência.") if first and first > 2024 else
-                          (f"Não há seminovo do {car['brand']} {car['model']} na nossa base de usados: o modelo "
-                           "não está na tabela de usados que usamos como referência.")}
+                "motivo": (f"O {car['brand']} {car['model']} chegou ao Brasil em {first}: ainda não há seminovo "
+                           "deste modelo na base — modelo novo demais para já ter seminovos de dois anos "
+                           "com preço de referência.") if first and first > 2024 else
+                          (f"Ainda não há seminovo do {car['brand']} {car['model']} na base — modelo novo demais: "
+                           "o modelo não está na tabela de usados que usamos como referência, então não "
+                           "estimamos um preço de seminovo para ele.")}
     N = int(st["c"].get("anos") or 4)
     M = pricing.market_price(car, st)
     dep = car["dep_rate"]

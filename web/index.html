@@ -509,6 +509,8 @@ function carCard(x,top){const sel=S.car===x.id,cmp=(S.comparar||[]).includes(x.i
  ${x.vd&&x.vd.aviso?`<p class="hint" style="color:var(--warn)">${esc(x.vd.aviso)}</p>`:''}
  ${x.vd&&x.vd.referencia?`<p class="hint">${esc(x.vd.referencia.rotulo)}</p>`:''}
  ${x.orc_explicacao?`<p class="hint" style="color:var(--warn)">${esc(x.orc_explicacao)}</p>`:''}
+ ${x.fora_do_teto?`<p class="hint" style="color:var(--warn)">${esc(x.fora_do_teto)}</p>`:''}
+ ${x.pcd_explicacao?`<p class="hint" style="color:var(--warn)">${esc(x.pcd_explicacao)}</p>`:''}
  ${x.frete?`<p class="hint">Frete estimado: ~${brl(x.frete.valor)} para ${esc(x.frete.regiao)} (estimativa)</p>`:''}
  ${x.assinatura?`<p class="hint">Assinatura: ${x.assinatura.oficial?`${brl(x.assinatura.mensalidade)}/mês (${esc(x.assinatura.programa)}, preço oficial${x.assinatura.franquia_km?`, franquia ${nf(x.assinatura.franquia_km)} km/mês`:''})`:`sem preço oficial — compensa até ${brl(x.assinatura.limite)}/mês`}${x.assinatura.veredito?` · ${x.assinatura.veredito==='assinar'?'assinar sai melhor':'comprar sai melhor'}`:''}</p>`:''}
  ${top?`<p class="hint">Custo para ter: ~${brl(x.own_month)}/mês</p>`:''}

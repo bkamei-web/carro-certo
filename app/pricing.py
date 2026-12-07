@@ -492,15 +492,18 @@ def vd_card(c, st):
     """The discount block for a ranking card: the % actually applied to this car
     (the one % of round 15, item 1 — vd_detail's pct, see vd_pct), the documented
     range, and a warning. A model with no documented range shows 0% (round 16,
-    item 1: the typed % is never applied there). The warning shows on the card,
-    not only in the CNPJ block: always on the chosen car's card, and on every
-    card when the buyer typed a % AND the model has a documented range (each
-    card applies its own cap, so the buyer sees why their number changed). A
-    model with NO documented range shows the 'you typed X%, no published range'
-    note only on the chosen car's card — repeating it on every card drowned the
-    list in the same sentence (Irene: 186 of 187 cards); the rule is explained
-    once above the list instead. The blank-% note ("you didn't type a discount,
-    the plan uses the midpoint") only shows on the chosen car's card too."""
+    item 1: the typed % is never applied there). The warning shows ONLY on the
+    chosen car's card — for documented and undocumented models alike — and the
+    rule is explained once above the list (the web vdNote, which carries the
+    chosen car's aviso from the CNPJ block). Round 18, item 10: the round-17
+    behaviour (aviso on every documented card) let Irene's typed "21,5" creep
+    from 8 mentions in round 16 to 11 in round 17 — 5 non-chosen documented
+    cards carried the warning (Toro Ultra, Ranger XLS/XLT, Hilux SR, Amarok)
+    and the round-17 referencia rótulos added 3 more (see below). Each card
+    still shows its own applied % / documented range as numbers; only the
+    typed-% sentence is scoped to the chosen car. The blank-% note ("you
+    didn't type a discount, the plan uses the midpoint") only shows on the
+    chosen car's card too."""
     if not venda_direta(st):
         return None
     d = vd_detail(c, st)
@@ -517,12 +520,21 @@ def vd_card(c, st):
     else:
         d["referencia"] = None
     quoted = (st.get("p") or {}).get("vd") or 0
-    if st.get("car") != c["id"] and not quoted:
-        d["aviso"] = None
-    elif d["documentado_min"] is None and d["documentado_max"] is None and st.get("car") != c["id"]:
-        # No documented range: the note is explained once above the list (vdNote)
-        # and on the chosen car's card (rec_car, computed with car set) — not on
-        # every card. The card still shows 0% / "Sem desconto publicado" at list.
+    if d["referencia"] is not None and quoted and d["referencia"].get("min") == quoted == d["referencia"].get("max"):
+        # Round 18, item 10 — the 3 NEW "21,5" mentions in round 17 were the
+        # round-17 referencia rótulos on three Strada cards (Ultra, Volcano
+        # CVT, Freedom): the nearest published range for them is the Strada
+        # Endurance's 21,5% for produtor rural — exactly the % Irene typed.
+        # On a card where NO discount is applied, a reference that repeats the
+        # buyer's own typed % reads as her discount spreading to that version,
+        # not as a reference, so it is not shown for that buyer. (Valdir's
+        # SRV reference, 9,6% against his typed 23%, is unaffected.)
+        d["referencia"] = None
+    if st.get("car") != c["id"]:
+        # Round 18, item 10 — the typed-% warning lives on the chosen car's
+        # card only (rec_car, recomputed with car set in main.simulate) plus
+        # the one explanation above the list; every other card keeps its
+        # numbers (pct / digitado / documented range) without the sentence.
         d["aviso"] = None
     return d
 
@@ -1484,6 +1496,19 @@ def recommend(st):
             orc_explicacao = (f"Passa {_brl(P - _orc)} do teto de {_brl(_orc)} que você informou, mas aparece porque "
                               f"cabe no que você pode pagar: entrada de {_brl(down)} (dinheiro + troca) e parcela de até "
                               f"{_brl(parc_max)} em até 72x, teto de {_brl(limite)}.")
+        # Round 18, item 6a — a car buried by a GENUINE affordability cut (its
+        # effective price is over BOTH the typed ceiling and the affordability
+        # ceiling limite_preco, so the "passar do orçamento" cut really fired)
+        # says why in ONE line on the card, instead of only sinking in the
+        # ranking (Eduardo's Corolla Cross XRX Hybrid: 79th, score 30, with the
+        # reason split across a parcela warning and an absorbed 0-point cut).
+        # Display only: no score, cut or price changes. Cars merely over the
+        # typed ceiling but inside what the buyer can pay keep orc_explicacao
+        # (round 15, item 5) and do NOT get this line.
+        fora_do_teto = None
+        if _orc and P > _orc and P > limite:
+            fora_do_teto = (f"Fora do teto: {_brl(P)} contra o teto de {_brl(_orc)} que você informou "
+                            f"— e acima do que cabe no seu bolso ({_brl(limite)} com a sua entrada e parcela).")
         elif _orc and c["price"] > _orc and P <= _orc and vd_pct(c, st) > 0:
             # the list price is over the cap but the discount brings the price under it: the reason
             # the car shows is the discount, not the affordability ceiling (Irene's Toro: list
@@ -1811,7 +1836,7 @@ def recommend(st):
                     "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
-                    "orc_explicacao": orc_explicacao, "prazo_cabe": prazo_cabe, "parc_prazo_cabe": parc_prazo_cabe,
+                    "orc_explicacao": orc_explicacao, "fora_do_teto": fora_do_teto, "pcd_explicacao": None, "prazo_cabe": prazo_cabe, "parc_prazo_cabe": parc_prazo_cabe,
                     "parc_72x": parc_72x,
                     "vd": vd_card(c, st), "frete": freight_estimate(c, st),
                     "pcd": pcd,
@@ -1842,6 +1867,35 @@ def recommend(st):
             _teto["warn"].append(f"Passa do teto de R$ 120 mil do ICMS para PcD: perde a isenção de ICMS"
                                  + (" e de IPVA em MG" if (p.get("uf") == "MG") else "")
                                  + "; uma versão abaixo do teto pode sair mais barata")
+    # Round 18, item 12 — DIAGNOSIS (see docs/rodada18-fase4.md): Sônia's Versa
+    # Sense is NOT scored at full price. neg_price() applies pcd_exemption()
+    # before every ranking use, so both cards are scored on the EXEMPT price
+    # (live round 17: Onix R$ 111.990 -> R$ 95.751 exempt, score 83; Versa
+    # R$ 119.990 -> R$ 103.191 exempt, score 82 — same priority_score 81; the
+    # 1-point gap is the monthly-outlay cut, −3 vs −4, because the Versa's
+    # exempt price and own_month, R$ 2.677 vs R$ 2.516, are genuinely higher).
+    # So there is no price fix to make; what was missing is the explanation.
+    # Display only: a fleet/PcD ("Sense") version that finishes within 10
+    # points of the #1 for a PcD buyer — the Versa is the classic PcD car —
+    # says on its own card why the #1 wins, with both exempt prices named.
+    if p.get("pcd") and len(out) >= 2:
+        _top = out[0]
+        for r in out[1:]:
+            _dm = r["own_month"] - _top["own_month"]
+            if (_is_fleet_version(r) and r["score"] >= _top["score"] - 10 and _dm > 0
+                    and (r.get("pcd") or {}).get("elegivel") and (_top.get("pcd") or {}).get("elegivel")):
+                if r["preco_efetivo"] > _top["preco_efetivo"] + 1:
+                    _clause = (f"ele sai por {_brl(_top['preco_efetivo'])} com isenção, contra "
+                               f"{_brl(r['preco_efetivo'])} deste, e custa {_brl(_dm)}/mês a menos para ter")
+                elif r["preco_efetivo"] < _top["preco_efetivo"] - 1:
+                    _clause = (f"mesmo com este saindo por {_brl(r['preco_efetivo'])} com isenção, contra "
+                               f"{_brl(_top['preco_efetivo'])} dele, ele custa {_brl(_dm)}/mês a menos para ter")
+                else:
+                    _clause = (f"os dois saem pelo mesmo preço com isenção ({_brl(r['preco_efetivo'])}), "
+                               f"e ele custa {_brl(_dm)}/mês a menos para ter")
+                r["pcd_explicacao"] = (
+                    f"Por que o {_top['brand']} {_top['model']} lidera para PcD: a isenção já está no preço "
+                    f"dos dois — {_clause}. Nota {r['score']} contra {_top['score']} dele.")
     # the displayed score orders the list: on equal scores the car better on the
     # buyer's top priority goes first, then the cheaper one. (A 1-2 point swap used
     # to reorder near-ties here, so a lower score could rank above a higher one.)
