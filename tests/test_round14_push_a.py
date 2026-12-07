@@ -173,9 +173,21 @@ def test_displayed_score_orders_the_list():
     st = {"p": {"uf": "MG", "reg": "capital", "orc": 200000, "parcMax": 4000, "renda": 15000,
                 "cash": 30000, "kmMes": 1200, "pessoas": 4},
           "u": {"tem": False}, "f": {"prazo": 48}}
-    recs = simulate(st)["recs"]
+    r = simulate(st)
+    recs = r["recs"]
     scores = [x["score"] for x in recs]
-    assert scores == sorted(scores, reverse=True)
+    # Round 19, item 6 (Breno's tier rule): this buyer declared R$ 200 mil
+    # and his top-scorer costs R$ 119.990 (60% of the tier) — a large tier
+    # gap, so the best car of the budget band leads BY DESIGN and the list
+    # is not score-ordered at the very top. The invariant below therefore
+    # holds from position 2 on when the rule fires (and in full when it
+    # does not); the promoted car and the Super oferta are pinned instead.
+    if r.get("faixa_orcamento"):
+        assert scores[1:] == sorted(scores[1:], reverse=True)
+        assert recs[0]["id"] == r["faixa_orcamento"]["promovido"]
+        assert any(x.get("super_oferta") for x in recs)
+    else:
+        assert scores == sorted(scores, reverse=True)
     assert all(0 < s <= 100 for s in scores)
     # the +5 "fits everything" bonus is a visible adjustment, and the arithmetic is exact
     for x in recs[:10]:
