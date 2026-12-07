@@ -266,19 +266,27 @@ def _plain(s):
     return "".join(ch for ch in unicodedata.normalize("NFD", (s or "").lower().strip()) if unicodedata.category(ch) != "Mn")
 
 
-def network(brand, uf=None, cidade=None):
+def network(brand, uf=None, cidade=None, places=False):
     """Dealer network of a brand: national size (press or manufacturer figure, dated) and, when a list by state
-    exists, how many dealers the buyer's state has and whether the buyer's city is on the list."""
+    exists, how many dealers the buyer's state has and whether the buyer's city is on the list.
+    places=True (round 20, item 3) lets the nearest-dealer block fall back to
+    Google Places for a brand whose store base is incomplete — the caller
+    passes it only for brands in the buyer's result set, never for all."""
     row = next((r for r in _rows("dealer_network.csv") if r["brand"].lower() == brand.lower()), None)
     pts = int(_num(row["points"])) if row and _num(row["points"]) else None
     if pts is not None:
         nivel = "ampla" if pts >= 400 else "media" if pts >= 200 else "menor"
     else:
         nivel = "ampla" if brand in BIG_NETWORK else "media" if brand in MID_NETWORK else "menor"
+    mp = nearest_dealer(brand, uf, cidade)
+    if places and mp["sem_dados"] and mp["motivo"] in ("base incompleta", "sem base de lojas"):
+        g = nearest_dealer_google(brand, uf, cidade)
+        if not g["sem_dados"]:
+            mp = g
     out = {"marca": brand, "nivel": nivel, "pontos": pts, "estados": int(_num(row["states"])) if row and _num(row["states"]) else None,
            "data": (row or {}).get("date") or None, "fonte": (row or {}).get("source_url") or None,
            "nota": (row or {}).get("note") or None, "uf": None,
-           "mais_proxima": nearest_dealer(brand, uf, cidade)}
+           "mais_proxima": mp}
     rows_uf = [r for r in _rows("dealer_network_uf.csv") if r["brand"].lower() == brand.lower()]
     if rows_uf and uf:
         r = next((x for x in rows_uf if x["uf"] == uf.upper()), None)
@@ -286,11 +294,37 @@ def network(brand, uf=None, cidade=None):
         out["uf"] = {"uf": uf.upper(), "pontos": int(_num(r["points"])) if r else 0, "cidades": cities,
                      "na_cidade": (_plain(cidade) in {_plain(c) for c in cities}) if cidade else None,
                      "data": rows_uf[0]["date"], "fonte": rows_uf[0]["source_url"]}
+    # Round 20, item 4 — reconcile the per-UF display with the store base
+    # (data/dealer_stores.csv), the base the nearest-dealership rule reads.
+    # The legacy list above is a patchwork of dated brand releases: for a
+    # brand with no row for the buyer's UF it read "0 pontos" — Camila's
+    # card said "Fiat 0 pontos em MG" while the base has 55 Fiat stores in
+    # MG. Two sources telling different stories on the same card. For
+    # brands whose base is COMPLETE (completa=sim) the per-UF count is now
+    # derived from the base itself — which also supersedes, with the
+    # locator data, the older release counts (Fiat AM 3->4, Citroën PE
+    # 2->5, VW PE 6->16, Renault PE 12->11). For incomplete brands the
+    # legacy count stands (BYD's rows ARE the verified locator count and
+    # its base is partial) — except a legacy ZERO with stores present in
+    # the base: the false zero is suppressed (no uf block at all) instead
+    # of reading as "no store in the state".
+    if uf:
+        cov = _dealer_coverage().get(_plain(brand))
+        stores_uf = [r for r in _dealer_stores()
+                     if _plain(r["brand"]) == _plain(brand) and r["tipo"] == "vendas"
+                     and r["uf"] == uf.upper()]
+        if cov and cov["completa"] == "sim":
+            cities = sorted({r["cidade"] for r in stores_uf})
+            out["uf"] = {"uf": uf.upper(), "pontos": len(stores_uf), "cidades": cities,
+                         "na_cidade": (_plain(cidade) in {_plain(c) for c in cities}) if cidade else None,
+                         "data": cov.get("data"), "fonte": cov.get("fonte"), "origem": "lojas"}
+        elif stores_uf and out.get("uf") and not out["uf"]["pontos"]:
+            out["uf"] = None
     return out
 
 
-def network_all(brands, uf=None, cidade=None):
-    return {b: network(b, uf, cidade) for b in brands}
+def network_all(brands, uf=None, cidade=None, places_brands=()):
+    return {b: network(b, uf, cidade, places=b in places_brands) for b in brands}
 
 
 # ---------------- nearest dealership (regra-rede-mais-proxima) ----------------
@@ -378,3 +412,59 @@ def nearest_dealer(brand, uf=None, cidade=None):
     (km, _nome), r = best
     return {"loja": r["loja"], "cidade": r["cidade"], "uf": r["uf"], "distancia_km": km,
             "fonte": r["fonte"], "data": r["data"], "sem_dados": False, "motivo": None}
+
+
+def nearest_dealer_google(brand, uf=None, cidade=None):
+    """Round 20, item 3 — Google Places fallback for brands whose store base
+    is NOT complete (dealer_stores_coverage completa=nao: Chevrolet, with
+    zero stores in the base, and the partial BYD/GWM/Caoa Chery/Kia/
+    Mitsubishi bases). The stored path above honestly returns sem_dados
+    for them — a partial base lies about which store is nearest — so no
+    distance (and no demerit) ever existed for the largest network in the
+    country. This path asks Google Places LIVE, at simulation time, through
+    the app's existing dealers_near() (24h cache in places_cache), and
+    measures the distance with the same haversine, from the same origin
+    (the municipality seat), as the stored path. Nothing from Places is
+    written to any file or base of our own (Google's terms) — the answer
+    lives only in the response and in the integration's own cache.
+    Returns the nearest_dealer shape with fonte "Google" and
+    via_google=True; sem_dados whenever the brand's base IS complete (the
+    stored path owns it), there is no buyer city, the API key is missing,
+    Places fails, or no dealer of the brand is found — the caller then
+    keeps the stored behaviour, never an invented dealer or distance."""
+    out = {"loja": None, "cidade": None, "uf": None, "distancia_km": None,
+           "fonte": None, "data": None, "sem_dados": True, "motivo": None,
+           "via_google": True}
+    if not cidade or not uf:
+        out["motivo"] = "sem cidade informada"
+        return out
+    cov = _dealer_coverage().get(_plain(brand))
+    if cov and cov["completa"] == "sim":
+        out["motivo"] = "base completa"
+        return out
+    origin = _municipios_coord().get((uf.upper(), _plain(cidade)))
+    if origin is None:
+        out["motivo"] = "sem cidade informada"
+        return out
+    from .integrations import google_places
+    res = google_places.dealers_near(brand, cidade, uf, n=3)
+    if not res or not res.get("concessionarias"):
+        out["motivo"] = "sem dados no Google"
+        return out
+    d = res["concessionarias"][0]
+    loc = d.get("location")
+    if not loc:
+        out["motivo"] = "sem dados no Google"
+        return out
+    km = int(round(_km(origin, {"latitude": loc["latitude"], "longitude": loc["longitude"]})))
+    # the dealer's city/UF ride in the formatted address ("..., Belo
+    # Horizonte - MG, 30130-002, Brasil"); without them the card cannot
+    # name where the store is, so an unparseable address is no answer.
+    import re
+    m = re.search(r",\s*([^,]+?)\s*-\s*([A-Z]{2})(?:,|\s*$)", d.get("endereco") or "")
+    if not m:
+        out["motivo"] = "sem dados no Google"
+        return out
+    return {"loja": d["nome"], "cidade": m.group(1).strip(), "uf": m.group(2),
+            "distancia_km": km, "fonte": "Google", "data": None,
+            "sem_dados": False, "motivo": None, "via_google": True}

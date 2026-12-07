@@ -193,9 +193,15 @@ def test_sonia_cards_still_flag_the_loss(client):
 
 def test_mt_network_ford(client):
     uf = extras.network("Ford", "MT", "Sorriso")["uf"]
-    assert uf["pontos"] == 5
-    assert uf["cidades"] == ["Cuiabá", "Rondonópolis", "Primavera do Leste", "Sinop", "Tangará da Serra"]
-    assert uf["na_cidade"] is False  # Sorriso has no Ford point
+    # Round 20, item 4 — documented exception: for complete-base brands the
+    # per-UF count is derived from data/dealer_stores.csv. Ford MT is 6 in
+    # the base (the locator data), not 5 — and the base HAS a Ford point in
+    # Sorriso (Disbrava, the same store the nearest-dealership rule shows
+    # Valdir at 3 km), so na_cidade flips to True: the legacy release list
+    # was missing it.
+    assert uf["pontos"] == 6
+    assert uf["cidades"] == ["Cuiabá", "Primavera do Leste", "Rondonópolis", "Sinop", "Sorriso", "Tangará da Serra"]
+    assert uf["na_cidade"] is True  # round 20: Sorriso has a Ford point in the store base
 
 
 def test_mt_network_toyota(client):
@@ -209,8 +215,8 @@ def test_mt_network_toyota(client):
 def test_valdir_comprar_sp_mt(client):
     resp = _sim(_valdir(), _u("tyt-hilux", 2019, 165000))
     local = {m["marca"]: m for m in resp["comprar_sp"]["local"]}
-    assert local["Ford"]["pontos_uf"] == 5
+    assert local["Ford"]["pontos_uf"] == 6  # round 20, item 4: store base, was 5 in the legacy list
     assert local["Toyota"]["pontos_uf"] == 15
     assert local["Toyota"]["na_cidade"] is True
-    assert resp["rede"]["Ford"]["uf"]["pontos"] == 5
+    assert resp["rede"]["Ford"]["uf"]["pontos"] == 6  # round 20, item 4: store base
     assert resp["rede"]["Toyota"]["uf"]["pontos"] == 15

@@ -62,7 +62,10 @@ def dealers_near(brand: str, cidade: str, uf: str, n: int = 3) -> dict | None:
             continue
         d = _km(center[0]["location"], p["location"]) if center and p.get("location") and center[0].get("location") else None
         out.append({"nome": name, "endereco": p.get("formattedAddress"), "nota": p.get("rating"), "avaliacoes": p.get("userRatingCount"),
-                    "distancia_km": round(d) if d is not None else None, "mapa": p.get("googleMapsUri"), "place_id": p.get("id")})
+                    "distancia_km": round(d) if d is not None else None, "mapa": p.get("googleMapsUri"), "place_id": p.get("id"),
+                    # the place's own coordinates: extras.nearest_dealer_google re-measures the
+                    # distance from the municipality seat, like the stored store base does
+                    "location": p.get("location")})
     out.sort(key=lambda x: (x["distancia_km"] if x["distancia_km"] is not None else 9999))
     return {"marca": brand, "cidade": cidade, "uf": uf, "concessionarias": out[:n], "fonte": "Google",
             "aviso": None if out else f"Nenhuma concessionária {brand} encontrada no Google perto de {cidade}."}

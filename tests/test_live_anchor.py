@@ -173,3 +173,62 @@ def test_live_paulo_tier_rule():
     rr = _simulate_live("ricardo")
     assert rr.get("faixa_orcamento") is None
     assert rr["recs"][0]["id"] == "tyt-ccross-xrx-hev"
+
+
+# ---------- Round 20 live checks ----------
+
+def test_live_rafael_cabe_no_bolso_respeita_cambio():
+    """Round 20, item 1: Rafael declared cambio auto — EVERY "Cabe no
+    bolso" suggestion must be automatic (round 19 suggested the manual
+    HB20S Comfort 1.0 MT: the filter compared trans against "MT", a
+    value no rec carries), and each suggestion must clear the adequacy
+    floor (score without the waived body-type cut >= 50)."""
+    r = _simulate_live("rafael")
+    cb = r.get("cabe_no_bolso")
+    assert cb and cb["sugestoes"], cb
+    for s in cb["sugestoes"]:
+        assert s["trans"] == "auto", (s["id"], s["trans"])
+        assert s["id"] != "hy-hb20s-comfort", s["id"]  # the manual that leaked in round 19
+        adj = (s.get("explain") or {}).get("adjustments") or []
+        sem_tipo = s["score"] - sum(a["pontos"] for a in adj
+                                    if "fora dos tipos que você pediu" in (a.get("motivo") or ""))
+        assert sem_tipo >= 50, (s["id"], s["score"], sem_tipo)
+
+
+def test_live_paulo_texto_sem_fica_em_primeiro():
+    """Round 20, item 2: after the tier promotion, the Tiggo 7 Sport's
+    explain must not claim "Fica em 1º" from 2nd place."""
+    r = _simulate_live("paulo")
+    tiggo = next(x for x in r["recs"] if x["id"] == "chery-tiggo7-sport")
+    assert "Fica em 1º" not in tiggo["explain"]["summary"], tiggo["explain"]["summary"]
+    assert tiggo.get("super_oferta"), tiggo.get("super_oferta")
+
+
+def test_live_anderson_empate_explicado():
+    """Round 20, item 6: Anderson's top is a three-way tie at ~80 (three
+    Hyundais) — the #1 card now says what broke the tie."""
+    r = _simulate_live("anderson")
+    t, s = r["recs"][0], r["recs"][1]
+    assert t["score"] == s["score"], (t["id"], t["score"], s["id"], s["score"])
+    assert "Empata em" in t["explain"]["summary"], t["explain"]["summary"]
+
+
+def test_live_camila_fiat_mg_da_base_de_lojas():
+    """Round 20, item 4: Camila's rede no longer says Fiat has 0 points
+    in MG — for complete-base brands the per-UF count comes from the
+    store base (Fiat: 55 lojas em MG)."""
+    r = _simulate_live("camila")
+    uf = r["rede"]["Fiat"]["uf"]
+    assert uf and uf["pontos"] == 55 and uf.get("origem") == "lojas", uf
+
+
+def test_live_chevrolet_mais_proxima_so_via_google():
+    """Round 20, item 3: Chevrolet has NO stored store base, so a
+    mais_proxima answer for it can only exist via Google Places — if
+    Places answers for the buyer's city, the block is Google-sourced
+    with a real distance; the stored path can never produce one."""
+    r = _simulate_live("camila")
+    mp = r["rede"]["Chevrolet"]["mais_proxima"]
+    if not mp["sem_dados"]:
+        assert mp["fonte"] == "Google", mp
+        assert mp["distancia_km"] is not None and mp["loja"], mp

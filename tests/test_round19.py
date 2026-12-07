@@ -57,7 +57,7 @@ def _rafael_recs():
         rec("hy-hb20-limited-tgdi", "Hyundai", "HB20", "hatch", 72),        # podium 3: fits
         rec("gm-onixplus-lt", "Chevrolet", "Onix Plus", "sedan", 72, parc=2100.0),  # suggestion
         rec("nis-versa-sense", "Nissan", "Versa", "sedan", 72),             # fleet version: excluded (PF)
-        rec("fiat-cronos-drive", "Fiat", "Cronos", "sedan", 60, trans="MT"),  # manual: excluded (cambio auto)
+        rec("fiat-cronos-drive", "Fiat", "Cronos", "sedan", 60, trans="manual"),  # manual: excluded (cambio auto)
         rec("fiat-strada-endurance", "Fiat", "Strada", "picape", 72),       # other body, fits: suggestion
     ]
 

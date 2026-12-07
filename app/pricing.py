@@ -1257,748 +1257,820 @@ def recommend(st):
     from . import extras as _ex
     _dealer_km = {b: _ex.nearest_dealer(b, p.get("uf"), p.get("cidade"))
                   for b in {c["brand"] for c in cat}}
-    out = []
-    _corte_bolso = {}  # round 19, item 1b: per-car wallet-cut flag, read by the post-sort pass below
-    for c, u, o in zip(cat, use, own):
-        gk = _gk(c)
-        ge = pool_own if (pool_own and c["body"] in marked) else groups[gk]["economia"]
-        lo, hi = min(ge), max(ge)
-        resale = max(0, 1 - (c["dep_rate"] - .07) / .15)
-        newcomer = c["brand"] in NEWCOMERS and c["dep_source"] != "anuncios"
-        _br = _brand_dep.get(c["brand"])  # round 16, item 7: (min, max, n) measured dep across the brand, or None
-        if newcomer:  # resale of a brand new to Brazil is a guess: half weight until real resale data exists
-            resale = .5 * resale + .5 * max(0, 1 - (median(groups[gk]["revenda"]) - .07) / .15)
-        med_e = median(ge)
-        k_e = 1.5 if p.get("app") else 2.5  # a driver's cost is his margin: keep the scale open so R$ 1,000/month still counts
-        n = {"economia": min(1.0, max(0.0, .5 + (med_e - o) / med_e * k_e)) if med_e else .5, "seguranca": c["safety"] / 5,
-             "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1)
-                       if not (p["pessoas"] > 5 and c["seats"] > 5) else
-                       min(1, .35 * {"adulto": 1, "adolescente": .75, "crianca": .45}.get(c.get("third_row"), .6)
-                           + .35 * min(1, max(0, ((c.get("trunk7_l") or 150) - 40) / 260)) + .3),
-             "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
-             "revenda": resale}
-        sp = c.get("spec") or {}
-        t_spec, s_spec = spec_score.tech(sp), spec_score.safety(sp)
-        wb_score, space_txt = spec_score.space_extra(sp)
-        pw_score, perf_txt = spec_score.performance_extra(sp, c["hp"])
-        if t_spec:  # equipment read from the official sheet replaces the 1-5 estimate
-            n["tecnologia"] = t_spec[0]
-        if wb_score is not None:
-            n["espaco"] = .75 * n["espaco"] + .25 * wb_score
-        if pw_score is not None:
-            n["desempenho"] = .5 * n["desempenho"] + .5 * pw_score
-        sr = ncap.get(c["id"])
-        if sr:  # measured crash and safety-assist results replace the catalog's 1-5 equipment rating
-            n["seguranca"] = sr["score"] / 100
-            if sr.get("stars") is not None:
-                n["seguranca"] = min(n["seguranca"], {5: 1, 4: .8, 3: .6, 2: .4, 1: .25, 0: .1}.get(sr["stars"], 1))
-                if sr["stars"] == 5:  # a recent 5-star result is the best a buyer can get
-                    n["seguranca"] = max(n["seguranca"], .92)
-        elif s_spec:
-            n["seguranca"] = s_spec[0]
-        from . import extras as _ex
-        twin = _ex.safety_twin(c)
-        if not sr:  # without a Latin NCAP result, equipment alone stays below a tested 4-5 star car
-            n["seguranca"] = min(n["seguranca"], .6 if pr.get("seguranca", 0) >= 4 else .78)
-        rep = reps.get(c["id"])
-        if rep:  # without reviews the attribute is left out and the other priorities share its weight
-            n["avaliacoes"] = rep["reputacao"] / 100
-        gk = _gk(c)
-        g, peers = groups[gk], PEER_NAME[gk]
-        pooled = pool_attr is not None and c["body"] in marked
-        # resale compares across every type the buyer marked; space and power only make sense against the same type
-        # (power too: a buyer who marked compact and mid-size SUVs compares engines across both)
-        gp = {"espaco": g["espaco"], "desempenho": g["desempenho"], "revenda": pool_attr["revenda"] if pooled else g["revenda"]}
-        typ = {k: median(v) if v else (c["hp"] if k == "desempenho" else 0) for k, v in g.items()}  # the typical rival of the same type
-        if pooled:
-            typ["revenda"] = median(gp["revenda"])
-        share = {"economia": _share_better(round(o, 2), ge, False), "espaco": _share_better(c["trunk_l"], gp["espaco"], True),
-                 "desempenho": _share_better(c["hp"], gp["desempenho"], True), "revenda": _share_better(c["dep_rate"], gp["revenda"], False)}
-        level = {k: _peer_level(share[k]) if k in RELATIVE_ATTRS else _level(n[k]) for k in n}
-        # a few percent from the typical rival is not weak nor excellent: the label needs a real difference
-        ratio = {"espaco": c["trunk_l"] / max(1, typ["espaco"]), "desempenho": c["hp"] / max(1, typ["desempenho"]),
-                 "revenda": typ["revenda"] / max(.01, c["dep_rate"])}
-        for k, r_ in ratio.items():
-            if level[k] == "fraco" and r_ >= .88:
-                level[k] = "médio"
-            elif level[k] == "ótimo" and r_ <= 1.08:
-                level[k] = "bom"
-            elif level[k] in ("bom", "ótimo") and k in ("espaco", "desempenho", "revenda") and r_ < 1.02:
-                level[k] = "médio"  # at the typical rival's level: average, not good
-        # monthly cost: a label that flips with a couple of percent (or with the holding period) is noise; weak needs ~18% above typical
-        r_e = median(ge) / max(1.0, o)
-        if level.get("economia") == "fraco" and r_e > .85:
-            level["economia"] = "médio"
-        elif level.get("economia") == "ótimo" and r_e < 1.08:
-            level["economia"] = "bom"
-        if p["pessoas"] >= 5 and c["model"] in MINICARS:  # three adults in the back of a city car ride shoulder to shoulder
-            level["espaco"] = min(level["espaco"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
-        if p["pessoas"] >= 6 and c["seats"] >= 7:  # a big family measures space by the third row, not by the boot
-            row3 = (_seven_seats().get(c["id"]) or {}).get("third_row")
-            if row3:
-                level["espaco"] = {"adulto": "ótimo", "adolescente": "bom", "criança": "médio", "crianca": "médio"}.get(row3, level["espaco"])
-        if rep:
-            level["avaliacoes"] = reviews.level(rep["reputacao"])
-            if rep["confianca"] == "baixa" or not rep.get("especialistas"):  # thin evidence: never more than "bom"
-                level["avaliacoes"] = min(level["avaliacoes"], "bom", key=["fraco", "médio", "bom", "ótimo"].index)
-            its = (rep.get("especialistas") or {}).get("itens") or []
-            import re as _re
-            pos = [_re.match(r"(\d+)º de (\d+)", i.get("nota_original") or "") for i in its]
-            if pos and all(m_ and m_.group(1) == m_.group(2) for m_ in pos):  # last in every comparison it was in
-                level["avaliacoes"] = min(level["avaliacoes"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
-            cr = rep.get("consumidores")
-            if cr and cr["nota"] < 6:  # owners' complaints badly handled ("Ruim" on Reclame Aqui)
-                level["avaliacoes"] = min(level["avaliacoes"], "fraco" if cr["nota"] < 5 else "médio", key=["fraco", "médio", "bom", "ótimo"].index)
-        if sr:
-            level["seguranca"] = "ótimo" if sr["score"] >= 85 else "bom" if sr["score"] >= 70 else "médio" if sr["score"] >= 50 else "fraco"
-            if sr.get("stars") == 5:
-                level["seguranca"] = "ótimo"
-            if sr.get("stars") is not None:  # the stars are what buyers know: never call a 0-2 star car good
-                level["seguranca"] = {5: level["seguranca"], 4: min(level["seguranca"], "bom", key=["fraco", "médio", "bom", "ótimo"].index),
-                                      3: "médio"}.get(sr["stars"], "fraco")
-        elif pr.get("seguranca", 0) >= 4:  # no recent crash test: never better than "médio" for a safety-minded buyer
-            level["seguranca"] = min(level["seguranca"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
-        if not sr and twin:  # a crash test of the same car sold abroad is a useful hint, weighed less than Latin NCAP
-            if twin["estrelas"] <= 2:
-                level["seguranca"], n["seguranca"] = "fraco", min(n["seguranca"], .3)
-            elif twin["estrelas"] == 3:
-                level["seguranca"], n["seguranca"] = "médio", min(n["seguranca"], .55)
-            elif twin["programa"] == "Latin NCAP":
-                pass
-            else:
-                level["seguranca"] = max(level["seguranca"], "bom", key=["fraco", "médio", "bom", "ótimo"].index)
-                n["seguranca"] = max(min(n["seguranca"], .78), .72)
-        # relative levels also move the score, so what the screen calls weak is what loses points
-        for k in ("espaco", "desempenho", "revenda"):
-            n[k] = .5 * n[k] + .5 * {"ótimo": 1, "bom": .75, "médio": .5, "fraco": .2}[level[k]]
-        if rep:
-            n["avaliacoes"] = min(n["avaliacoes"], {"ótimo": 1, "bom": .8, "médio": .6, "fraco": .35}[level["avaliacoes"]])
-            if not rep.get("especialistas"):  # only the brand's after-sales reputation: it says little about this car
-                n["avaliacoes"] = min(n["avaliacoes"], .7)
-        pw = {k: pr[k] * (2.0 if p.get("app") and k == "economia" else 1) for k in n}  # a driver's margin is the cost per km
-        w = sum(pw.values())
-        sc0 = sum(pw[k] * n[k] for k in n) / w if w else .5
-        P = neg_price(c, st)
-        pcd = pcd_exemption(c, st) if p.get("pcd") else None  # breakdown for the card; P already has the exemption
-        elet = c["fuel"] in ("hev", "phev", "ev")
-
-        # bonuses (added to fit) and cuts (multipliers): (factor or delta, full reason, short reason)
-        bonus = []
-        if p["uso"] == "terra" and c["body"] in ("picape", "picapem"):
-            bonus.append((.08, "Picape ajuda no uso em estrada de terra", "ser picape no uso rural"))
-        if p["uso"] == "terra" and ("4x4" in c["version"].lower() or "awd" in c["version"].lower()):
-            bonus.append((.05, "Tração 4x4: mais segura no barro e em subida de terra", "ter 4x4"))
-        ice_sib = [oo for cc, oo in zip(cat, own) if cc["brand"] == c["brand"] and cc["model"] == c["model"]
-                   and cc["fuel"] in ("ice", "diesel", "mhev")]
-        # the electrified bonus only when it does not cost more to have than the combustion version (or the typical rival)
-        cheap_enough = o <= (min(ice_sib) if ice_sib else median(ge))
-        if p["uso"] == "cidade" and elet and cheap_enough and not (c["fuel"] == "phev" and not p["recarga"]):
-            bonus.append((.05, "Eletrificado economiza mais no trânsito da cidade", "ser eletrificado na cidade"))
-        cuts = []
-        warn_ev = warn_bolso = warn_renda20 = None
-        a_run = annual_costs(c, st, P, use_quote=False)
-        run_m = (a_run["ins"] + a_run["ipva"] + a_run["fuel"] + a_run["service"]) / 12
-        down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
-        fin = max(0.0, P + st["c"].get("emplac", 0) - down)
-        i_plan = _plan_rate(c, st, _snap, _promos)  # the rate the payment step would offer, not the market average
-        lo_est = loan(fin, i_plan, int(st["f"].get("prazo") or 48), st["f"].get("tarifas") or DEFAULT_FINANCE["fees"]) if fin > 0 else None
-        parc_est = lo_est["parc"] if lo_est else 0.0  # the same loan the payment step builds: IOF and fees included
-        parc_max = p.get("parcMax") or 0
-        # Round 15, item 6b — the shortest term whose installment fits the limit (0 = cash covers it,
-        # None = no limit stated, or not even 72x fits). The #1 rule reads this: the best car whose
-        # 48x (the buyer's chosen term) fits is #1; when no near-tie car fits, #1 stays the best
-        # match and the response names the term it needs instead.
-        prazo_cabe, parc_prazo_cabe, parc_72x = None, None, None
-        if parc_max and fin > 0:
-            for _nn in (24, 36, 48, 60, 72):
-                _lp = loan(fin, i_plan, _nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
-                if _lp <= parc_max:
-                    prazo_cabe, parc_prazo_cabe = _nn, _lp
-                    break
-            parc_72x = loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
-        elif parc_max:
-            prazo_cabe, parc_prazo_cabe = 0, 0.0
-        # Round 16, item 5 — the three affordability cuts below (installment over the limit / monthly outlay over
-        # 35% of income / price over the affordability ceiling) all measure the SAME constraint, the wallet, so
-        # they are collected here and only the WORST of them (smallest factor) moves the score; the others stay
-        # visible in the explanation with 0 points and a note (see the flush after the over-limite cut).
-        afford, afford_absorbed = [], set()
-        if parc_max and parc_est > parc_max:
-            over_p = parc_est - parc_max
-            f = .4 if parc_est > parc_max * 1.3 else 1 - .5 * over_p / (parc_max * .3)
-            n_cur = int(st["f"].get("prazo") or 48)
-            fit_n = next((nn for nn in (24, 36, 48, 60, 72) if nn > n_cur and fin > 0
-                          and loan(fin, i_plan, nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"] <= parc_max), None)
-            msg = f"Parcela estimada de {_brl(parc_est)} em {n_cur}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}"
-            if over_p <= 50:  # a few reais over the limit: a note, not a broken constraint
-                afford.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
-            elif fit_n:  # Round 18, item 9 — score with the term the buyer will actually use.
-                # The 48x the buyer picked does not fit, but the shortest longer term that does
-                # (fit_n — the same term already shown as prazo_cabe) is the term he will actually
-                # sign, so the installment at THAT term fits the limit and costs no points. The
-                # 48x gap stays visible as a warning — the message still names it and the term it
-                # needs — and the cut entry is kept at factor 1.0 so the message survives into
-                # warn/why (a 0-point cut never blocks "caber em tudo": its curto is a SOFT_CUTS
-                # one). Round 15, item 6b's .90 (~8 points) read as a failing grade for a
-                # legitimate work car (Anderson's #1: 73 while its 72x, R$ 1.986, fits his
-                # R$ 2.200 limit). Buyers whose 48x already fits never reach this branch (no cut
-                # at all); buyers for whom even 72x does not fit still take the .85 / f cuts below.
-                lp = loan(fin, i_plan, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
-                afford.append((1.0, msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
-            elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
-                afford.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
-            else:
-                afford.append((f, msg, "passar da parcela que cabe"))
-        renda = p.get("renda") or 0
-        # the business, not the household, pays work fuel and service (an MEI's business and pocket are the same money)
-        work = p.get("app") or venda_direta(st)
-        bolso = parc_est + run_m - ((a_run["fuel"] + a_run["service"]) / 12 if work else 0)
-        if renda and bolso > .35 * renda and p.get("app"):  # a driver lives off the car: a note, not points
-            warn_bolso = f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {bolso / renda:.0%} da renda (sem combustível e revisões): aperta o orçamento"
-        elif renda and bolso > .35 * renda:  # parcel + running costs above ~35% of income
-            # squeezes the household; for a driver whose car costs less than the typical rival per month, the energy saved pays it
-            share_r = bolso / renda
-            afford.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
-                          if work else f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento"),
-                         "apertar o orçamento"))
-        # Round 17, item 11a — the 20% income alert Josefa asked for: a WARNING, not a cut and not a
-        # score change (the 35% bolso cut above still does the scoring). The installment the buyer
-        # would actually pay: the shortest term that fits her limit, else the smallest one (72x),
-        # else the 48x estimate when no limit was stated; cash (0) never warns.
-        if renda:
-            _parc_pagar = parc_prazo_cabe if prazo_cabe else (parc_72x if parc_max else parc_est)
-            if _parc_pagar and _parc_pagar > .20 * renda:
-                warn_renda20 = (f"A parcela de {_brl(_parc_pagar)} é {_parc_pagar / renda:.0%} da sua renda "
-                                f"— acima de 20%")
-        limite = limite_preco(st, i_plan)
-        if P > limite:
-            over = P - limite
-            f = .25 if P > limite * 1.15 else 1 - .5 * over / (limite * .15)
-            from .buy import national_price as _np_
-            base = ("pelo preço de venda direta" if venda_direta(st) and (p.get("vd") or 0) > 0 else
-                    "pelo preço nacional" if _np_(c).get("origem") == "oferta_oficial" else "pelo preço de tabela") \
-                if st["f"].get("desc") is None else "já com %g%% de desconto" % st["f"]["desc"]
-            msg = (f"Custa {_brl(over)} a mais do que você pode pagar: com a entrada de {_brl(down)} e a parcela "
-                   f"de {_brl(parc_max)} em até 72x, o teto é {_brl(limite)} (você informou {_brl(p['orc'])})"
-                   if limite > p["orc"] else
-                   f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})")
-            afford.append((f, msg, "passar do orçamento"))
-        # Round 16, item 5 (flush) — apply only the WORST affordability cut: the three all measure the wallet, so
-        # multiplying them made the list read as a failing grade (Rafael's #1: 85 base, −8 for the longer term and
-        # −13 for the budget = 64, although the recommendation was right). The others are appended with factor 1.0
-        # so they stay visible in the explanation (0 points + note) and in the warnings; a hard one that is absorbed
-        # still counts against "fits everything" (afford_hard), so a car over the ceiling never gains the +5.
-        afford_hard = False
-        if afford:
-            afford.sort(key=lambda t: t[0])
-            cuts.append(afford[0])
-            for _f, _full, _short in afford[1:]:
-                cuts.append((1.0, _full, _short))
-                afford_absorbed.add(_full)
-                afford_hard = afford_hard or _short not in SOFT_CUTS
-        # Round 15, item 5 — DECISION: keep the affordability ceiling (limite_preco = what the buyer
-        # can actually pay: cash + trade-in + what the installment limit finances over 72x), do NOT
-        # hard-cap at orc — that would re-break João (R$ 35 mil + R$ 150 mil of trade-in against a
-        # R$ 150 mil cap). But never show a car above the stated cap in silence: when P is over orc
-        # yet inside the affordability ceiling, the card says why, naming the cap and the math.
-        orc_explicacao = None
-        _orc = p.get("orc") or 0
-        if _orc and P > _orc and P <= limite:
-            orc_explicacao = (f"Passa {_brl(P - _orc)} do teto de {_brl(_orc)} que você informou, mas aparece porque "
-                              f"cabe no que você pode pagar: entrada de {_brl(down)} (dinheiro + troca) e parcela de até "
-                              f"{_brl(parc_max)} em até 72x, teto de {_brl(limite)}.")
-        # Round 18, item 6a — a car buried by a GENUINE affordability cut (its
-        # effective price is over BOTH the typed ceiling and the affordability
-        # ceiling limite_preco, so the "passar do orçamento" cut really fired)
-        # says why in ONE line on the card, instead of only sinking in the
-        # ranking (Eduardo's Corolla Cross XRX Hybrid: 79th, score 30, with the
-        # reason split across a parcela warning and an absorbed 0-point cut).
-        # Display only: no score, cut or price changes. Cars merely over the
-        # typed ceiling but inside what the buyer can pay keep orc_explicacao
-        # (round 15, item 5) and do NOT get this line.
-        fora_do_teto = None
-        if _orc and P > _orc and P > limite:
-            fora_do_teto = (f"Fora do teto: {_brl(P)} contra o teto de {_brl(_orc)} que você informou "
-                            f"— e acima do que cabe no seu bolso ({_brl(limite)} com a sua entrada e parcela).")
-        elif _orc and c["price"] > _orc and P <= _orc and vd_pct(c, st) > 0:
-            # the list price is over the cap but the discount brings the price under it: the reason
-            # the car shows is the discount, not the affordability ceiling (Irene's Toro: list
-            # R$ 220.490, 18% producer discount, effective R$ 180.802 against a R$ 200 mil cap).
-            _vd = vd_pct(c, st)
-            orc_explicacao = (f"O preço de tabela ({_brl(c['price'])}) passa {_brl(c['price'] - _orc)} do seu teto "
-                              f"de {_brl(_orc)}, mas com o desconto de venda direta ({f'{_vd:g}'.replace('.', ',')}%) "
-                              f"sai por {_brl(P)} — abaixo do teto.")
-        if p["pessoas"] > c["seats"]:
-            cuts.append((.2, f"Tem {c['seats']} lugares e você precisa de {p['pessoas']}", "ter poucos lugares"))
-        if p.get("sete_lugares") and c["seats"] < 7:
-            cuts.append((.2, "Tem 5 lugares e você precisa de 7 lugares (3ª fileira)", "ter poucos lugares"))
-        if p["corp"] and c["body"] not in p["corp"]:
-            cuts.append((.6, f"É {_body_lc(c['body'])}, fora dos tipos que você pediu ({', '.join(_body_lc(b) for b in p['corp'])})",
-                         f"ser {_body_lc(c['body'])}"))
-        if p["comb"] == "eletrificado" and not elet:
-            cuts.append((.55, "Não é híbrido nem elétrico, como você prefere", "não ser eletrificado"))
-        if p["comb"] == "flex" and (not c["flex"] or "só etanol" in c.get("version", "").lower()):
-            cuts.append((.6, "Não é flex: o motor só aceita etanol" if c["flex"] else "Não é flex, como você prefere", "não ser flex"))
-        if "só etanol" in c.get("version", "").lower() and p["comb"] != "flex":
-            # an ethanol-only car is a bad first car, a bad PcD car and a bad work car
-            # for a driver — and a worse-than-flex choice for anyone else too (round 16,
-            # item 8: Lucas and Bianca both have a trade-in, so the old "first car with
-            # no trade-in" branch never fired and the ECO sat 5th/2nd with no warning).
-            # The flex branch above already cut .6 when the buyer asked for flex, so
-            # this branch never double-counts with it.
-            if p.get("pcd"):
-                cuts.append((.6, "Motor só a etanol: com a isenção PcD, um carro que só aceita etanol limita onde você abastece e revende pior; prefira um flex",
-                             "ser só a etanol"))
-            elif p.get("app"):
-                cuts.append((.6, "Motor só a etanol: rodando no aplicativo, você não pode escolher gasolina onde o etanol está caro ou não há posto",
-                             "ser só a etanol"))
-            else:
-                cuts.append((.75, "Motor só a etanol: um flex dá mais escolha no posto e revende melhor",
-                             "ser só a etanol"))
-        if _is_fleet_version(c) and not p.get("pcd"):
-            # Round 16, item 2 — a fleet/PcD version must not lead for a retail PF
-            # buyer: the T-Cross Sense was #1 for Camila, Bianca and Eduardo, all PF
-            # without PcD, and the warning alone did not change the recommendation.
-            # The .90 cut (same order as "precisar de prazo maior") demotes without
-            # burying. PcD buyers (Sônia legitimately buys Sense) are not demoted.
-            # Round 17, item 4 — DECISION (Breno approved the round-16 list, so
-            # the change branch is implemented, not the "record as desired"
-            # branch): the demotion now also applies to CNPJ buyers whose
-            # trade-in/current car is a category above the Sense version
-            # (Paulo: Compass suvm -> T-Cross Sense; Fernanda: City sedan ->
-            # T-Cross Sense). "A category above" is the same body_rank the
-            # "categoria abaixo" cut uses: strictly higher, or the same rank
-            # with the trade-in's reference new price above the Sense version's
-            # list price (same size class, dearer car — the City's R$ 135 mil
-            # reference against the T-Cross Sense's R$ 119.990). A CNPJ buyer
-            # whose trade-in is NOT a category above (Cícero's Uno, a hatch
-            # below every Sense version) keeps the current behavior, and a
-            # CNPJ buyer with no trade-in has nothing to compare against.
-            _sense_rank = body_rank(c["body"], c["price"], c["model"])
-            _tradein_above = bool(used_rank and (_sense_rank < used_rank
-                                                 or (_sense_rank == used_rank
-                                                     and (used_ref_price or 0) > c["price"])))
-            if p.get("comprador", "pf") == "pf" or (p.get("comprador") == "cnpj" and _tradein_above):
-                if p.get("comprador") == "cnpj":
-                    cuts.append((.90, f"Versão de frota/PcD: um degrau abaixo do seu {used_tradein} — para quem compra como empresa e já roda num carro de categoria acima, as versões de varejo fazem mais sentido",
-                                 "ser versão de frota/PcD"))
+    def _run(dkm):
+        """One scoring pass over the catalog with a given brand -> nearest-dealer
+        map: the stored base's answers, or (round 20, item 3) the same map
+        enriched with Google Places distances for incomplete-base brands in
+        the result set. Everything else is identical between passes, so a
+        re-run changes only the distance cuts and their texts."""
+        out = []
+        _corte_bolso = {}  # round 19, item 1b: per-car wallet-cut flag, read by the post-sort pass below
+        for c, u, o in zip(cat, use, own):
+            gk = _gk(c)
+            ge = pool_own if (pool_own and c["body"] in marked) else groups[gk]["economia"]
+            lo, hi = min(ge), max(ge)
+            resale = max(0, 1 - (c["dep_rate"] - .07) / .15)
+            newcomer = c["brand"] in NEWCOMERS and c["dep_source"] != "anuncios"
+            _br = _brand_dep.get(c["brand"])  # round 16, item 7: (min, max, n) measured dep across the brand, or None
+            if newcomer:  # resale of a brand new to Brazil is a guess: half weight until real resale data exists
+                resale = .5 * resale + .5 * max(0, 1 - (median(groups[gk]["revenda"]) - .07) / .15)
+            med_e = median(ge)
+            k_e = 1.5 if p.get("app") else 2.5  # a driver's cost is his margin: keep the scale open so R$ 1,000/month still counts
+            n = {"economia": min(1.0, max(0.0, .5 + (med_e - o) / med_e * k_e)) if med_e else .5, "seguranca": c["safety"] / 5,
+                 "espaco": min(1, (min(c["trunk_l"], 650) - 200) / 450 * .7 + (.3 if c["seats"] > 5 else 0) + .1)
+                           if not (p["pessoas"] > 5 and c["seats"] > 5) else
+                           min(1, .35 * {"adulto": 1, "adolescente": .75, "crianca": .45}.get(c.get("third_row"), .6)
+                               + .35 * min(1, max(0, ((c.get("trunk7_l") or 150) - 40) / 260)) + .3),
+                 "tecnologia": c["tech"] / 5, "desempenho": min(1, max(0, (c["hp"] - 70) / 180)),
+                 "revenda": resale}
+            sp = c.get("spec") or {}
+            t_spec, s_spec = spec_score.tech(sp), spec_score.safety(sp)
+            wb_score, space_txt = spec_score.space_extra(sp)
+            pw_score, perf_txt = spec_score.performance_extra(sp, c["hp"])
+            if t_spec:  # equipment read from the official sheet replaces the 1-5 estimate
+                n["tecnologia"] = t_spec[0]
+            if wb_score is not None:
+                n["espaco"] = .75 * n["espaco"] + .25 * wb_score
+            if pw_score is not None:
+                n["desempenho"] = .5 * n["desempenho"] + .5 * pw_score
+            sr = ncap.get(c["id"])
+            if sr:  # measured crash and safety-assist results replace the catalog's 1-5 equipment rating
+                n["seguranca"] = sr["score"] / 100
+                if sr.get("stars") is not None:
+                    n["seguranca"] = min(n["seguranca"], {5: 1, 4: .8, 3: .6, 2: .4, 1: .25, 0: .1}.get(sr["stars"], 1))
+                    if sr["stars"] == 5:  # a recent 5-star result is the best a buyer can get
+                        n["seguranca"] = max(n["seguranca"], .92)
+            elif s_spec:
+                n["seguranca"] = s_spec[0]
+            from . import extras as _ex
+            twin = _ex.safety_twin(c)
+            if not sr:  # without a Latin NCAP result, equipment alone stays below a tested 4-5 star car
+                n["seguranca"] = min(n["seguranca"], .6 if pr.get("seguranca", 0) >= 4 else .78)
+            rep = reps.get(c["id"])
+            if rep:  # without reviews the attribute is left out and the other priorities share its weight
+                n["avaliacoes"] = rep["reputacao"] / 100
+            gk = _gk(c)
+            g, peers = groups[gk], PEER_NAME[gk]
+            pooled = pool_attr is not None and c["body"] in marked
+            # resale compares across every type the buyer marked; space and power only make sense against the same type
+            # (power too: a buyer who marked compact and mid-size SUVs compares engines across both)
+            gp = {"espaco": g["espaco"], "desempenho": g["desempenho"], "revenda": pool_attr["revenda"] if pooled else g["revenda"]}
+            typ = {k: median(v) if v else (c["hp"] if k == "desempenho" else 0) for k, v in g.items()}  # the typical rival of the same type
+            if pooled:
+                typ["revenda"] = median(gp["revenda"])
+            share = {"economia": _share_better(round(o, 2), ge, False), "espaco": _share_better(c["trunk_l"], gp["espaco"], True),
+                     "desempenho": _share_better(c["hp"], gp["desempenho"], True), "revenda": _share_better(c["dep_rate"], gp["revenda"], False)}
+            level = {k: _peer_level(share[k]) if k in RELATIVE_ATTRS else _level(n[k]) for k in n}
+            # a few percent from the typical rival is not weak nor excellent: the label needs a real difference
+            ratio = {"espaco": c["trunk_l"] / max(1, typ["espaco"]), "desempenho": c["hp"] / max(1, typ["desempenho"]),
+                     "revenda": typ["revenda"] / max(.01, c["dep_rate"])}
+            for k, r_ in ratio.items():
+                if level[k] == "fraco" and r_ >= .88:
+                    level[k] = "médio"
+                elif level[k] == "ótimo" and r_ <= 1.08:
+                    level[k] = "bom"
+                elif level[k] in ("bom", "ótimo") and k in ("espaco", "desempenho", "revenda") and r_ < 1.02:
+                    level[k] = "médio"  # at the typical rival's level: average, not good
+            # monthly cost: a label that flips with a couple of percent (or with the holding period) is noise; weak needs ~18% above typical
+            r_e = median(ge) / max(1.0, o)
+            if level.get("economia") == "fraco" and r_e > .85:
+                level["economia"] = "médio"
+            elif level.get("economia") == "ótimo" and r_e < 1.08:
+                level["economia"] = "bom"
+            if p["pessoas"] >= 5 and c["model"] in MINICARS:  # three adults in the back of a city car ride shoulder to shoulder
+                level["espaco"] = min(level["espaco"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
+            if p["pessoas"] >= 6 and c["seats"] >= 7:  # a big family measures space by the third row, not by the boot
+                row3 = (_seven_seats().get(c["id"]) or {}).get("third_row")
+                if row3:
+                    level["espaco"] = {"adulto": "ótimo", "adolescente": "bom", "criança": "médio", "crianca": "médio"}.get(row3, level["espaco"])
+            if rep:
+                level["avaliacoes"] = reviews.level(rep["reputacao"])
+                if rep["confianca"] == "baixa" or not rep.get("especialistas"):  # thin evidence: never more than "bom"
+                    level["avaliacoes"] = min(level["avaliacoes"], "bom", key=["fraco", "médio", "bom", "ótimo"].index)
+                its = (rep.get("especialistas") or {}).get("itens") or []
+                import re as _re
+                pos = [_re.match(r"(\d+)º de (\d+)", i.get("nota_original") or "") for i in its]
+                if pos and all(m_ and m_.group(1) == m_.group(2) for m_ in pos):  # last in every comparison it was in
+                    level["avaliacoes"] = min(level["avaliacoes"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
+                cr = rep.get("consumidores")
+                if cr and cr["nota"] < 6:  # owners' complaints badly handled ("Ruim" on Reclame Aqui)
+                    level["avaliacoes"] = min(level["avaliacoes"], "fraco" if cr["nota"] < 5 else "médio", key=["fraco", "médio", "bom", "ótimo"].index)
+            if sr:
+                level["seguranca"] = "ótimo" if sr["score"] >= 85 else "bom" if sr["score"] >= 70 else "médio" if sr["score"] >= 50 else "fraco"
+                if sr.get("stars") == 5:
+                    level["seguranca"] = "ótimo"
+                if sr.get("stars") is not None:  # the stars are what buyers know: never call a 0-2 star car good
+                    level["seguranca"] = {5: level["seguranca"], 4: min(level["seguranca"], "bom", key=["fraco", "médio", "bom", "ótimo"].index),
+                                          3: "médio"}.get(sr["stars"], "fraco")
+            elif pr.get("seguranca", 0) >= 4:  # no recent crash test: never better than "médio" for a safety-minded buyer
+                level["seguranca"] = min(level["seguranca"], "médio", key=["fraco", "médio", "bom", "ótimo"].index)
+            if not sr and twin:  # a crash test of the same car sold abroad is a useful hint, weighed less than Latin NCAP
+                if twin["estrelas"] <= 2:
+                    level["seguranca"], n["seguranca"] = "fraco", min(n["seguranca"], .3)
+                elif twin["estrelas"] == 3:
+                    level["seguranca"], n["seguranca"] = "médio", min(n["seguranca"], .55)
+                elif twin["programa"] == "Latin NCAP":
+                    pass
                 else:
-                    cuts.append((.90, "Versão de frota/PcD: perde pontos porque a loja pode não vendê-la no varejo para pessoa física",
-                                 "ser versão de frota/PcD"))
-        if p["comb"] == "diesel" and c["fuel"] != "diesel":
-            cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
-        if c["fuel"] == "ev" and not p["recarga"]:
-            h = charge_hours(c, p)
-            if p.get("app"):  # the hours are money for a driver: they are already in the monthly cost, not in points
-                warn_ev = (f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos; "
-                           f"a R$ 30 por hora parada, {_brl(h * 30)} de corridas perdidas já estão no custo mensal")
-            else:
-                road = p["uso"] in ("misto", "estrada")
-                short = road and (c.get("ev_range_km") or 0) < 350  # short range on the road: charging stops on every trip
-                cuts.append((max(.75 if road else .8, 1 - h / (90 if road else 120)) * (.9 if short else 1),
-                             f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos"
-                             + (", e nas viagens a recarga depende da rede da estrada" if road else "")
-                             + (f"; com {int(c.get('ev_range_km') or 0)} km de autonomia, viagens pedem paradas" if short else ""), "não ter recarga em casa"))
-        if c["fuel"] == "phev" and not p["recarga"]:
-            cuts.append((.85, "Plug-in sem tomada em casa: roda quase sempre a gasolina, e você paga pela bateria sem usar",
-                         "plug-in sem tomada"))
-        if p["cambio"] == "auto" and c["trans"] == "manual":
-            cuts.append((.35, "Câmbio manual, e você quer automático", "ter câmbio manual"))
-        if p["cambio"] == "manual" and c["trans"] == "auto":
-            cuts.append((.9, "É automático, e você prefere manual", "ser automático"))
-        if p["uso"] == "terra" and c["body"] not in ("picape", "picapem", "suv", "suvm", "suvg"):
-            cuts.append((.7, "Pouco adequado para estrada de terra (altura e suspensão)", "ser pouco adequado para terra"))
+                    level["seguranca"] = max(level["seguranca"], "bom", key=["fraco", "médio", "bom", "ótimo"].index)
+                    n["seguranca"] = max(min(n["seguranca"], .78), .72)
+            # relative levels also move the score, so what the screen calls weak is what loses points
+            for k in ("espaco", "desempenho", "revenda"):
+                n[k] = .5 * n[k] + .5 * {"ótimo": 1, "bom": .75, "médio": .5, "fraco": .2}[level[k]]
+            if rep:
+                n["avaliacoes"] = min(n["avaliacoes"], {"ótimo": 1, "bom": .8, "médio": .6, "fraco": .35}[level["avaliacoes"]])
+                if not rep.get("especialistas"):  # only the brand's after-sales reputation: it says little about this car
+                    n["avaliacoes"] = min(n["avaliacoes"], .7)
+            pw = {k: pr[k] * (2.0 if p.get("app") and k == "economia" else 1) for k in n}  # a driver's margin is the cost per km
+            w = sum(pw.values())
+            sc0 = sum(pw[k] * n[k] for k in n) / w if w else .5
+            P = neg_price(c, st)
+            pcd = pcd_exemption(c, st) if p.get("pcd") else None  # breakdown for the card; P already has the exemption
+            elet = c["fuel"] in ("hev", "phev", "ev")
 
-        if used_rank and not p.get("app") and body_rank(c["body"], c["price"], c["model"]) < used_rank:
-            # Round 15, item 10 — the cut's weight now scales with the size of the step down.
-            # Round 14's budget change widened the gate (limite_preco instead of orc), so the cut
-            # started firing where it had not: Sr. José's City (compact sedan, one class below his
-            # Corolla) lost 11 points and the Tiggo 7 took #1, although the City's own score had
-            # risen 87 -> 88. One class down inside the same family is a small compromise, so it
-            # costs ~4 points (.95, like the sibling "categoria abaixo" cut); two or more classes
-            # down (a minicar after a mid-size SUV — Marcos's EX2) keeps the full .87.
-            _gap = used_rank - body_rank(c["body"], c["price"], c["model"])
-            cuts.append((.95 if _gap <= 1 else .87, f"É {_body_lc(c['body'])}{' compacto' if c['body'] == 'sedan' else ''}, categoria abaixo do seu carro atual, e o seu orçamento permite subir", "categoria abaixo da sua"))
-        elif p["orc"] >= 150000 and P < .5 * p["orc"]:
-            cuts.append((.95, f"Custa menos da metade do seu orçamento: categoria abaixo do que ele permite", "categoria abaixo da sua"))
-        # for a driver, resale is already inside the cost per km: do not charge it twice
-        stars = sr.get("stars") if sr else (twin["estrelas"] if twin else None)
-        if pr.get("seguranca", 0) >= 4 and stars is not None and stars <= 1:  # 0-1 star crash test for a buyer who put safety first
-            cuts.append((.70, f"Teste de colisão com {stars}★: proteção ruim, e segurança é prioridade para você", "nível fraco em segurança"))
-        for k in [k for k in n if pr[k] >= 4 and level[k] == "fraco" and not (p.get("app") and k == "revenda")
-                  and not (k == "seguranca" and stars is not None and stars <= 1 and pr.get("seguranca", 0) >= 4)]:
-            cuts.append((.92, f"{ATTR_NAMES[k]}: nível fraco, e você marcou como importante", f"nível fraco em {ATTR_NAMES[k].lower()}"))
-        # Nearest-dealership rule (regra-rede-mais-proxima §2-§3): past 50 km the
-        # nearest store turns every service visit into a trip, so the score takes
-        # a graduated cut — .95 up to 100 km, .90 up to 200 km, .85 beyond (at
-        # most ~12 points: distance never dominates price or installment). It
-        # fires only for brands whose store base is complete (nearest_dealer
-        # returns sem_dados otherwise), it is a separate pocket from the wallet
-        # cuts (not absorbed by the round-16 worst-pocket rule), and its curto is
-        # in SOFT_CUTS — a far store is not a failure of fit, so the cut never
-        # takes the +5 "cabe em tudo" bonus away.
-        _nd = _dealer_km.get(c["brand"]) or {}
-        if not _nd.get("sem_dados") and _nd.get("distancia_km") is not None:
-            _df = _ex.dealer_distance_factor(_nd["distancia_km"])
-            if _df < 1.0:
-                cuts.append((_df, f"A concessionária {c['brand']} mais próxima fica a {_nd['distancia_km']} km ({_nd['cidade']}/{_nd['uf']})", "concessionária longe"))
-        sc = min(1.0, sc0 + sum(b[0] for b in bonus))
-        base0 = 100 * max(0, sc0) ** .6
-        cur = 100 * max(0, sc) ** .6
-        adj = [{"motivo": b[1], "curto": b[2], "pontos": None} for b in bonus]
-        if bonus:
-            adj[0]["pontos"] = cur - base0  # bonuses reported together on the first line
-        for f, full, short in cuts:
-            nxt = cur * f
-            absorbed = full in afford_absorbed  # round 16, item 5: same wallet, already counted — visible, not multiplied
-            adj.append({"motivo": full + (" (não soma na nota: só o maior corte de bolso pesa)" if absorbed else ""),
-                        "curto": short, "pontos": nxt - cur, "orig": full})
-            cur = nxt
-        score = round(cur)
-        base = round(base0)
-        fits_all = not any(a["pontos"] < 0 and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco")
-                           for a in adj if a["pontos"] is not None) and not afford_hard
-        if fits_all:  # the "fits everything" bonus used to live only in the sort key, so the
-            # displayed score did not order the list: fold it into the score, visibly.
-            adj.append({"motivo": "Cabe em tudo que você pediu (orçamento, parcela, lugares e tipo)",
-                        "curto": "caber em tudo", "pontos": 5})
-            score = min(100, score + 5)
-        shown = [a for a in adj if a["pontos"] is not None]
-        for a in shown:
-            a["pontos"] = round(a["pontos"])
-        if shown:  # keep the arithmetic exact after rounding
-            shown[-1]["pontos"] += score - base - sum(a["pontos"] for a in shown)
-        adj = [a for a in adj if a["pontos"] is not None]
-
-        cut_msgs = {full for _, full, _ in cuts}
-        warn = [a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0 or a.get("orig", a["motivo"]) in cut_msgs]  # worst first
-        if orc_explicacao:  # round 15, item 5: the over-orc explanation is a warning too, so the card shows it
-            warn.append(orc_explicacao)
-        if warn_ev:
-            warn.append(warn_ev)
-        if warn_bolso:
-            warn.insert(0, warn_bolso)
-        if warn_renda20:  # round 17, item 11a: right behind the 35% outlay warning
-            warn.insert(1 if warn_bolso else 0, warn_renda20)
-        if pcd and not pcd["elegivel"]:  # above the IPI/ICMS ceilings: the buyer pays full price
-            warn.append(pcd["motivo"] + "; sem isenção de IPI/ICMS")
-        if c["fuel"] == "ev" and p["kmMes"] > 2500:
-            warn.append("Rodagem alta: recarga quase todo dia" if p["uso"] == "cidade" else "Rodagem alta: planeje paradas de recarga em viagens")
-        if c["brand"] in NEWCOMERS:
-            warn.append("Marca recente no Brasil: rede de concessionárias ainda em formação"
-                        + ("" if c["dep_source"] in ("anuncios", "estudo") else " e revenda ainda sem histórico"))
-        if c["dep_rate"] >= .17:
-            warn.append(f"Desvaloriza mais rápido que a média: cerca de {c['dep_rate']:.0%} ao ano"
-                        + (" (estimativa, sem histórico de revenda)" if c["dep_source"] == "estimativa" else
-                           " (estimativa combinada com estudo de revenda da imprensa)" if c["dep_source"] == "estudo" else "")
-                        + (f"; na {c['brand']}, de {_pct1(_br[0])} a {_pct1(_br[1])} ao ano conforme o modelo (medido em anúncios)" if _br else ""))
-        if p["pessoas"] > 5 and c["seats"] > 5 and c.get("third_row") == "crianca":
-            warn.append("3ª fileira serve só para crianças, segundo testes da imprensa")
-        if p.get("app") and (c["model"] in UBER_COMFORT_OUT or f"{c['brand']} {c['model']}" in UBER_COMFORT_OUT):
-            warn.append("Fora da lista do Uber Comfort em 2026: só roda como UberX")
-        if p["pessoas"] >= 5 and c["model"] in MINICARS:
-            warn.append("Banco traseiro estreito: três adultos atrás vão apertados")
-        if "só etanol" in c.get("version", "").lower():
-            warn.append("Motor só a etanol: não aceita gasolina; em viagem, confira se há etanol no caminho")
-        if _is_fleet_version(c) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
-            warn.append("Versão de frota/PcD: a loja pode não vender no varejo para pessoa física — confirme antes de contar com esse preço")
-        from . import extras as _eqx
-        eq = _eqx.equipment(c["id"])
-        if eq and eq["aeb"] is False and pr.get("seguranca", 0) >= 4:
-            warn.append("Esta versão não tem frenagem automática de emergência; as versões acima costumam ter")
-        if c["ins_factor"] >= 1.2:
-            warn.append("Modelo visado ou caro de reparar: seguro acima da média")
-        if rep and rep["consumidores"] and rep["consumidores"]["reputacao"] in ("Ruim", "Não recomendada"):
-            cr = rep["consumidores"]
-            warn.append(f"Pós-venda da {c['brand']} mal avaliado pelos consumidores ({cr['fonte']}: "
-                        f"{cr['nota']:.1f}".replace(".", ",") + f", {cr['reputacao']})")
-        if sr and sr.get("stars") is not None and sr["stars"] <= 2 and pr.get("seguranca", 0) >= 4:
-            warn.append(f"Latin NCAP: só {sr['stars']} estrela{'s' if sr['stars'] != 1 else ''}, e você marcou segurança como importante"
-                        + (" (unidade testada feita na Tailândia; a versão brasileira tem mais itens de segurança)" if (c["brand"], c["model"]) in SAFETY_CAVEAT else ""))
-        if sr and sr["adult_pct"] < 50:
-            warn.append(f"Latin NCAP: proteção a adultos de só {sr['adult_pct']:.0f}% na versão mais básica testada")
-        rc = recalls.get(c["id"])
-        if rc:
-            warn.append(f"{len(rc)} recall{'s' if len(rc) > 1 else ''} nos últimos 3 anos (o mais recente em "
-                        f"{date.fromisoformat(rc[0]['started_on']):%m/%Y}): confira se a unidade foi atendida")
-
-
-        _brand_txt = ""
-        if _br:  # round 16, item 7: the brand range answers "how much does a BYD depreciate in 4 years" —
-            # the range is the min–max annual loss across the brand's measured models, and the 4-year loss
-            # compounds it: 1 − (1 − rate)⁴. Live, BYD measures 10,3% (Dolphin) to 18,3% (Shark), i.e. 35–55% in 4 years.
-            _lo, _hi, _ = _br
-            _brand_txt = (f"; na {c['brand']}, de {_pct1(_lo)} a {_pct1(_hi)} ao ano conforme o modelo "
-                          f"(medido em anúncios) — em 4 anos, perde de {1 - (1 - _lo) ** 4:.0%} "
-                          f"a {1 - (1 - _hi) ** 4:.0%} do valor")
-        cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
-        _peer = _revenda_peers.get(c["id"])
-        _peer_txt = ""
-        if _peer:  # round 17, item 9: name the rival's measured loss, so "does the Tera lose more than the T-Cross?"
-            # is answered on the card instead of across two cards
-            _peer_txt = (f"; desvaloriza {'mais' if c['dep_rate'] > _peer['dep_rate'] else 'menos'} que o "
-                         f"{_revenda_peer_name(_peer)} ({_pct1(_peer['dep_rate'])}/a)")
-        ecopeers = pool_txt if (pool_own and c["body"] in marked) else peers
-        detail = {"economia": f"~{_brl(o)}/mês para ter o carro, somando perda de valor, rendimento do dinheiro, seguro, IPVA, "
-                              f"energia e revisões{', já descontado o IR/CSLL' if lucro_real(st) else ''} "
-                              f"(típico {ecopeers}: {_brl(median(ge))})",
-                  "seguranca": (f"Latin NCAP{' ' + str(sr['stars']) + ' estrela' + ('s' if sr['stars'] != 1 else '') if sr.get('stars') is not None else ''}: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
-                                f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)"
-                                + (f"; {SAFETY_CAVEAT[(c['brand'], c['model'])]}" if (c["brand"], c["model"]) in SAFETY_CAVEAT else "")) if sr else
-                               s_spec[1] if s_spec else (f"{twin['programa']} {twin['estrelas']}★ ({twin['ano']}) "
-                                                         + ("na ficha do HB20, que cita hatch e sedã" if twin["programa"] == "Latin NCAP"
-                                                            else f"para {twin['gemeo'].split(' (')[0]}, vendido em outro mercado")
-                                                         if twin else "sem teste Latin NCAP recente") + "; " + (
-                               "airbags completos e frenagem automática" if c["safety"] >= 5 else
-                               "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
-                               "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança"),
-                  "espaco": (f"{c['seats']} lugares, " if c["body"] not in ("picape", "picapem") else "")
-                            + f"{cargo} de {c['trunk_l']} L{space_txt} (típico {peers}: {typ['espaco']:.0f} L)"
-                            + (f"; com os 7 lugares em uso, {c['trunk7_l']} L" if c.get("trunk7_l") and c["seats"] > 5 else "")
-                            + (f"; 3ª fileira para {'adultos' if c['third_row'] == 'adulto' else 'adolescentes' if c['third_row'] == 'adolescente' else 'crianças'} (testes da imprensa)"
-                               if c.get("third_row") and c["seats"] > 5 else ""),
-                  "tecnologia": t_spec[1] if t_spec else
-                                {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples")
-                                + " (estimativa)",
-                  "desempenho": f"{c['hp']} cv{perf_txt} (típico {peers}: {typ['desempenho']:.0f} cv)",
-                  "revenda": f"perde cerca de {_pct1(c['dep_rate'])} do valor por ano (típico {peers}: {_pct1(typ['revenda'])}; "
-                             + (f"medido em {c['dep_n']} anúncios de seminovos)" if c["dep_source"] == "anuncios" else
-                                f"média da estimativa com um estudo da imprensa: {c['dep_study']['ret']:.0%} do preço de novo após {c['dep_study']['months']:.0f} meses)"
-                                if c["dep_source"] == "estudo" else
-                                "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)") + _brand_txt + _peer_txt,
-                  "avaliacoes": reviews.describe(rep) if rep else None}
-        attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
-                  "comparado_com": (ecopeers.replace("dos ", "").replace("das ", "") if k == "economia" else PEER_NAME[gk][4:])
-                                   if k in RELATIVE_ATTRS and not (k != "economia" and pooled) else (peers[4:] if k in RELATIVE_ATTRS else "escala absoluta")}
-                 for k in sorted(n, key=lambda k: -pr[k]) if pr[k] > 0]
-        if pr.get("avaliacoes", 0) > 0 and "avaliacoes" not in n:  # say so instead of silently dropping the buyer's weight
-            attrs.append({"nome": ATTR_NAMES["avaliacoes"], "nivel": "sem dados", "peso": pr["avaliacoes"], "comparado_com": "",
-                          "detalhe": "ainda não há avaliações de consumidores nem de imprensa para este modelo; o peso foi dividido entre as outras prioridades"})
-        rank = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
-        why = [f"{ATTR_NAMES[k]} ({level[k]}): {detail[k]}"
-               for k in sorted([k for k in n if pr[k] > 0 and rank[level[k]] >= 2],
-                               key=lambda k: (-pr[k] * rank[level[k]], -pr[k]))[:3]]
-        # Round 16, item 6 — a buyer who needs 7 seats asks first about the third row: who fits there and how much
-        # boot is left with all seats up. The space attribute already carries it in its detail, but it only reaches
-        # the card's "porquê" when space scores "bom" or better (Renata's Spin is "médio", so the answer never showed).
-        # Name the verdict outright, first. The trigger is needing 7 seats (sete_lugares, or 6+ people): Renata has
-        # 5 people + sete_lugares, so "pessoas >= 6" alone would miss her.
-        if (p.get("sete_lugares") or p["pessoas"] >= 6) and c["seats"] >= 7 and c.get("third_row"):
-            _who = {"adulto": "adultos", "adolescente": "adolescentes"}.get(c["third_row"], "crianças")
-            _row3 = (f"3ª fileira: serve para {_who}"
-                     + (f", com {c['trunk7_l']} L de porta-malas com os 7 lugares em uso" if c.get("trunk7_l") else "")
-                     + " (testes da imprensa)")
-            if not any("3ª fileira" in w for w in why[:3]):
-                why.insert(0, _row3)
-        fc = fuel_cost(c, p, st["c"])
-        if c["flex"] and fc["source"].startswith("etanol"):
-            why.append("Flex: hoje o etanol compensa")
-        selos = []  # short facts that must not be cut from the card
-        if p["uf"] == "SP" and p["reg"] == "capital" and c["fuel"] in ("ev", "phev", "hev"):
-            selos.append("Livre do rodízio em SP até 2030")
-        elif p["uf"] == "SP" and p["reg"] == "capital":
-            selos.append("Entra no rodízio de SP: 1 dia útil por semana no horário de pico")
-        if (p.get("idade") or 0) >= 60:
-            selos.append("Banco alto: fácil de entrar e sair" if c["body"] in ("suv", "suvm", "suvg", "minivan", "picape", "picapem")
-                         else "Banco baixo: exige mais para entrar e sair")
-        if p.get("app"):
-            if c["model"] in UBER_COMFORT_2027_OUT or c["model"].split()[0] in UBER_COMFORT_2027_OUT:
-                selos.append("Sai do Uber Comfort em 11/01/2027: depois roda como UberX/99Pop")
-            elif c["model"] in UBER_COMFORT_IN:
-                selos.append("Aceito no Uber Comfort (modelo 2023 ou mais novo)")
-            else:  # only models on the Comfort list qualify: the rest run as UberX/99Pop, with lower fares
-                selos.append("Fora do Uber Comfort: roda como UberX/99Pop")
-        if not sr and twin:
-            selos.append(f"{twin['programa']} {twin['estrelas']}★ ({twin['ano']}) " + ("na ficha do HB20 (hatch e sedã)" if twin["programa"] == "Latin NCAP"
-                                                                                   else "na versão de outro mercado"))
-            if twin["estrelas"] <= 2:
-                warn.append(f"Sem Latin NCAP; o mesmo carro vendido como {twin['gemeo'].split(' (')[0]} teve só {twin['estrelas']} estrela no {twin['programa']} ({twin['ano']})")
-        elif not sr:
-            selos.append("Sem teste Latin NCAP recente")
-        if elet:
-            selos.append("Bateria com garantia de 8 anos")
-        if pcd and pcd["elegivel"]:
-            if pcd.get("icms") == "nao":
-                selos.append("Isenção PcD só de IPI (estimativa)")
-                # Round 17, item 11c — the ceiling reason is stated ONCE, on the
-                # highest-ranked car above it (see after the sort below): repeating
-                # it on every card put "R$ 120 mil" 99 times in Sônia's response.
-            else:
-                selos.append("Isenção PcD: sem IPI e ICMS (estimativa)")
-        if elet and not any("carregar" in x for x in warn) and (c["fuel"] == "hev" or p["recarga"]):
-            why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada de casa",
-                        "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
-
-        losses = [a for a in adj if a["pontos"] < 0]
-        gains = [a for a in adj if a["pontos"] > 0]
-        weak = [ATTR_NAMES[k].lower() for k in n if pr[k] >= 3 and level[k] == "fraco"]
-        top_k = max(n, key=lambda k: pr[k])
-        mid_top = ATTR_NAMES[top_k].lower() if pr[top_k] >= 5 and level[top_k] == "médio" else None
-        if not losses:
-            summary = (f"Nota {score}: {fit_label(score).lower()} pelas suas prioridades"
-                       + (f", com bônus por {gains[0]['curto']}." if gains else
-                          "." if weak or mid_top else ", sem nenhum ponto de conflito."))
-            if weak:
-                summary += f" Atenção: nível fraco em {' e '.join(weak)}."
-            if mid_top:
-                summary += f" {mid_top.capitalize()}, sua maior prioridade, fica só em médio" + (
-                    ": sem teste Latin NCAP recente." if top_k == "seguranca" and not sr and not twin else ".")
-        else:
-            parts = [f"{abs(a['pontos'])} por {a['curto']}" for a in losses]
-            summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "
-                       + (", ".join(parts[:-1]) + " e " + parts[-1] if len(parts) > 1 else parts[0]) + ".")
-        # Round 19, item 1 — display only (no score, cut or order changes):
-        # (a) a car that fits NO term within the buyer's installment limit says
-        # so on its own card. Rafael's #2 (Tracker, 68) fits nothing — 72x is
-        # R$ 2.232 against his R$ 2.200 limit — and until now the reason lived
-        # only in the destravar block, so the card read as if the car were
-        # simply available. Same pattern as fora_do_teto (round 18, item 6a).
-        # "Fits no term" is exactly: a limit was stated, there is something to
-        # finance, and prazo_cabe stayed None (parc_72x is always set in that
-        # branch; prazo_cabe == 0 means cash covers it and never lands here).
-        nao_cabe = None
-        if parc_max and fin > 0 and prazo_cabe is None:
-            nao_cabe = (f"Não cabe em nenhum prazo no seu limite de {_brl(parc_max)}: "
-                        f"nem em 72x, a parcela seria {_brl(parc_72x)}.")
-        # (b) the wallet flag for the #1 budget context (post-sort pass below):
-        # the monthly-outlay cuts — outlay over ~35% of income, installment at
-        # the limit, installment needing a longer term. The price-ceiling cut
-        # ("passar do orçamento") is NOT here: orc_explicacao already explains
-        # that case on the card. A 0-point entry (round 18, item 9: the term
-        # the buyer will actually use fits) does not count — pontos < 0 only.
-        _corte_bolso[c["id"]] = any(a["pontos"] < 0 and a["curto"] in (
-            "apertar o orçamento", "parcela no limite", "precisar de prazo maior") for a in adj)
-        out.append({"id": c["id"], "brand": c["brand"], "model": c["model"], "version": c["version"], "body": c["body"],
-                    "body_label": "Picape intermediária" if _gk(c) == "picapei" else "Sedã médio" if _gk(c) == "sedanm" else BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
-                    "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
-                    "carga_kg": (_ex.payload(c) or {}).get("kg"),
-                    "trunk7": (_seven_seats().get(c["id"]) or {}).get("trunk7"), "third_row": (_seven_seats().get(c["id"]) or {}).get("third_row"),
-                    "brand_origin": c["brand_origin"], "consumption": fc["label"],
-                    "consumption_source": c.get("consumption_source", "estimate"),
-                    "spec": {k: v["value"] for k, v in (c.get("spec") or {}).items()},
-                    "spec_source": next((v["source"] for v in (c.get("spec") or {}).values()), None),
-                    "safety_test": {"source": "Latin NCAP", "score": sr["score"], "stars": sr.get("stars"), "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
-                                    "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
-                    "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
-                    "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
-                    "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
-                    "orc_explicacao": orc_explicacao, "fora_do_teto": fora_do_teto, "nao_cabe": nao_cabe, "pcd_explicacao": None, "prazo_cabe": prazo_cabe, "parc_prazo_cabe": parc_prazo_cabe,
-                    "parc_72x": parc_72x,
-                    "vd": vd_card(c, st), "frete": freight_estimate(c, st),
-                    "pcd": pcd,
-                    "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
-                    "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": fits_all,
-                    "motivo_fora": next((a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0
-                                         and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco")), None),
-                    "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
-                    "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
-                                "attributes": attrs}})
-    # on a near tie, a car that fits everything goes ahead of one that breaks a limit
-    # ties: the car better on the buyer's top priority first, then the cheaper one
-    # (the score already includes the +5 "fits everything" bonus, so the list is
-    # ordered by the score the buyer sees)
-    top_k = max(pr, key=lambda k: pr[k]) if pr else None
-    lv = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
-    def top_level(x):
-        a = next((a for a in x["explain"]["attributes"] if a["nome"] == ATTR_NAMES.get(top_k)), None)
-        return lv.get(a["nivel"], 1) if a else 1
-    out = sorted(out, key=lambda x: (-x["score"], -top_level(x), x["own_month"]))
-    # Round 19, item 1b — the #1 card carries the budget context when a wallet
-    # cut is what holds its score down (Rafael's Onix Turbo AT, 70: the −14
-    # "apertar o orçamento" cut made 70 read as a bad car; it is the best car
-    # that fits his budget). Only when the #1 DOES fit some term — a #1 that
-    # fits nothing already carries nao_cabe and the destravar block. Display
-    # only: no score is renormalized and the order does not change.
-    if out and _corte_bolso.get(out[0]["id"]) and out[0].get("prazo_cabe") is not None:
-        _f = out[0]
-        if _f["prazo_cabe"] == 0:
-            _f["orc_contexto"] = ("É o carro de maior nota que cabe no seu bolso: com a sua entrada, "
-                                  "ele sai à vista, sem parcela. A nota pesa o aperto no orçamento "
-                                  "(parcela e custos), não a qualidade do carro.")
-        else:
-            _f["orc_contexto"] = (f"É o carro de maior nota que cabe no seu bolso: {_f['prazo_cabe']}x de "
-                                  f"{_brl(_f.get('parc_prazo_cabe'))}, dentro do seu limite de {_brl(parc_max)}. "
-                                  f"A nota pesa o aperto no orçamento (parcela e custos), não a qualidade do carro.")
-    # Round 17, item 11c — the R$ 120 mil PcD ceiling, stated once: the highest-ranked car above
-    # it carries the reason; every affected card still flags the loss with its selo
-    # ("Isenção PcD só de IPI") and its pcd.icms field, and the pcd_guia states the ceiling too.
-    if p.get("pcd"):
-        _teto = next((r for r in out if (r.get("pcd") or {}).get("elegivel")
-                      and (r.get("pcd") or {}).get("icms") == "nao"), None)
-        if _teto is not None:
-            _teto["warn"].append(f"Passa do teto de R$ 120 mil do ICMS para PcD: perde a isenção de ICMS"
-                                 + (" e de IPVA em MG" if (p.get("uf") == "MG") else "")
-                                 + "; uma versão abaixo do teto pode sair mais barata")
-    # Round 18, item 12 — DIAGNOSIS (see docs/rodada18-fase4.md): Sônia's Versa
-    # Sense is NOT scored at full price. neg_price() applies pcd_exemption()
-    # before every ranking use, so both cards are scored on the EXEMPT price
-    # (live round 17: Onix R$ 111.990 -> R$ 95.751 exempt, score 83; Versa
-    # R$ 119.990 -> R$ 103.191 exempt, score 82 — same priority_score 81; the
-    # 1-point gap is the monthly-outlay cut, −3 vs −4, because the Versa's
-    # exempt price and own_month, R$ 2.677 vs R$ 2.516, are genuinely higher).
-    # So there is no price fix to make; what was missing is the explanation.
-    # Display only: a fleet/PcD ("Sense") version that finishes within 10
-    # points of the #1 for a PcD buyer — the Versa is the classic PcD car —
-    # says on its own card why the #1 wins, with both exempt prices named.
-    if p.get("pcd") and len(out) >= 2:
-        _top = out[0]
-        for r in out[1:]:
-            _dm = r["own_month"] - _top["own_month"]
-            if (_is_fleet_version(r) and r["score"] >= _top["score"] - 10 and _dm > 0
-                    and (r.get("pcd") or {}).get("elegivel") and (_top.get("pcd") or {}).get("elegivel")):
-                if r["preco_efetivo"] > _top["preco_efetivo"] + 1:
-                    _clause = (f"ele sai por {_brl(_top['preco_efetivo'])} com isenção, contra "
-                               f"{_brl(r['preco_efetivo'])} deste, e custa {_brl(_dm)}/mês a menos para ter")
-                elif r["preco_efetivo"] < _top["preco_efetivo"] - 1:
-                    _clause = (f"mesmo com este saindo por {_brl(r['preco_efetivo'])} com isenção, contra "
-                               f"{_brl(_top['preco_efetivo'])} dele, ele custa {_brl(_dm)}/mês a menos para ter")
+            # bonuses (added to fit) and cuts (multipliers): (factor or delta, full reason, short reason)
+            bonus = []
+            if p["uso"] == "terra" and c["body"] in ("picape", "picapem"):
+                bonus.append((.08, "Picape ajuda no uso em estrada de terra", "ser picape no uso rural"))
+            if p["uso"] == "terra" and ("4x4" in c["version"].lower() or "awd" in c["version"].lower()):
+                bonus.append((.05, "Tração 4x4: mais segura no barro e em subida de terra", "ter 4x4"))
+            ice_sib = [oo for cc, oo in zip(cat, own) if cc["brand"] == c["brand"] and cc["model"] == c["model"]
+                       and cc["fuel"] in ("ice", "diesel", "mhev")]
+            # the electrified bonus only when it does not cost more to have than the combustion version (or the typical rival)
+            cheap_enough = o <= (min(ice_sib) if ice_sib else median(ge))
+            if p["uso"] == "cidade" and elet and cheap_enough and not (c["fuel"] == "phev" and not p["recarga"]):
+                bonus.append((.05, "Eletrificado economiza mais no trânsito da cidade", "ser eletrificado na cidade"))
+            cuts = []
+            warn_ev = warn_bolso = warn_renda20 = None
+            a_run = annual_costs(c, st, P, use_quote=False)
+            run_m = (a_run["ins"] + a_run["ipva"] + a_run["fuel"] + a_run["service"]) / 12
+            down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
+            fin = max(0.0, P + st["c"].get("emplac", 0) - down)
+            i_plan = _plan_rate(c, st, _snap, _promos)  # the rate the payment step would offer, not the market average
+            lo_est = loan(fin, i_plan, int(st["f"].get("prazo") or 48), st["f"].get("tarifas") or DEFAULT_FINANCE["fees"]) if fin > 0 else None
+            parc_est = lo_est["parc"] if lo_est else 0.0  # the same loan the payment step builds: IOF and fees included
+            parc_max = p.get("parcMax") or 0
+            # Round 15, item 6b — the shortest term whose installment fits the limit (0 = cash covers it,
+            # None = no limit stated, or not even 72x fits). The #1 rule reads this: the best car whose
+            # 48x (the buyer's chosen term) fits is #1; when no near-tie car fits, #1 stays the best
+            # match and the response names the term it needs instead.
+            prazo_cabe, parc_prazo_cabe, parc_72x = None, None, None
+            if parc_max and fin > 0:
+                for _nn in (24, 36, 48, 60, 72):
+                    _lp = loan(fin, i_plan, _nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
+                    if _lp <= parc_max:
+                        prazo_cabe, parc_prazo_cabe = _nn, _lp
+                        break
+                parc_72x = loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
+            elif parc_max:
+                prazo_cabe, parc_prazo_cabe = 0, 0.0
+            # Round 16, item 5 — the three affordability cuts below (installment over the limit / monthly outlay over
+            # 35% of income / price over the affordability ceiling) all measure the SAME constraint, the wallet, so
+            # they are collected here and only the WORST of them (smallest factor) moves the score; the others stay
+            # visible in the explanation with 0 points and a note (see the flush after the over-limite cut).
+            afford, afford_absorbed = [], set()
+            if parc_max and parc_est > parc_max:
+                over_p = parc_est - parc_max
+                f = .4 if parc_est > parc_max * 1.3 else 1 - .5 * over_p / (parc_max * .3)
+                n_cur = int(st["f"].get("prazo") or 48)
+                fit_n = next((nn for nn in (24, 36, 48, 60, 72) if nn > n_cur and fin > 0
+                              and loan(fin, i_plan, nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"] <= parc_max), None)
+                msg = f"Parcela estimada de {_brl(parc_est)} em {n_cur}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}"
+                if over_p <= 50:  # a few reais over the limit: a note, not a broken constraint
+                    afford.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
+                elif fit_n:  # Round 18, item 9 — score with the term the buyer will actually use.
+                    # The 48x the buyer picked does not fit, but the shortest longer term that does
+                    # (fit_n — the same term already shown as prazo_cabe) is the term he will actually
+                    # sign, so the installment at THAT term fits the limit and costs no points. The
+                    # 48x gap stays visible as a warning — the message still names it and the term it
+                    # needs — and the cut entry is kept at factor 1.0 so the message survives into
+                    # warn/why (a 0-point cut never blocks "caber em tudo": its curto is a SOFT_CUTS
+                    # one). Round 15, item 6b's .90 (~8 points) read as a failing grade for a
+                    # legitimate work car (Anderson's #1: 73 while its 72x, R$ 1.986, fits his
+                    # R$ 2.200 limit). Buyers whose 48x already fits never reach this branch (no cut
+                    # at all); buyers for whom even 72x does not fit still take the .85 / f cuts below.
+                    lp = loan(fin, i_plan, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
+                    afford.append((1.0, msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
+                elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
+                    afford.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
                 else:
-                    _clause = (f"os dois saem pelo mesmo preço com isenção ({_brl(r['preco_efetivo'])}), "
-                               f"e ele custa {_brl(_dm)}/mês a menos para ter")
-                r["pcd_explicacao"] = (
-                    f"Por que o {_top['brand']} {_top['model']} lidera para PcD: a isenção já está no preço "
-                    f"dos dois — {_clause}. Nota {r['score']} contra {_top['score']} dele.")
-    # the displayed score orders the list: on equal scores the car better on the
-    # buyer's top priority goes first, then the cheaper one. (A 1-2 point swap used
-    # to reorder near-ties here, so a lower score could rank above a higher one.)
-    # Round 17, item 5, branch (a) — when the #1 costs more per month than the
-    # #2 yet leads by a few points, the #1's explain must say why it wins
-    # (Cícero: the Saveiro leads the Strada by 2 points while its instalment
-    # is R$ 774/mês higher and it has no MEI discount). The win is real — the
-    # Saveiro resells better (8,7%/a measured, ótimo, against the Strada's
-    # médio) — but the card never said so. Only near ties (gap <= 5) where the
-    # #1 is the dearer car get the line, and only when the deciding attributes
-    # can be named from the two cards; a clear win, or a cheaper #1, needs no
-    # explanation. Branch (b) was NOT taken: the discount already reaches the
-    # score through the price and the monthly cost (economia), and adding a
-    # separate bonus for it would double-count the same money — and sizing one
-    # to flip this pair would be hand-tuning the Strada's score.
-    if len(out) >= 2:
-        _top, _second = out[0], out[1]
-        _gap = _top["score"] - _second["score"]
-        _diff = (_top.get("own_month") or 0) - (_second.get("own_month") or 0)
-        if 0 <= _gap <= 5 and _diff > 100:
-            _lvl = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
-            _a2 = {a["nome"]: a for a in _second["explain"]["attributes"]}
-            _dec = []
-            for a in _top["explain"]["attributes"]:
-                b = _a2.get(a["nome"])
-                # "sem dados" is not a level a car can win on: a weak review
-                # does not beat no review at all.
-                if (b and a["peso"] >= 3 and a["nivel"] in _lvl and b["nivel"] in _lvl
-                        and _lvl[a["nivel"]] > _lvl[b["nivel"]]):
-                    _dec.append((a["peso"], f"{a['nome']} ({a['nivel']} contra {b['nivel']})"))
-            if _dec:
-                _dec.sort(key=lambda t: -t[0])
-                _attrs = " e ".join(d for _, d in _dec[:2])
-                _vd2 = _second.get("vd") or {}
-                _pct2 = _vd2.get("pct") or 0
-                _disc = (f"com o desconto de venda direta de {('%g' % _pct2).replace('.', ',')}% da {_second['model']} "
-                         if _vd2.get("documentado_min") is not None and _pct2 > 0 else "")
-                _lead = (f"por {_gap} ponto{'s' if _gap != 1 else ''} sobre {_second['brand']} {_second['model']}"
-                         if _gap else f"empatado com {_second['brand']} {_second['model']}")
-                _top["explain"]["summary"] += (f" Fica em 1º {_lead} porque "
-                                               f"{_attrs} — mesmo {_disc}custando {_brl(_diff)}/mês a mais para ter.")
+                    afford.append((f, msg, "passar da parcela que cabe"))
+            renda = p.get("renda") or 0
+            # the business, not the household, pays work fuel and service (an MEI's business and pocket are the same money)
+            work = p.get("app") or venda_direta(st)
+            bolso = parc_est + run_m - ((a_run["fuel"] + a_run["service"]) / 12 if work else 0)
+            if renda and bolso > .35 * renda and p.get("app"):  # a driver lives off the car: a note, not points
+                warn_bolso = f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {bolso / renda:.0%} da renda (sem combustível e revisões): aperta o orçamento"
+            elif renda and bolso > .35 * renda:  # parcel + running costs above ~35% of income
+                # squeezes the household; for a driver whose car costs less than the typical rival per month, the energy saved pays it
+                share_r = bolso / renda
+                afford.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
+                              if work else f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento"),
+                             "apertar o orçamento"))
+            # Round 17, item 11a — the 20% income alert Josefa asked for: a WARNING, not a cut and not a
+            # score change (the 35% bolso cut above still does the scoring). The installment the buyer
+            # would actually pay: the shortest term that fits her limit, else the smallest one (72x),
+            # else the 48x estimate when no limit was stated; cash (0) never warns.
+            if renda:
+                _parc_pagar = parc_prazo_cabe if prazo_cabe else (parc_72x if parc_max else parc_est)
+                if _parc_pagar and _parc_pagar > .20 * renda:
+                    warn_renda20 = (f"A parcela de {_brl(_parc_pagar)} é {_parc_pagar / renda:.0%} da sua renda "
+                                    f"— acima de 20%")
+            limite = limite_preco(st, i_plan)
+            if P > limite:
+                over = P - limite
+                f = .25 if P > limite * 1.15 else 1 - .5 * over / (limite * .15)
+                from .buy import national_price as _np_
+                base = ("pelo preço de venda direta" if venda_direta(st) and (p.get("vd") or 0) > 0 else
+                        "pelo preço nacional" if _np_(c).get("origem") == "oferta_oficial" else "pelo preço de tabela") \
+                    if st["f"].get("desc") is None else "já com %g%% de desconto" % st["f"]["desc"]
+                msg = (f"Custa {_brl(over)} a mais do que você pode pagar: com a entrada de {_brl(down)} e a parcela "
+                       f"de {_brl(parc_max)} em até 72x, o teto é {_brl(limite)} (você informou {_brl(p['orc'])})"
+                       if limite > p["orc"] else
+                       f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})")
+                afford.append((f, msg, "passar do orçamento"))
+            # Round 16, item 5 (flush) — apply only the WORST affordability cut: the three all measure the wallet, so
+            # multiplying them made the list read as a failing grade (Rafael's #1: 85 base, −8 for the longer term and
+            # −13 for the budget = 64, although the recommendation was right). The others are appended with factor 1.0
+            # so they stay visible in the explanation (0 points + note) and in the warnings; a hard one that is absorbed
+            # still counts against "fits everything" (afford_hard), so a car over the ceiling never gains the +5.
+            afford_hard = False
+            if afford:
+                afford.sort(key=lambda t: t[0])
+                cuts.append(afford[0])
+                for _f, _full, _short in afford[1:]:
+                    cuts.append((1.0, _full, _short))
+                    afford_absorbed.add(_full)
+                    afford_hard = afford_hard or _short not in SOFT_CUTS
+            # Round 15, item 5 — DECISION: keep the affordability ceiling (limite_preco = what the buyer
+            # can actually pay: cash + trade-in + what the installment limit finances over 72x), do NOT
+            # hard-cap at orc — that would re-break João (R$ 35 mil + R$ 150 mil of trade-in against a
+            # R$ 150 mil cap). But never show a car above the stated cap in silence: when P is over orc
+            # yet inside the affordability ceiling, the card says why, naming the cap and the math.
+            orc_explicacao = None
+            _orc = p.get("orc") or 0
+            if _orc and P > _orc and P <= limite:
+                orc_explicacao = (f"Passa {_brl(P - _orc)} do teto de {_brl(_orc)} que você informou, mas aparece porque "
+                                  f"cabe no que você pode pagar: entrada de {_brl(down)} (dinheiro + troca) e parcela de até "
+                                  f"{_brl(parc_max)} em até 72x, teto de {_brl(limite)}.")
+            # Round 18, item 6a — a car buried by a GENUINE affordability cut (its
+            # effective price is over BOTH the typed ceiling and the affordability
+            # ceiling limite_preco, so the "passar do orçamento" cut really fired)
+            # says why in ONE line on the card, instead of only sinking in the
+            # ranking (Eduardo's Corolla Cross XRX Hybrid: 79th, score 30, with the
+            # reason split across a parcela warning and an absorbed 0-point cut).
+            # Display only: no score, cut or price changes. Cars merely over the
+            # typed ceiling but inside what the buyer can pay keep orc_explicacao
+            # (round 15, item 5) and do NOT get this line.
+            fora_do_teto = None
+            if _orc and P > _orc and P > limite:
+                fora_do_teto = (f"Fora do teto: {_brl(P)} contra o teto de {_brl(_orc)} que você informou "
+                                f"— e acima do que cabe no seu bolso ({_brl(limite)} com a sua entrada e parcela).")
+            elif _orc and c["price"] > _orc and P <= _orc and vd_pct(c, st) > 0:
+                # the list price is over the cap but the discount brings the price under it: the reason
+                # the car shows is the discount, not the affordability ceiling (Irene's Toro: list
+                # R$ 220.490, 18% producer discount, effective R$ 180.802 against a R$ 200 mil cap).
+                _vd = vd_pct(c, st)
+                orc_explicacao = (f"O preço de tabela ({_brl(c['price'])}) passa {_brl(c['price'] - _orc)} do seu teto "
+                                  f"de {_brl(_orc)}, mas com o desconto de venda direta ({f'{_vd:g}'.replace('.', ',')}%) "
+                                  f"sai por {_brl(P)} — abaixo do teto.")
+            if p["pessoas"] > c["seats"]:
+                cuts.append((.2, f"Tem {c['seats']} lugares e você precisa de {p['pessoas']}", "ter poucos lugares"))
+            if p.get("sete_lugares") and c["seats"] < 7:
+                cuts.append((.2, "Tem 5 lugares e você precisa de 7 lugares (3ª fileira)", "ter poucos lugares"))
+            if p["corp"] and c["body"] not in p["corp"]:
+                cuts.append((.6, f"É {_body_lc(c['body'])}, fora dos tipos que você pediu ({', '.join(_body_lc(b) for b in p['corp'])})",
+                             f"ser {_body_lc(c['body'])}"))
+            if p["comb"] == "eletrificado" and not elet:
+                cuts.append((.55, "Não é híbrido nem elétrico, como você prefere", "não ser eletrificado"))
+            if p["comb"] == "flex" and (not c["flex"] or "só etanol" in c.get("version", "").lower()):
+                cuts.append((.6, "Não é flex: o motor só aceita etanol" if c["flex"] else "Não é flex, como você prefere", "não ser flex"))
+            if "só etanol" in c.get("version", "").lower() and p["comb"] != "flex":
+                # an ethanol-only car is a bad first car, a bad PcD car and a bad work car
+                # for a driver — and a worse-than-flex choice for anyone else too (round 16,
+                # item 8: Lucas and Bianca both have a trade-in, so the old "first car with
+                # no trade-in" branch never fired and the ECO sat 5th/2nd with no warning).
+                # The flex branch above already cut .6 when the buyer asked for flex, so
+                # this branch never double-counts with it.
+                if p.get("pcd"):
+                    cuts.append((.6, "Motor só a etanol: com a isenção PcD, um carro que só aceita etanol limita onde você abastece e revende pior; prefira um flex",
+                                 "ser só a etanol"))
+                elif p.get("app"):
+                    cuts.append((.6, "Motor só a etanol: rodando no aplicativo, você não pode escolher gasolina onde o etanol está caro ou não há posto",
+                                 "ser só a etanol"))
+                else:
+                    cuts.append((.75, "Motor só a etanol: um flex dá mais escolha no posto e revende melhor",
+                                 "ser só a etanol"))
+            if _is_fleet_version(c) and not p.get("pcd"):
+                # Round 16, item 2 — a fleet/PcD version must not lead for a retail PF
+                # buyer: the T-Cross Sense was #1 for Camila, Bianca and Eduardo, all PF
+                # without PcD, and the warning alone did not change the recommendation.
+                # The .90 cut (same order as "precisar de prazo maior") demotes without
+                # burying. PcD buyers (Sônia legitimately buys Sense) are not demoted.
+                # Round 17, item 4 — DECISION (Breno approved the round-16 list, so
+                # the change branch is implemented, not the "record as desired"
+                # branch): the demotion now also applies to CNPJ buyers whose
+                # trade-in/current car is a category above the Sense version
+                # (Paulo: Compass suvm -> T-Cross Sense; Fernanda: City sedan ->
+                # T-Cross Sense). "A category above" is the same body_rank the
+                # "categoria abaixo" cut uses: strictly higher, or the same rank
+                # with the trade-in's reference new price above the Sense version's
+                # list price (same size class, dearer car — the City's R$ 135 mil
+                # reference against the T-Cross Sense's R$ 119.990). A CNPJ buyer
+                # whose trade-in is NOT a category above (Cícero's Uno, a hatch
+                # below every Sense version) keeps the current behavior, and a
+                # CNPJ buyer with no trade-in has nothing to compare against.
+                _sense_rank = body_rank(c["body"], c["price"], c["model"])
+                _tradein_above = bool(used_rank and (_sense_rank < used_rank
+                                                     or (_sense_rank == used_rank
+                                                         and (used_ref_price or 0) > c["price"])))
+                if p.get("comprador", "pf") == "pf" or (p.get("comprador") == "cnpj" and _tradein_above):
+                    if p.get("comprador") == "cnpj":
+                        cuts.append((.90, f"Versão de frota/PcD: um degrau abaixo do seu {used_tradein} — para quem compra como empresa e já roda num carro de categoria acima, as versões de varejo fazem mais sentido",
+                                     "ser versão de frota/PcD"))
+                    else:
+                        cuts.append((.90, "Versão de frota/PcD: perde pontos porque a loja pode não vendê-la no varejo para pessoa física",
+                                     "ser versão de frota/PcD"))
+            if p["comb"] == "diesel" and c["fuel"] != "diesel":
+                cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
+            if c["fuel"] == "ev" and not p["recarga"]:
+                h = charge_hours(c, p)
+                if p.get("app"):  # the hours are money for a driver: they are already in the monthly cost, not in points
+                    warn_ev = (f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos; "
+                               f"a R$ 30 por hora parada, {_brl(h * 30)} de corridas perdidas já estão no custo mensal")
+                else:
+                    road = p["uso"] in ("misto", "estrada")
+                    short = road and (c.get("ev_range_km") or 0) < 350  # short range on the road: charging stops on every trip
+                    cuts.append((max(.75 if road else .8, 1 - h / (90 if road else 120)) * (.9 if short else 1),
+                                 f"Sem tomada em casa: cerca de {h:.0f} horas por mês em carregadores públicos"
+                                 + (", e nas viagens a recarga depende da rede da estrada" if road else "")
+                                 + (f"; com {int(c.get('ev_range_km') or 0)} km de autonomia, viagens pedem paradas" if short else ""), "não ter recarga em casa"))
+            if c["fuel"] == "phev" and not p["recarga"]:
+                cuts.append((.85, "Plug-in sem tomada em casa: roda quase sempre a gasolina, e você paga pela bateria sem usar",
+                             "plug-in sem tomada"))
+            if p["cambio"] == "auto" and c["trans"] == "manual":
+                cuts.append((.35, "Câmbio manual, e você quer automático", "ter câmbio manual"))
+            if p["cambio"] == "manual" and c["trans"] == "auto":
+                cuts.append((.9, "É automático, e você prefere manual", "ser automático"))
+            if p["uso"] == "terra" and c["body"] not in ("picape", "picapem", "suv", "suvm", "suvg"):
+                cuts.append((.7, "Pouco adequado para estrada de terra (altura e suspensão)", "ser pouco adequado para terra"))
+
+            if used_rank and not p.get("app") and body_rank(c["body"], c["price"], c["model"]) < used_rank:
+                # Round 15, item 10 — the cut's weight now scales with the size of the step down.
+                # Round 14's budget change widened the gate (limite_preco instead of orc), so the cut
+                # started firing where it had not: Sr. José's City (compact sedan, one class below his
+                # Corolla) lost 11 points and the Tiggo 7 took #1, although the City's own score had
+                # risen 87 -> 88. One class down inside the same family is a small compromise, so it
+                # costs ~4 points (.95, like the sibling "categoria abaixo" cut); two or more classes
+                # down (a minicar after a mid-size SUV — Marcos's EX2) keeps the full .87.
+                _gap = used_rank - body_rank(c["body"], c["price"], c["model"])
+                cuts.append((.95 if _gap <= 1 else .87, f"É {_body_lc(c['body'])}{' compacto' if c['body'] == 'sedan' else ''}, categoria abaixo do seu carro atual, e o seu orçamento permite subir", "categoria abaixo da sua"))
+            elif p["orc"] >= 150000 and P < .5 * p["orc"]:
+                cuts.append((.95, f"Custa menos da metade do seu orçamento: categoria abaixo do que ele permite", "categoria abaixo da sua"))
+            # for a driver, resale is already inside the cost per km: do not charge it twice
+            stars = sr.get("stars") if sr else (twin["estrelas"] if twin else None)
+            if pr.get("seguranca", 0) >= 4 and stars is not None and stars <= 1:  # 0-1 star crash test for a buyer who put safety first
+                cuts.append((.70, f"Teste de colisão com {stars}★: proteção ruim, e segurança é prioridade para você", "nível fraco em segurança"))
+            for k in [k for k in n if pr[k] >= 4 and level[k] == "fraco" and not (p.get("app") and k == "revenda")
+                      and not (k == "seguranca" and stars is not None and stars <= 1 and pr.get("seguranca", 0) >= 4)]:
+                cuts.append((.92, f"{ATTR_NAMES[k]}: nível fraco, e você marcou como importante", f"nível fraco em {ATTR_NAMES[k].lower()}"))
+            # Nearest-dealership rule (regra-rede-mais-proxima §2-§3): past 50 km the
+            # nearest store turns every service visit into a trip, so the score takes
+            # a graduated cut — .95 up to 100 km, .90 up to 200 km, .85 beyond (at
+            # most ~12 points: distance never dominates price or installment). It
+            # fires only when a distance exists: a complete store base, or —
+            # since round 20, item 3 — a Google Places answer for an
+            # incomplete-base brand in the result set (nearest_dealer
+            # returns sem_dados otherwise), it is a separate pocket from the wallet
+            # cuts (not absorbed by the round-16 worst-pocket rule), and its curto is
+            # in SOFT_CUTS — a far store is not a failure of fit, so the cut never
+            # takes the +5 "cabe em tudo" bonus away.
+            _nd = dkm.get(c["brand"]) or {}
+            if not _nd.get("sem_dados") and _nd.get("distancia_km") is not None:
+                _df = _ex.dealer_distance_factor(_nd["distancia_km"])
+                if _df < 1.0:
+                    cuts.append((_df, f"A concessionária {c['brand']} mais próxima fica a {_nd['distancia_km']} km ({_nd['cidade']}/{_nd['uf']})"
+                             + (" — distância via Google" if _nd.get("via_google") else ""), "concessionária longe"))
+            sc = min(1.0, sc0 + sum(b[0] for b in bonus))
+            base0 = 100 * max(0, sc0) ** .6
+            cur = 100 * max(0, sc) ** .6
+            adj = [{"motivo": b[1], "curto": b[2], "pontos": None} for b in bonus]
+            if bonus:
+                adj[0]["pontos"] = cur - base0  # bonuses reported together on the first line
+            for f, full, short in cuts:
+                nxt = cur * f
+                absorbed = full in afford_absorbed  # round 16, item 5: same wallet, already counted — visible, not multiplied
+                adj.append({"motivo": full + (" (não soma na nota: só o maior corte de bolso pesa)" if absorbed else ""),
+                            "curto": short, "pontos": nxt - cur, "orig": full})
+                cur = nxt
+            score = round(cur)
+            base = round(base0)
+            fits_all = not any(a["pontos"] < 0 and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco")
+                               for a in adj if a["pontos"] is not None) and not afford_hard
+            if fits_all:  # the "fits everything" bonus used to live only in the sort key, so the
+                # displayed score did not order the list: fold it into the score, visibly.
+                adj.append({"motivo": "Cabe em tudo que você pediu (orçamento, parcela, lugares e tipo)",
+                            "curto": "caber em tudo", "pontos": 5})
+                score = min(100, score + 5)
+            shown = [a for a in adj if a["pontos"] is not None]
+            for a in shown:
+                a["pontos"] = round(a["pontos"])
+            if shown:  # keep the arithmetic exact after rounding
+                shown[-1]["pontos"] += score - base - sum(a["pontos"] for a in shown)
+            adj = [a for a in adj if a["pontos"] is not None]
+
+            cut_msgs = {full for _, full, _ in cuts}
+            warn = [a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0 or a.get("orig", a["motivo"]) in cut_msgs]  # worst first
+            if orc_explicacao:  # round 15, item 5: the over-orc explanation is a warning too, so the card shows it
+                warn.append(orc_explicacao)
+            if warn_ev:
+                warn.append(warn_ev)
+            if warn_bolso:
+                warn.insert(0, warn_bolso)
+            if warn_renda20:  # round 17, item 11a: right behind the 35% outlay warning
+                warn.insert(1 if warn_bolso else 0, warn_renda20)
+            if pcd and not pcd["elegivel"]:  # above the IPI/ICMS ceilings: the buyer pays full price
+                warn.append(pcd["motivo"] + "; sem isenção de IPI/ICMS")
+            if c["fuel"] == "ev" and p["kmMes"] > 2500:
+                warn.append("Rodagem alta: recarga quase todo dia" if p["uso"] == "cidade" else "Rodagem alta: planeje paradas de recarga em viagens")
+            if c["brand"] in NEWCOMERS:
+                warn.append("Marca recente no Brasil: rede de concessionárias ainda em formação"
+                            + ("" if c["dep_source"] in ("anuncios", "estudo") else " e revenda ainda sem histórico"))
+            if c["dep_rate"] >= .17:
+                warn.append(f"Desvaloriza mais rápido que a média: cerca de {c['dep_rate']:.0%} ao ano"
+                            + (" (estimativa, sem histórico de revenda)" if c["dep_source"] == "estimativa" else
+                               " (estimativa combinada com estudo de revenda da imprensa)" if c["dep_source"] == "estudo" else "")
+                            + (f"; na {c['brand']}, de {_pct1(_br[0])} a {_pct1(_br[1])} ao ano conforme o modelo (medido em anúncios)" if _br else ""))
+            if p["pessoas"] > 5 and c["seats"] > 5 and c.get("third_row") == "crianca":
+                warn.append("3ª fileira serve só para crianças, segundo testes da imprensa")
+            if p.get("app") and (c["model"] in UBER_COMFORT_OUT or f"{c['brand']} {c['model']}" in UBER_COMFORT_OUT):
+                warn.append("Fora da lista do Uber Comfort em 2026: só roda como UberX")
+            if p["pessoas"] >= 5 and c["model"] in MINICARS:
+                warn.append("Banco traseiro estreito: três adultos atrás vão apertados")
+            if "só etanol" in c.get("version", "").lower():
+                warn.append("Motor só a etanol: não aceita gasolina; em viagem, confira se há etanol no caminho")
+            if _is_fleet_version(c) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
+                warn.append("Versão de frota/PcD: a loja pode não vender no varejo para pessoa física — confirme antes de contar com esse preço")
+            from . import extras as _eqx
+            eq = _eqx.equipment(c["id"])
+            if eq and eq["aeb"] is False and pr.get("seguranca", 0) >= 4:
+                warn.append("Esta versão não tem frenagem automática de emergência; as versões acima costumam ter")
+            if c["ins_factor"] >= 1.2:
+                warn.append("Modelo visado ou caro de reparar: seguro acima da média")
+            if rep and rep["consumidores"] and rep["consumidores"]["reputacao"] in ("Ruim", "Não recomendada"):
+                cr = rep["consumidores"]
+                warn.append(f"Pós-venda da {c['brand']} mal avaliado pelos consumidores ({cr['fonte']}: "
+                            f"{cr['nota']:.1f}".replace(".", ",") + f", {cr['reputacao']})")
+            if sr and sr.get("stars") is not None and sr["stars"] <= 2 and pr.get("seguranca", 0) >= 4:
+                warn.append(f"Latin NCAP: só {sr['stars']} estrela{'s' if sr['stars'] != 1 else ''}, e você marcou segurança como importante"
+                            + (" (unidade testada feita na Tailândia; a versão brasileira tem mais itens de segurança)" if (c["brand"], c["model"]) in SAFETY_CAVEAT else ""))
+            if sr and sr["adult_pct"] < 50:
+                warn.append(f"Latin NCAP: proteção a adultos de só {sr['adult_pct']:.0f}% na versão mais básica testada")
+            rc = recalls.get(c["id"])
+            if rc:
+                warn.append(f"{len(rc)} recall{'s' if len(rc) > 1 else ''} nos últimos 3 anos (o mais recente em "
+                            f"{date.fromisoformat(rc[0]['started_on']):%m/%Y}): confira se a unidade foi atendida")
+
+
+            _brand_txt = ""
+            if _br:  # round 16, item 7: the brand range answers "how much does a BYD depreciate in 4 years" —
+                # the range is the min–max annual loss across the brand's measured models, and the 4-year loss
+                # compounds it: 1 − (1 − rate)⁴. Live, BYD measures 10,3% (Dolphin) to 18,3% (Shark), i.e. 35–55% in 4 years.
+                _lo, _hi, _ = _br
+                _brand_txt = (f"; na {c['brand']}, de {_pct1(_lo)} a {_pct1(_hi)} ao ano conforme o modelo "
+                              f"(medido em anúncios) — em 4 anos, perde de {1 - (1 - _lo) ** 4:.0%} "
+                              f"a {1 - (1 - _hi) ** 4:.0%} do valor")
+            cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
+            _peer = _revenda_peers.get(c["id"])
+            _peer_txt = ""
+            if _peer:  # round 17, item 9: name the rival's measured loss, so "does the Tera lose more than the T-Cross?"
+                # is answered on the card instead of across two cards
+                _peer_txt = (f"; desvaloriza {'mais' if c['dep_rate'] > _peer['dep_rate'] else 'menos'} que o "
+                             f"{_revenda_peer_name(_peer)} ({_pct1(_peer['dep_rate'])}/a)")
+            ecopeers = pool_txt if (pool_own and c["body"] in marked) else peers
+            detail = {"economia": f"~{_brl(o)}/mês para ter o carro, somando perda de valor, rendimento do dinheiro, seguro, IPVA, "
+                                  f"energia e revisões{', já descontado o IR/CSLL' if lucro_real(st) else ''} "
+                                  f"(típico {ecopeers}: {_brl(median(ge))})",
+                      "seguranca": (f"Latin NCAP{' ' + str(sr['stars']) + ' estrela' + ('s' if sr['stars'] != 1 else '') if sr.get('stars') is not None else ''}: adultos {sr['adult_pct']:.0f}%, crianças {sr['child_pct']:.0f}%, pedestres e ciclistas "
+                                    f"{sr['vru_pct']:.0f}%, assistências {sr['assist_pct']:.0f}% (versão mais básica testada)"
+                                    + (f"; {SAFETY_CAVEAT[(c['brand'], c['model'])]}" if (c["brand"], c["model"]) in SAFETY_CAVEAT else "")) if sr else
+                                   s_spec[1] if s_spec else (f"{twin['programa']} {twin['estrelas']}★ ({twin['ano']}) "
+                                                             + ("na ficha do HB20, que cita hatch e sedã" if twin["programa"] == "Latin NCAP"
+                                                                else f"para {twin['gemeo'].split(' (')[0]}, vendido em outro mercado")
+                                                             if twin else "sem teste Latin NCAP recente") + "; " + (
+                                   "airbags completos e frenagem automática" if c["safety"] >= 5 else
+                                   "bom conjunto de airbags e assistências" if c["safety"] >= 4 else
+                                   "itens de segurança essenciais" if c["safety"] >= 3 else "poucos itens de segurança"),
+                      "espaco": (f"{c['seats']} lugares, " if c["body"] not in ("picape", "picapem") else "")
+                                + f"{cargo} de {c['trunk_l']} L{space_txt} (típico {peers}: {typ['espaco']:.0f} L)"
+                                + (f"; com os 7 lugares em uso, {c['trunk7_l']} L" if c.get("trunk7_l") and c["seats"] > 5 else "")
+                                + (f"; 3ª fileira para {'adultos' if c['third_row'] == 'adulto' else 'adolescentes' if c['third_row'] == 'adolescente' else 'crianças'} (testes da imprensa)"
+                                   if c.get("third_row") and c["seats"] > 5 else ""),
+                      "tecnologia": t_spec[1] if t_spec else
+                                    {5: "multimídia e assistentes completos", 4: "boa multimídia e conectividade"}.get(c["tech"], "equipamentos simples")
+                                    + " (estimativa)",
+                      "desempenho": f"{c['hp']} cv{perf_txt} (típico {peers}: {typ['desempenho']:.0f} cv)",
+                      "revenda": f"perde cerca de {_pct1(c['dep_rate'])} do valor por ano (típico {peers}: {_pct1(typ['revenda'])}; "
+                                 + (f"medido em {c['dep_n']} anúncios de seminovos)" if c["dep_source"] == "anuncios" else
+                                    f"média da estimativa com um estudo da imprensa: {c['dep_study']['ret']:.0%} do preço de novo após {c['dep_study']['months']:.0f} meses)"
+                                    if c["dep_source"] == "estudo" else
+                                    "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)") + _brand_txt + _peer_txt,
+                      "avaliacoes": reviews.describe(rep) if rep else None}
+            attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
+                      "comparado_com": (ecopeers.replace("dos ", "").replace("das ", "") if k == "economia" else PEER_NAME[gk][4:])
+                                       if k in RELATIVE_ATTRS and not (k != "economia" and pooled) else (peers[4:] if k in RELATIVE_ATTRS else "escala absoluta")}
+                     for k in sorted(n, key=lambda k: -pr[k]) if pr[k] > 0]
+            if pr.get("avaliacoes", 0) > 0 and "avaliacoes" not in n:  # say so instead of silently dropping the buyer's weight
+                attrs.append({"nome": ATTR_NAMES["avaliacoes"], "nivel": "sem dados", "peso": pr["avaliacoes"], "comparado_com": "",
+                              "detalhe": "ainda não há avaliações de consumidores nem de imprensa para este modelo; o peso foi dividido entre as outras prioridades"})
+            rank = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
+            why = [f"{ATTR_NAMES[k]} ({level[k]}): {detail[k]}"
+                   for k in sorted([k for k in n if pr[k] > 0 and rank[level[k]] >= 2],
+                                   key=lambda k: (-pr[k] * rank[level[k]], -pr[k]))[:3]]
+            # Round 16, item 6 — a buyer who needs 7 seats asks first about the third row: who fits there and how much
+            # boot is left with all seats up. The space attribute already carries it in its detail, but it only reaches
+            # the card's "porquê" when space scores "bom" or better (Renata's Spin is "médio", so the answer never showed).
+            # Name the verdict outright, first. The trigger is needing 7 seats (sete_lugares, or 6+ people): Renata has
+            # 5 people + sete_lugares, so "pessoas >= 6" alone would miss her.
+            if (p.get("sete_lugares") or p["pessoas"] >= 6) and c["seats"] >= 7 and c.get("third_row"):
+                _who = {"adulto": "adultos", "adolescente": "adolescentes"}.get(c["third_row"], "crianças")
+                _row3 = (f"3ª fileira: serve para {_who}"
+                         + (f", com {c['trunk7_l']} L de porta-malas com os 7 lugares em uso" if c.get("trunk7_l") else "")
+                         + " (testes da imprensa)")
+                if not any("3ª fileira" in w for w in why[:3]):
+                    why.insert(0, _row3)
+            fc = fuel_cost(c, p, st["c"])
+            if c["flex"] and fc["source"].startswith("etanol"):
+                why.append("Flex: hoje o etanol compensa")
+            selos = []  # short facts that must not be cut from the card
+            if p["uf"] == "SP" and p["reg"] == "capital" and c["fuel"] in ("ev", "phev", "hev"):
+                selos.append("Livre do rodízio em SP até 2030")
+            elif p["uf"] == "SP" and p["reg"] == "capital":
+                selos.append("Entra no rodízio de SP: 1 dia útil por semana no horário de pico")
+            if (p.get("idade") or 0) >= 60:
+                selos.append("Banco alto: fácil de entrar e sair" if c["body"] in ("suv", "suvm", "suvg", "minivan", "picape", "picapem")
+                             else "Banco baixo: exige mais para entrar e sair")
+            if p.get("app"):
+                if c["model"] in UBER_COMFORT_2027_OUT or c["model"].split()[0] in UBER_COMFORT_2027_OUT:
+                    selos.append("Sai do Uber Comfort em 11/01/2027: depois roda como UberX/99Pop")
+                elif c["model"] in UBER_COMFORT_IN:
+                    selos.append("Aceito no Uber Comfort (modelo 2023 ou mais novo)")
+                else:  # only models on the Comfort list qualify: the rest run as UberX/99Pop, with lower fares
+                    selos.append("Fora do Uber Comfort: roda como UberX/99Pop")
+            if not sr and twin:
+                selos.append(f"{twin['programa']} {twin['estrelas']}★ ({twin['ano']}) " + ("na ficha do HB20 (hatch e sedã)" if twin["programa"] == "Latin NCAP"
+                                                                                       else "na versão de outro mercado"))
+                if twin["estrelas"] <= 2:
+                    warn.append(f"Sem Latin NCAP; o mesmo carro vendido como {twin['gemeo'].split(' (')[0]} teve só {twin['estrelas']} estrela no {twin['programa']} ({twin['ano']})")
+            elif not sr:
+                selos.append("Sem teste Latin NCAP recente")
+            if elet:
+                selos.append("Bateria com garantia de 8 anos")
+            if pcd and pcd["elegivel"]:
+                if pcd.get("icms") == "nao":
+                    selos.append("Isenção PcD só de IPI (estimativa)")
+                    # Round 17, item 11c — the ceiling reason is stated ONCE, on the
+                    # highest-ranked car above it (see after the sort below): repeating
+                    # it on every card put "R$ 120 mil" 99 times in Sônia's response.
+                else:
+                    selos.append("Isenção PcD: sem IPI e ICMS (estimativa)")
+            if elet and not any("carregar" in x for x in warn) and (c["fuel"] == "hev" or p["recarga"]):
+                why.append({"hev": "Híbrido: gasta bem menos no trânsito", "phev": "Plug-in: roda boa parte na tomada de casa",
+                            "ev": "Elétrico: custo por km muito baixo com recarga em casa"}[c["fuel"]])
+
+            losses = [a for a in adj if a["pontos"] < 0]
+            gains = [a for a in adj if a["pontos"] > 0]
+            weak = [ATTR_NAMES[k].lower() for k in n if pr[k] >= 3 and level[k] == "fraco"]
+            top_k = max(n, key=lambda k: pr[k])
+            mid_top = ATTR_NAMES[top_k].lower() if pr[top_k] >= 5 and level[top_k] == "médio" else None
+            if not losses:
+                summary = (f"Nota {score}: {fit_label(score).lower()} pelas suas prioridades"
+                           + (f", com bônus por {gains[0]['curto']}." if gains else
+                              "." if weak or mid_top else ", sem nenhum ponto de conflito."))
+                if weak:
+                    summary += f" Atenção: nível fraco em {' e '.join(weak)}."
+                if mid_top:
+                    summary += f" {mid_top.capitalize()}, sua maior prioridade, fica só em médio" + (
+                        ": sem teste Latin NCAP recente." if top_k == "seguranca" and not sr and not twin else ".")
+            else:
+                parts = [f"{abs(a['pontos'])} por {a['curto']}" for a in losses]
+                summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "
+                           + (", ".join(parts[:-1]) + " e " + parts[-1] if len(parts) > 1 else parts[0]) + ".")
+            # Round 19, item 1 — display only (no score, cut or order changes):
+            # (a) a car that fits NO term within the buyer's installment limit says
+            # so on its own card. Rafael's #2 (Tracker, 68) fits nothing — 72x is
+            # R$ 2.232 against his R$ 2.200 limit — and until now the reason lived
+            # only in the destravar block, so the card read as if the car were
+            # simply available. Same pattern as fora_do_teto (round 18, item 6a).
+            # "Fits no term" is exactly: a limit was stated, there is something to
+            # finance, and prazo_cabe stayed None (parc_72x is always set in that
+            # branch; prazo_cabe == 0 means cash covers it and never lands here).
+            nao_cabe = None
+            if parc_max and fin > 0 and prazo_cabe is None:
+                nao_cabe = (f"Não cabe em nenhum prazo no seu limite de {_brl(parc_max)}: "
+                            f"nem em 72x, a parcela seria {_brl(parc_72x)}.")
+            # (b) the wallet flag for the #1 budget context (post-sort pass below):
+            # the monthly-outlay cuts — outlay over ~35% of income, installment at
+            # the limit, installment needing a longer term. The price-ceiling cut
+            # ("passar do orçamento") is NOT here: orc_explicacao already explains
+            # that case on the card. A 0-point entry (round 18, item 9: the term
+            # the buyer will actually use fits) does not count — pontos < 0 only.
+            _corte_bolso[c["id"]] = any(a["pontos"] < 0 and a["curto"] in (
+                "apertar o orçamento", "parcela no limite", "precisar de prazo maior") for a in adj)
+            out.append({"id": c["id"], "brand": c["brand"], "model": c["model"], "version": c["version"], "body": c["body"],
+                        "body_label": "Picape intermediária" if _gk(c) == "picapei" else "Sedã médio" if _gk(c) == "sedanm" else BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
+                        "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
+                        "carga_kg": (_ex.payload(c) or {}).get("kg"),
+                        "trunk7": (_seven_seats().get(c["id"]) or {}).get("trunk7"), "third_row": (_seven_seats().get(c["id"]) or {}).get("third_row"),
+                        "brand_origin": c["brand_origin"], "consumption": fc["label"],
+                        "consumption_source": c.get("consumption_source", "estimate"),
+                        "spec": {k: v["value"] for k, v in (c.get("spec") or {}).items()},
+                        "spec_source": next((v["source"] for v in (c.get("spec") or {}).values()), None),
+                        "safety_test": {"source": "Latin NCAP", "score": sr["score"], "stars": sr.get("stars"), "adult_pct": sr["adult_pct"], "child_pct": sr["child_pct"],
+                                        "vru_pct": sr["vru_pct"], "assist_pct": sr["assist_pct"], "link": sr["source_url"]} if sr else None,
+                        "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
+                        "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
+                        "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
+                        "orc_explicacao": orc_explicacao, "fora_do_teto": fora_do_teto, "nao_cabe": nao_cabe, "pcd_explicacao": None, "prazo_cabe": prazo_cabe, "parc_prazo_cabe": parc_prazo_cabe,
+                        "parc_72x": parc_72x,
+                        "vd": vd_card(c, st), "frete": freight_estimate(c, st),
+                        "pcd": pcd,
+                        "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
+                        "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": fits_all,
+                        "motivo_fora": next((a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0
+                                             and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco")), None),
+                        "reputation": {"score": rep["reputacao"], "confidence": rep["confianca"], "summary": reviews.describe(rep)} if rep else None,
+                        "explain": {"summary": summary, "priority_score": base, "adjustments": [{"motivo": a["motivo"], "pontos": a["pontos"]} for a in adj],
+                                    "attributes": attrs}})
+        # on a near tie, a car that fits everything goes ahead of one that breaks a limit
+        # ties: the car better on the buyer's top priority first, then the cheaper one
+        # (the score already includes the +5 "fits everything" bonus, so the list is
+        # ordered by the score the buyer sees)
+        top_k = max(pr, key=lambda k: pr[k]) if pr else None
+        lv = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
+        def top_level(x):
+            a = next((a for a in x["explain"]["attributes"] if a["nome"] == ATTR_NAMES.get(top_k)), None)
+            return lv.get(a["nivel"], 1) if a else 1
+        out = sorted(out, key=lambda x: (-x["score"], -top_level(x), x["own_month"]))
+        # Round 19, item 1b — the #1 card carries the budget context when a wallet
+        # cut is what holds its score down (Rafael's Onix Turbo AT, 70: the −14
+        # "apertar o orçamento" cut made 70 read as a bad car; it is the best car
+        # that fits his budget). Only when the #1 DOES fit some term — a #1 that
+        # fits nothing already carries nao_cabe and the destravar block. Display
+        # only: no score is renormalized and the order does not change.
+        if out and _corte_bolso.get(out[0]["id"]) and out[0].get("prazo_cabe") is not None:
+            _f = out[0]
+            if _f["prazo_cabe"] == 0:
+                _f["orc_contexto"] = ("É o carro de maior nota que cabe no seu bolso: com a sua entrada, "
+                                      "ele sai à vista, sem parcela. A nota pesa o aperto no orçamento "
+                                      "(parcela e custos), não a qualidade do carro.")
+            else:
+                _f["orc_contexto"] = (f"É o carro de maior nota que cabe no seu bolso: {_f['prazo_cabe']}x de "
+                                      f"{_brl(_f.get('parc_prazo_cabe'))}, dentro do seu limite de {_brl(parc_max)}. "
+                                      f"A nota pesa o aperto no orçamento (parcela e custos), não a qualidade do carro.")
+        # Round 17, item 11c — the R$ 120 mil PcD ceiling, stated once: the highest-ranked car above
+        # it carries the reason; every affected card still flags the loss with its selo
+        # ("Isenção PcD só de IPI") and its pcd.icms field, and the pcd_guia states the ceiling too.
+        if p.get("pcd"):
+            _teto = next((r for r in out if (r.get("pcd") or {}).get("elegivel")
+                          and (r.get("pcd") or {}).get("icms") == "nao"), None)
+            if _teto is not None:
+                _teto["warn"].append(f"Passa do teto de R$ 120 mil do ICMS para PcD: perde a isenção de ICMS"
+                                     + (" e de IPVA em MG" if (p.get("uf") == "MG") else "")
+                                     + "; uma versão abaixo do teto pode sair mais barata")
+        # Round 18, item 12 — DIAGNOSIS (see docs/rodada18-fase4.md): Sônia's Versa
+        # Sense is NOT scored at full price. neg_price() applies pcd_exemption()
+        # before every ranking use, so both cards are scored on the EXEMPT price
+        # (live round 17: Onix R$ 111.990 -> R$ 95.751 exempt, score 83; Versa
+        # R$ 119.990 -> R$ 103.191 exempt, score 82 — same priority_score 81; the
+        # 1-point gap is the monthly-outlay cut, −3 vs −4, because the Versa's
+        # exempt price and own_month, R$ 2.677 vs R$ 2.516, are genuinely higher).
+        # So there is no price fix to make; what was missing is the explanation.
+        # Display only: a fleet/PcD ("Sense") version that finishes within 10
+        # points of the #1 for a PcD buyer — the Versa is the classic PcD car —
+        # says on its own card why the #1 wins, with both exempt prices named.
+        if p.get("pcd") and len(out) >= 2:
+            _top = out[0]
+            for r in out[1:]:
+                _dm = r["own_month"] - _top["own_month"]
+                if (_is_fleet_version(r) and r["score"] >= _top["score"] - 10 and _dm > 0
+                        and (r.get("pcd") or {}).get("elegivel") and (_top.get("pcd") or {}).get("elegivel")):
+                    if r["preco_efetivo"] > _top["preco_efetivo"] + 1:
+                        _clause = (f"ele sai por {_brl(_top['preco_efetivo'])} com isenção, contra "
+                                   f"{_brl(r['preco_efetivo'])} deste, e custa {_brl(_dm)}/mês a menos para ter")
+                    elif r["preco_efetivo"] < _top["preco_efetivo"] - 1:
+                        _clause = (f"mesmo com este saindo por {_brl(r['preco_efetivo'])} com isenção, contra "
+                                   f"{_brl(_top['preco_efetivo'])} dele, ele custa {_brl(_dm)}/mês a menos para ter")
+                    else:
+                        _clause = (f"os dois saem pelo mesmo preço com isenção ({_brl(r['preco_efetivo'])}), "
+                                   f"e ele custa {_brl(_dm)}/mês a menos para ter")
+                    r["pcd_explicacao"] = (
+                        f"Por que o {_top['brand']} {_top['model']} lidera para PcD: a isenção já está no preço "
+                        f"dos dois — {_clause}. Nota {r['score']} contra {_top['score']} dele.")
+        # the displayed score orders the list: on equal scores the car better on the
+        # buyer's top priority goes first, then the cheaper one. (A 1-2 point swap used
+        # to reorder near-ties here, so a lower score could rank above a higher one.)
+        # Round 17, item 5, branch (a) — when the #1 costs more per month than the
+        # #2 yet leads by a few points, the #1's explain must say why it wins
+        # (Cícero: the Saveiro leads the Strada by 2 points while its instalment
+        # is R$ 774/mês higher and it has no MEI discount). The win is real — the
+        # Saveiro resells better (8,7%/a measured, ótimo, against the Strada's
+        # médio) — but the card never said so. Only near ties (gap <= 5) where the
+        # #1 is the dearer car get the line, and only when the deciding attributes
+        # can be named from the two cards; a clear win, or a cheaper #1, needs no
+        # explanation. Branch (b) was NOT taken: the discount already reaches the
+        # score through the price and the monthly cost (economia), and adding a
+        # separate bonus for it would double-count the same money — and sizing one
+        # to flip this pair would be hand-tuning the Strada's score.
+        if len(out) >= 2:
+            _top, _second = out[0], out[1]
+            _gap = _top["score"] - _second["score"]
+            _diff = (_top.get("own_month") or 0) - (_second.get("own_month") or 0)
+            if 0 <= _gap <= 5 and _diff > 100:
+                _lvl = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
+                _a2 = {a["nome"]: a for a in _second["explain"]["attributes"]}
+                _dec = []
+                for a in _top["explain"]["attributes"]:
+                    b = _a2.get(a["nome"])
+                    # "sem dados" is not a level a car can win on: a weak review
+                    # does not beat no review at all.
+                    if (b and a["peso"] >= 3 and a["nivel"] in _lvl and b["nivel"] in _lvl
+                            and _lvl[a["nivel"]] > _lvl[b["nivel"]]):
+                        _dec.append((a["peso"], f"{a['nome']} ({a['nivel']} contra {b['nivel']})"))
+                if _dec:
+                    _dec.sort(key=lambda t: -t[0])
+                    _attrs = " e ".join(d for _, d in _dec[:2])
+                    _vd2 = _second.get("vd") or {}
+                    _pct2 = _vd2.get("pct") or 0
+                    _disc = (f"com o desconto de venda direta de {('%g' % _pct2).replace('.', ',')}% da {_second['model']} "
+                             if _vd2.get("documentado_min") is not None and _pct2 > 0 else "")
+                    _lead = (f"por {_gap} ponto{'s' if _gap != 1 else ''} sobre {_second['brand']} {_second['model']}"
+                             if _gap else f"empatado com {_second['brand']} {_second['model']}")
+                    _top["explain"]["summary"] += (f" Fica em 1º {_lead} porque "
+                                                   f"{_attrs} — mesmo {_disc}custando {_brl(_diff)}/mês a mais para ter.")
+        # Round 20, item 6 — an exact tie at the top reads as an arbitrary order
+        # unless the card says what broke it (Anderson: three Hyundais at 80
+        # since round 18, the order unexplained). The sort above already
+        # decided: better on the buyer's top priority first, then the cheaper
+        # monthly cost; when neither separates the two, they are
+        # interchangeable and the card can say so. Display only — and only
+        # when the round-17 near-tie line above did not already explain the
+        # lead (it covers the dearer-#1 cases, ties included).
+        if len(out) >= 2 and out[0]["score"] == out[1]["score"] \
+                and " Fica em 1º " not in out[0]["explain"]["summary"]:
+            _t, _s = out[0], out[1]
+            _nome_s = f"{_s['brand']} {_s['model']} {_s['version']}"
+            if top_level(_t) != top_level(_s):
+                _attr = next((a for a in _t["explain"]["attributes"]
+                              if a["nome"] == ATTR_NAMES.get(top_k)), None)
+                _why = (f"é melhor em {ATTR_NAMES.get(top_k).lower()} ({_attr['nivel']}), "
+                        f"a sua maior prioridade") if _attr else "é melhor na sua maior prioridade"
+                out[0]["explain"]["summary"] += (
+                    f" Empata em {_t['score']} com o {_nome_s}: fica na frente porque {_why}.")
+            elif (_t.get("own_month") or 0) != (_s.get("own_month") or 0):
+                _dm = abs((_t.get("own_month") or 0) - (_s.get("own_month") or 0))
+                out[0]["explain"]["summary"] += (
+                    f" Empata em {_t['score']} com o {_nome_s}: fica na frente porque custa "
+                    f"{_brl(_dm)}/mês a menos para ter.")
+            else:
+                out[0]["explain"]["summary"] += (
+                    f" Empata em {_t['score']} com o {_nome_s}, com o mesmo custo por mês: "
+                    f"a ordem entre eles não muda a recomendação.")
+        return out
+    out = _run(_dealer_km)
+    # Round 20, item 3 — Google Places fallback for brands whose store base
+    # is incomplete (Chevrolet with zero stores; BYD, GWM, Caoa Chery, Kia
+    # and Mitsubishi partial): the stored path honestly returns sem_dados
+    # for them, so no distance cut ever fired for the largest network in
+    # the country. When such a brand appears in this buyer's result set —
+    # the first 15 recs (the shortlist the page leads with) plus the
+    # anchor candidates (the chosen car, the declared preference, the
+    # trade-in's model) — ask Places live for its nearest dealer
+    # (extras.nearest_dealer_google, over the integration's 24h cache)
+    # and, when Google answers, re-run the scoring ONCE with those
+    # distances in place: same bands, same SOFT_CUTS entry, the cut's
+    # motivo labelled "distância via Google". Brands with a complete base
+    # never take this path, brands outside the result set are never
+    # queried (the cost/latency bound), and a Places failure or an empty
+    # answer keeps the first pass exactly as it was.
+    _cand = {r["brand"] for r in out[:15]}
+    for _cid in (st.get("car"), p.get("preferencia")):
+        _cc = car_by_id(_cid) if _cid else None
+        if _cc:
+            _cand.add(_cc["brand"])
+    if used_tradein:
+        _tb = next((b for b in {c_["brand"] for c_ in cat} if used_tradein.startswith(b)), None)
+        if _tb:
+            _cand.add(_tb)
+    _google_km = {}
+    for _b in sorted(_cand):
+        if not (_dealer_km.get(_b) or {}).get("sem_dados"):
+            continue  # the stored path answered (complete base, or no city to ask about)
+        _g = _ex.nearest_dealer_google(_b, p.get("uf"), p.get("cidade"))
+        if not _g.get("sem_dados"):
+            _google_km[_b] = _g
+    if _google_km:
+        out = _run({**_dealer_km, **_google_km})
     return out
 
 

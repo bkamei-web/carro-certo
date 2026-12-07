@@ -813,6 +813,33 @@ def _tier_promote(recs, st, raw_state):
     win = max(band, key=lambda r: (r["score"], -abs((r.get("price") or 0) - orc)))
     recs.remove(win)
     recs.insert(0, win)
+    # Round 20, item 2 — texts written while the demoted car LED the ranking
+    # cannot survive the promotion: its explain still said "Fica em 1º por
+    # 1 ponto sobre o Tiggo 5X…" in 2nd place (round-19 report), and its
+    # orc_contexto (round 19, item 1b) speaks as the #1 card. Rewrite the
+    # positional claim truthfully and drop the #1-only context. Every other
+    # positional text is generated AFTER this function runs, from the final
+    # order — destravar ("O primeiro da lista…"), prazo_primeiro and
+    # melhor_assinatura ("(Nº lugar)") all read recs[0] post-promotion, and
+    # the anchor alternatives carry no position claim — so this suffix is
+    # the only stale one.
+    _summ = ((top.get("explain") or {}).get("summary") or "")
+    if " Fica em 1º " in _summ:
+        top["explain"]["summary"] = _summ.split(" Fica em 1º ")[0] + (
+            f" Tem a maior nota da lista ({top['score']}), mas custa {pricing._brl(top.get('price'))}, "
+            f"bem abaixo da faixa do seu orçamento de {pricing._brl(orc)} — por isso aparece como "
+            f"Super oferta, atrás de quem está na faixa.")
+    top.pop("orc_contexto", None)
+    # Round 20, item 2 (cont.) — the promotion can itself CREATE a tie at
+    # the top (in the local fixture Paulo's promoted Corolla Cross XRE
+    # ties the Kardian at 85): the winner's card then needs the tie-break
+    # line the round-20 item-6 pass gives ordinary ties — here the
+    # tie-break IS the promotion.
+    if len(recs) >= 2 and recs[1]["score"] == win["score"] and (win.get("explain") or {}).get("summary") is not None:
+        _s2 = recs[1]
+        win["explain"]["summary"] += (
+            f" Empata em {win['score']} com o {_s2['brand']} {_s2['model']} {_s2['version']}: "
+            f"lidera por estar na faixa do seu orçamento.")
     win.setdefault("selos", []).insert(0, "Na faixa do seu orçamento")
     eco = round((win.get("own_month") or 0) - (top.get("own_month") or 0))
     top["super_oferta"] = {
@@ -826,6 +853,17 @@ def _tier_promote(recs, st, raw_state):
                       f"quem lidera é o {win['brand']} {win['model']} {win['version']} "
                       f"({pricing._brl(win.get('price'))}), o melhor da faixa do seu orçamento. "
                       f"O {top['model']} {top['version']} segue na lista como Super oferta.")}
+
+
+def _fit_sem_tipo(r):
+    """A rec's score WITHOUT the body-type cut ("É sedã, fora dos tipos que
+    você pediu (...)") — the adequacy measure the "Cabe no bolso" floor
+    uses: being of another type is the section's premise, not a flaw of
+    the suggestion, so that one penalty is waived for the floor and every
+    other cut counts. Fabricated recs without an explain count as-is."""
+    adj = (r.get("explain") or {}).get("adjustments") or []
+    return r["score"] - sum(a["pontos"] for a in adj
+                            if "fora dos tipos que você pediu" in (a.get("motivo") or ""))
 
 
 def _cabe_no_bolso(recs, st):
@@ -888,11 +926,36 @@ def _cabe_no_bolso(recs, st):
             continue
         if p.get("pcd") and not (r.get("pcd") or {}).get("elegivel"):
             continue
-        if p.get("cambio") == "auto" and r.get("trans") == "MT":
+        # Round 20, item 1 — the gearbox filter compared trans against "MT",
+        # a value no rec ever carries: the catalog's vocabulary is
+        # "manual"/"auto" and pricing.recommend copies it verbatim into the
+        # rec ("trans": c["trans"]) — the same words recommend's own cut
+        # uses ("Câmbio manual, e você quer automático", −30 for Rafael's
+        # HB20S). So the filter NEVER fired. The manual Onix Plus was
+        # excluded only by accident — the automatic Onix Plus LT of the
+        # same model came first and the model dedupe below swallowed the
+        # MT — while the manual HB20S Comfort, the first HB20S in the list,
+        # was suggested to a buyer who declared cambio auto. (The round-19
+        # unit tests agreed with the bug: their fabricated recs used
+        # trans="MT" too.) A declared manual excludes automatics
+        # symmetrically.
+        if p.get("cambio") == "auto" and r.get("trans") == "manual":
+            continue
+        if p.get("cambio") == "manual" and r.get("trans") == "auto":
             continue
         if work_pickup and r["body"] not in ("picape", "picapem"):
             continue
         if not p.get("pcd") and pricing._is_fleet_version(pricing.car_by_id(r["id"])):
+            continue
+        # Round 20, item 1 — adequacy floor: apart from the body-type cut
+        # (waived by _fit_sem_tipo — other types are the premise), a
+        # suggestion must still reach 50, fit_label's own boundary for
+        # "Pouco indicado para você": the section must never recommend a
+        # car it labels little-indicated. Rafael's live suggestions scored
+        # 35 and 15 WITH the body cut; without it, 58 and 44 — the Onix
+        # Plus LT stands on fit, the HB20S fails on fit too (and on the
+        # gearbox above).
+        if _fit_sem_tipo(r) < 50:
             continue
         k = (r["brand"], r["model"])
         if k in seen_m:
@@ -907,7 +970,8 @@ def _cabe_no_bolso(recs, st):
     if not sugs:
         return None
     return {"texto": (f"Poucos carros do tipo que você pediu cabem na sua parcela de {pricing._brl(parc_max)}. "
-                      f"Estes são de outros tipos, mas cabem no seu bolso:"),
+                      f"Estes são de outros tipos, mas cabem no seu bolso — a nota deles conta o tipo "
+                      f"diferente do que você pediu; no resto, combinam com o seu perfil:"),
             "sugestoes": sugs}
 
 
@@ -1070,7 +1134,6 @@ def simulate(state: dict):
     # (the chosen car is often not Comfort-eligible: Anderson's #1 HB20 Platinum is not).
     _comfort_rec = next((r for r in recs if any("Aceito no Uber Comfort" in s for s in (r.get("selos") or []))), None)
     comfort = rental.comfort_gain(pricing.car_by_id(_comfort_rec["id"]), st) if _comfort_rec else None
-    rede = _rede(st)
     # Round 19, item 3 — "Cabe no bolso": read-only over the final ranking
     # (after the tier promotion), computed before the anchor so the response
     # carries both; it never reorders or rescores anything.
@@ -1080,6 +1143,15 @@ def simulate(state: dict):
     # explicitly named in this request, if any (None in the persona runs).
     ancora = _anchor(recs, st, state.get("car"))
     alternativas = _anchor_alternatives(recs, ancora, st)
+    # Round 20, item 3 — the rede block is built after the ranking and the
+    # anchor so the Google Places fallback for the nearest dealer is bounded
+    # to the brands in this buyer's result set (the shortlist, the chosen
+    # car, the anchor) — the same bound pricing.recommend applied to the
+    # score, and its places_cache answers are reused here.
+    _places_brands = {r["brand"] for r in recs[:15]} | {car["brand"]}
+    if ancora:
+        _places_brands.add(ancora["brand"])
+    rede = _rede(st, _places_brands)
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
@@ -1173,10 +1245,13 @@ def _pcd_guia(st):
             "nota": pricing.PCD_GUIA_NOTA}
 
 
-def _rede(st):
-    """Dealer network of every brand in the catalog, for the buyer's state and city."""
+def _rede(st, places_brands=()):
+    """Dealer network of every brand in the catalog, for the buyer's state and city.
+    places_brands (round 20, item 3): the brands in this buyer's result set —
+    only they may fall back to Google Places for the nearest dealer."""
     from . import extras
-    return extras.network_all(sorted({c["brand"] for c in pricing.catalog()}), st["p"].get("uf"), st["p"].get("cidade"))
+    return extras.network_all(sorted({c["brand"] for c in pricing.catalog()}), st["p"].get("uf"), st["p"].get("cidade"),
+                              places_brands=places_brands)
 
 
 def _comprar_sp(car, st, rede, recs):

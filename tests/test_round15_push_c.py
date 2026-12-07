@@ -105,14 +105,19 @@ def _trade_net(r):
 
 def test_rede_am_joao(client):
     """João (Manaus): Ford, Toyota and Fiat now have per-UF rows — 1, 1 and 3 points,
-    all in Manaus (before: uf was None for all three)."""
+    all in Manaus (before: uf was None for all three).
+    Round 20, item 4 — documented exception: the per-UF counts for brands
+    with a COMPLETE store base are now derived from data/dealer_stores.csv
+    (the base the nearest-dealership rule reads), not from the legacy
+    release list. Fiat AM is 4 in the base (the locator count; the legacy
+    3 came from a Jun/2026 release) — Ford and Toyota stay 1, in Manaus."""
     r = _sim(_joao(), _u("tyt-hilux", 2018, 100000))
     rede = r["rede"]
     assert rede["Ford"]["uf"]["pontos"] == 1
     assert rede["Ford"]["uf"]["na_cidade"] is True
     assert rede["Toyota"]["uf"]["pontos"] == 1
     assert rede["Toyota"]["uf"]["na_cidade"] is True
-    assert rede["Fiat"]["uf"]["pontos"] == 3
+    assert rede["Fiat"]["uf"]["pontos"] == 4  # round 20: store base (locator), was 3 in the legacy list
     assert rede["Fiat"]["uf"]["na_cidade"] is True
     assert rede["Ford"]["uf"]["cidades"] == ["Manaus"]
     # the national total came along: Ford is no longer "pontos: None"
@@ -121,17 +126,23 @@ def test_rede_am_joao(client):
 
 def test_rede_pe_josefa(client):
     """Josefa (Caruaru/PE): Citroën 2, Fiat 17, Renault 12, Volkswagen 6 — and the
-    city presence is per brand (Caruaru has Fiat and Renault, not Citroën or VW)."""
+    city presence is per brand (Caruaru has Fiat and Renault, not Citroën or VW).
+    Round 20, item 4 — documented exception: for brands with a COMPLETE
+    store base the counts now come from data/dealer_stores.csv (locator
+    data), superseding the legacy release list: Citroën PE 2->5 (and
+    Caruaru HAS a Citroën in the base), Renault PE 12->11 (the locator's
+    sales points), Volkswagen PE 6->16 (and Caruaru has VW too). Fiat PE
+    is 17 in both sources."""
     r = _sim(_josefa(), _u("vw-gol", 2016, 145000))
     rede = r["rede"]
-    assert rede["Citroën"]["uf"]["pontos"] == 2
-    assert rede["Citroën"]["uf"]["na_cidade"] is False  # Recife + Jaboatão only
+    assert rede["Citroën"]["uf"]["pontos"] == 5  # round 20: store base, was 2 in the legacy list
+    assert rede["Citroën"]["uf"]["na_cidade"] is True  # round 20: Caruaru is in the store base
     assert rede["Fiat"]["uf"]["pontos"] == 17
     assert rede["Fiat"]["uf"]["na_cidade"] is True  # Caruaru is on the list
-    assert rede["Renault"]["uf"]["pontos"] == 12
+    assert rede["Renault"]["uf"]["pontos"] == 11  # round 20: store base, was 12 in the legacy list
     assert rede["Renault"]["uf"]["na_cidade"] is True  # Caruaru is on the list
-    assert rede["Volkswagen"]["uf"]["pontos"] == 6
-    assert rede["Volkswagen"]["uf"]["na_cidade"] is False  # Recife + Petrolina only
+    assert rede["Volkswagen"]["uf"]["pontos"] == 16  # round 20: store base, was 6 in the legacy list
+    assert rede["Volkswagen"]["uf"]["na_cidade"] is True  # round 20: Caruaru is in the store base
 
 
 # ---------- item 4: buy in SP and bring it ----------
