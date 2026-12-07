@@ -87,7 +87,7 @@ comprador continua vendo que o 48x não cabe e qual prazo precisa. Quem
 já cabe em 48x não muda nada (nunca entra nesse ramo); para quem nem o
 72x cabe, os cortes .85 / f continuam.
 
-Ao vivo, o HB20S Limited passa de 73 para ~81 (a base, sem o corte, mais
+Ao vivo, o HB20S Limited passa de 73 para 80 (a base, sem o corte, mais
 o +5 de "caber em tudo" — o corte era um `SOFT_CUTS`, então o +5 já
 estava no 73). O teste local trava a regra no Yaris Cross XRE do Eduardo
 (60x cabe; o ajuste da parcela é 0 e o aviso continua) e o teste ao vivo
@@ -102,9 +102,21 @@ the_term` agora aceita o `melhor_48x` ser nomeado, porque o nº 1 mantém
 a nota e o carro de 48x não passa mais ele. O comentário do
 `prazo_primeiro` em `app/main.py` foi atualizado junto.
 
-## Verificação ao vivo (pós-deploy)
+## Verificação ao vivo (pós-deploy, commit c2338ec, 2026-12-07)
 
-<!-- preencher após o deploy da fase 1 -->
+Verificado com os payloads da rodada 17 via curl
+(`tests/test_live_anchor.py`, 3 passed):
 
-- Anderson: âncora = `hy-hb20s-comfortplus`, nº 1 = HB20S Limited, nota = ?
-- João: âncora = `tyt-hilux-sr`, nº 1 = Ranger XLS (inalterado)
+- Anderson: âncora = `hy-hb20s-comfortplus` (HB20S Limited), motivo "É o
+  melhor carro para rodar no aplicativo — está na lista do Uber Comfort.";
+  nº 1 = HB20S Limited, nota **80** (era 73); 48x R$ 2.674, 72x R$ 1.986
+  dentro do limite de R$ 2.200; o aviso do 48x continua no cartão
+  ("Parcela estimada de R$ 2.674 em 48x passa R$ 474 do seu limite de
+  R$ 2.200; em 72x fica R$ 1.986 e cabe"). Alternativas: HB20 Platinum,
+  Onix Premier, 208 Allure. O Onix Plus LT (o carro que ele quer deixar)
+  está em 8º (74) — subiu junto porque o 72x dele também cabe, mas não
+  ancora mais.
+- João: âncora = `tyt-hilux-sr` (67, efetivo R$ 310.090), motivo "É o
+  mesmo modelo do carro que você tem hoje (Toyota Hilux) — a troca
+  natural dele."; nº 1 = Ranger XLS (86, inalterado); Hilux SRV 12º (68),
+  SR 14º (67) — o ranking não mexeu, só a versão da âncora.
