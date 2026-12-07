@@ -147,6 +147,52 @@ e derruba o break-even por baratear a compra.
 
 ## Verificação ao vivo
 
-_Preenchida após o deploy desta fase (script
+Deploy `ad49e5c` (2026-12-07, após o push). Script
 `~/workspace/carro-certo/rodada15_after.py`, saídas em
-`rodada15_raw/after/`)._
+`rodada15_raw/after/`. Antes em `rodada15_raw/before/`.
+
+**João (Manaus AM, picape):** rede Ford 1, Toyota 1, Fiat 3 pontos —
+todos em Manaus, `na_cidade: true`. `comprar_sp`: frete R$ 6.800,
+total R$ 281.700 (Ranger R$ 274.900 + frete), diferença R$ 6.800,
+`estimativa: true`, texto "Comprar em SP não sai mais barato no preço".
+
+**Josefa (Caruaru PE):** Citroën 2 (Recife; Jaboatão), Fiat 17
+(`na_cidade: true`, Caruaru incluída), Renault 12 (`na_cidade: true`),
+Volkswagen 6. `comprar_sp` com frete R$ 4.200 (Nordeste), total
+R$ 100.340 (HB20 Comfort R$ 96.140 + frete).
+
+**Bianca (São Paulo SP):** `melhor_assinatura` = Volkswagen Polo Sense
+170 TSI AT (3º lugar), Unidas Livre, R$ 1.987/mês, limite R$ 3.031,
+economia R$ 1.044/mês, veredito "assinar". Top 6 sem mudança de ordem:
+T-Cross Sense VW R$ 2.969 (#1), Onix ECO Unidas R$ 2.120 (#2), Polo
+Sense R$ 1.987 (#3), Onix Premier R$ 2.120 (#4), HB20 R$ 2.098 (#5),
+Tracker sem preço oficial (#6).
+
+**Ricardo (CNPJ, Lucro Real):** `cnpj.desconto_pct = 11.0` — meio da
+faixa 6–16% do Corolla Cross, com fonte (Mundo do Automóvel para PcD,
+30/11/2026) e aviso "Você não informou desconto: o plano usa 11%".
+No ranking: Corolla Cross XRX Hybrid 11,0% (preço efetivo R$ 199.173),
+Haval H6 HEV2 10,0% (R$ 200.700); Altis, Civic e GS4 a 0% (sem faixa —
+correto). `referencias.desconto_vd` traz a linha do Corolla Cross
+6–16% (antes era só a linha genérica da marca). `frota`: teto
+R$ 3.878/mês = `subscribe.limite_mensal`, `estimativa: true`.
+
+**Dr. Paulo (CNPJ, Lucro Presumido):** `cnpj.desconto_pct = 0.0` —
+o carro dele (T-Cross Sense) não tem faixa documentada, correto.
+No ranking: Kicks Sense 10,25% (meio de 3,5–17%, R$ 143.591) e Kicks
+Advance 10,25% (R$ 152.566); T-Cross, Tiggo 7, Tiggo 5X e Nivus a 0%.
+`frota`: teto R$ 2.307/mês = `subscribe.limite_mensal`. O Taos (17%)
+não aparece no top 6 de nenhum dos dois — faixa verificada em teste,
+não ao vivo.
+
+**Rafael (destravar):** "O Hyundai HB20 cabe no seu limite de R$ 2.200
+em 72x (R$ 2.111); para a parcela caber em 48x:" — 60x R$ 2.402,
+72x R$ 2.111 (`cabe: true`), extra R$ 23.426. Igual ao cartão
+(`parc_72x` R$ 2.111) e ao `prazo_primeiro` do Onix (72x R$ 2.057).
+Antes: "nem em 72x (R$ 2.829)", extra R$ 38.634.
+
+**Anderson (destravar):** "O Hyundai HB20S cabe no seu limite de
+R$ 2.200 em 72x (R$ 1.986); para a parcela caber em 48x:" — 60x
+R$ 2.259, 72x R$ 1.986 (`cabe: true`), extra R$ 17.277. Igual ao
+cartão (`parc_72x` R$ 1.986, `prazo_cabe` 72) e ao `prazo_primeiro`
+(72x R$ 1.986). Antes: "nem em 72x (R$ 2.662)".
