@@ -22,7 +22,8 @@ DEFAULT_STATE = {
     "p": {"comprador": "pf", "regime": "simples", "vd": 0, "cidade": "", "uf": "SP", "reg": "capital", "uso": "misto", "kmMes": 1200, "pessoas": 4, "sete_lugares": False, "pcd": False, "corp": ["suv", "hatch"], "cambio": "auto",
           "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
                                                        "avaliacoes": 3},
-          "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None},
+          "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None,
+          "bom_motorista_anos": None, "nfg_notas": None},
     "car": None,
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": False, "rev": False,
           "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None},
@@ -500,9 +501,28 @@ def simulate(state: dict):
                             "compare com o aluguel para motorista logo abaixo.")
     limits = {r["id"]: _sub_limit(pricing.car_by_id(r["id"]), st, f_user, trade_net) for r in recs[:6]}
     limits[car["id"]] = sub["limite_mensal"]
+    # the buy-vs-subscribe comparison belongs on the main screen, not only after tapping
+    # the car: each of the top 6 cards carries its official fee (when one is published)
+    # and the break-even limit, so the verdict is visible in the list itself.
+    km_user = float(st["p"].get("kmMes") or 0)
+    for r in recs[:6]:
+        fees = subscribe.official_fees(pricing.car_by_id(r["id"]))
+        fee = fees[0] if fees else None
+        mensalidade = None
+        if fee:
+            mensalidade = fee["mensalidade"]
+            if fee.get("km_mes") and km_user > fee["km_mes"]:  # same allowance math as options()
+                mensalidade += (km_user - fee["km_mes"]) * (fee.get("km_excedente") or 0.6)
+        lim = limits.get(r["id"])
+        r["assinatura"] = {"mensalidade": mensalidade, "programa": fee["programa"] if fee else None,
+                           "franquia_km": fee.get("km_mes") if fee else None,
+                           "limite": lim, "oficial": bool(fee),
+                           "veredito": ("assinar" if fee and lim and mensalidade <= lim else
+                                        "comprar" if fee and lim else None)}
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
+        "frete": pricing.freight_estimate(car, st),
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
         "destravar": insights.unlock(recs, st, st["_trade_net"]),
         "prazos": insights.terms(car, st, trade_net, chosen),

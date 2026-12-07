@@ -231,8 +231,44 @@ def _ipva_elet():
     return _IPVA_ELET
 
 
+def _ipva_rs_desconto(st):
+    """Bom Motorista + Bom Cidadão discount on the RS IPVA (SEFAZ-RS, Nota Fiscal Gaúcha):
+    Bom Motorista 15% (3 years without fines), 10% (2), 5% (1); Bom Cidadão 5% (150+ notes
+    in the counting period), 3% (100-149), 1% (51-99); combined capped at 20%. Only when
+    the buyer declares the eligibility — without it the full rate applies. Returns
+    (discount, explanation) or (0.0, None)."""
+    if (st.get("p") or {}).get("uf") != "RS":
+        return 0.0, None
+    p = st["p"]
+    anos = p.get("bom_motorista_anos")
+    bm = {3: .15, 2: .10, 1: .05}.get(int(anos), 0) if anos is not None else 0
+    notas = p.get("nfg_notas")
+    bc = .05 if notas is not None and notas >= 150 else .03 if notas is not None and notas >= 100 else \
+         .01 if notas is not None and notas >= 51 else 0
+    total = min(.20, bm + bc)
+    if total <= 0:
+        return 0.0, None
+    parts = []
+    if bm:
+        parts.append(f"Bom Motorista {bm:.0%}")
+    if bc:
+        parts.append(f"Bom Cidadão {bc:.0%}")
+    return total, " + ".join(parts) + f": desconto de {total:.0%} no IPVA"
+
+
 def ipva_info(st, c=None) -> dict:
     """IPVA rate for this car in the buyer's state: electric and hybrid rules differ by state (data/ipva_eletrificados.json)."""
+    info = _ipva_info_base(st, c)
+    if info["regra"] == "informada por você":
+        return info  # the buyer typed the rate they pay: it already includes any discount
+    desc, expl = _ipva_rs_desconto(st)
+    if not desc:
+        return info
+    return {"aliquota": round(info["aliquota"] * (1 - desc), 3),
+            "regra": info["regra"] + f". {expl} (estimativa, SEFAZ-RS)"}
+
+
+def _ipva_info_base(st, c=None) -> dict:
     uf = st["p"]["uf"]
     if st["c"].get("ipva") is not None and (c is None or c["id"] == st.get("car")):
         return {"aliquota": st["c"]["ipva"], "regra": "informada por você"}
@@ -947,6 +983,62 @@ def _plan_rate(c, st, snap, promos):
     return i
 
 
+def _pv_parcela(parc_max, i, n=72):
+    """What a monthly installment of parc_max finances over n months at monthly rate i
+    (Price table, no fees — a ceiling for the ranking, not a loan offer)."""
+    if not parc_max or not i:
+        return 0.0
+    return parc_max * (1 - (1 + i) ** -n) / i
+
+
+def freight_estimate(c, st):
+    """Estimated 0 km delivery freight (cegonha) for this car to the buyer's region,
+    from data/freight.json — or None when the buyer's UF is unknown. An estimate only:
+    the real freight varies by dealer and route, and many brands already include it in
+    the list price, so it is shown as a separate line, never added to the financed total."""
+    from .config import REGION
+    uf = (st.get("p") or {}).get("uf") or ""
+    reg = REGION.get(uf.upper())
+    if not reg:
+        return None
+    try:
+        table = json.loads((DATA_DIR / "freight.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    base = table.get("regioes", {}).get(reg)
+    if base is None:
+        return None
+    extra = 0
+    if c["body"] == "picapem":
+        extra = table.get("adicional_picape_media", 0)
+    elif c["body"] in ("picape", "picapei"):
+        extra = table.get("adicional_picape_compacta", 0)
+    nomes = {"N": "Norte", "NE": "Nordeste", "CO": "Centro-Oeste", "SE": "Sudeste", "S": "Sul"}
+    return {"valor": base + extra, "regiao": nomes.get(reg, reg), "uf": uf.upper(),
+            "estimativa": True,
+            "nota": "Estimativa de frete (cegonha): varia por concessionária e rota, e muitas marcas já incluem o frete no preço de tabela. Confirme com a concessionária."}
+
+
+def limite_preco(st, i=None):
+    """What the buyer can actually pay for the car: the price ceiling they typed, or the
+    cash + trade-in they hold plus what the installment limit finances over 72 months —
+    whichever is higher. A buyer with R$ 186.942 in hand (R$ 35 mil + R$ 151.942 de troca)
+    and a R$ 4.500 installment limit can afford far more than a R$ 150.000 ceiling. i is
+    the monthly plan rate; without one the market rate is used (conservative: captive
+    rates only lower it)."""
+    from . import rates as _rates
+    p = st.get("p") or {}
+    orc = p.get("orc") or 0
+    parc_max = p.get("parcMax") or 0
+    if not parc_max:
+        return orc
+    if i is None:
+        i = _rates.snapshot()["market_avg"]["month_pct"] / 100
+    down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
+    emplac = (st.get("c") or {}).get("emplac", 0) or 0
+    return max(orc, down + _pv_parcela(parc_max, i) - emplac)
+
+
 def recommend(st):
     """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
 
@@ -977,6 +1069,7 @@ def recommend(st):
     pool_med = median(pool_own) if pool_own else None
     used_rank = None
     u_ = st.get("u") or {}
+    limite_geral = limite_preco(st, _snap["market_avg"]["month_pct"] / 100)
     if u_.get("tem") and u_.get("family_id"):
         import csv as _csv
         for r_ in _csv.DictReader(open(DATA_DIR / "used_families.csv", encoding="utf-8")):
@@ -984,7 +1077,7 @@ def recommend(st):
                 used_rank = body_rank(r_["body"], float(r_["ref_new_price"] or 0), r_["model"])
         # only push upward if the buyer can actually afford a few cars of the current car's class
         if used_rank and sum(1 for c_ in cat if body_rank(c_["body"], c_["price"], c_["model"]) >= used_rank
-                             and (not p.get("corp") or c_["body"] in p["corp"]) and neg_price(c_, st) <= p["orc"]) < 3:
+                             and (not p.get("corp") or c_["body"] in p["corp"]) and neg_price(c_, st) <= limite_geral) < 3:
             used_rank = None
     pool_attr = {"espaco": [c["trunk_l"] for c in cat if c["body"] in marked], "desempenho": [c["hp"] for c in cat if c["body"] in marked],
                  "revenda": [c["dep_rate"] for c in cat if c["body"] in marked]} if marked else None
@@ -1162,15 +1255,19 @@ def recommend(st):
             cuts.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
                           if work else f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento"),
                          "apertar o orçamento"))
-        if P > p["orc"]:
-            over = P - p["orc"]
-            f = .25 if P > p["orc"] * 1.15 else 1 - .5 * over / (p["orc"] * .15)
+        limite = limite_preco(st, i_plan)
+        if P > limite:
+            over = P - limite
+            f = .25 if P > limite * 1.15 else 1 - .5 * over / (limite * .15)
             from .buy import national_price as _np_
             base = ("pelo preço de venda direta" if venda_direta(st) and (p.get("vd") or 0) > 0 else
                     "pelo preço nacional" if _np_(c).get("origem") == "oferta_oficial" else "pelo preço de tabela") \
                 if st["f"].get("desc") is None else "já com %g%% de desconto" % st["f"]["desc"]
-            cuts.append((f, f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})",
-                         "passar do orçamento"))
+            msg = (f"Custa {_brl(over)} a mais do que você pode pagar: com a entrada de {_brl(down)} e a parcela "
+                   f"de {_brl(parc_max)} em até 72x, o teto é {_brl(limite)} (você informou {_brl(p['orc'])})"
+                   if limite > p["orc"] else
+                   f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})")
+            cuts.append((f, msg, "passar do orçamento"))
         if p["pessoas"] > c["seats"]:
             cuts.append((.2, f"Tem {c['seats']} lugares e você precisa de {p['pessoas']}", "ter poucos lugares"))
         if p.get("sete_lugares") and c["seats"] < 7:
@@ -1182,6 +1279,18 @@ def recommend(st):
             cuts.append((.55, "Não é híbrido nem elétrico, como você prefere", "não ser eletrificado"))
         if p["comb"] == "flex" and (not c["flex"] or "só etanol" in c.get("version", "").lower()):
             cuts.append((.6, "Não é flex: o motor só aceita etanol" if c["flex"] else "Não é flex, como você prefere", "não ser flex"))
+        if "só etanol" in c.get("version", "").lower() and p["comb"] != "flex":
+            # an ethanol-only car is a bad first car, a bad PcD car and a bad work car
+            # for a driver — but a fine second car for a buyer who did not ask for flex.
+            if p.get("pcd"):
+                cuts.append((.6, "Motor só a etanol: com a isenção PcD, um carro que só aceita etanol limita onde você abastece e revende pior; prefira um flex",
+                             "ser só a etanol"))
+            elif p.get("app"):
+                cuts.append((.6, "Motor só a etanol: rodando no aplicativo, você não pode escolher gasolina onde o etanol está caro ou não há posto",
+                             "ser só a etanol"))
+            elif not (st.get("u") or {}).get("tem"):
+                cuts.append((.75, "Motor só a etanol: como primeiro carro, um flex dá mais escolha no posto e revende melhor",
+                             "ser só a etanol"))
         if p["comb"] == "diesel" and c["fuel"] != "diesel":
             cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
         if c["fuel"] == "ev" and not p["recarga"]:
@@ -1402,7 +1511,7 @@ def recommend(st):
                     "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
-                    "vd": vd_card(c, st),
+                    "vd": vd_card(c, st), "frete": freight_estimate(c, st),
                     "pcd": pcd,
                     "custo_km": o / max(1, p.get("kmMes") or 1), "ev_range_km": c.get("ev_range_km") or 0,
                     "kwh_100km": c.get("kwh_100km") or 0, "fuel": c["fuel"], "dentro_do_perfil": fits_all,
