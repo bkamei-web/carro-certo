@@ -66,13 +66,18 @@ reproduce them, so asserting them would fail for the wrong reason)
   local 66); only the ordering is asserted.
 * Live AM freight R$ 6.800. The local static table says R$ 6.400; only
   presence and positivity are asserted.
-* The anchor expectations (Irene/João/Cícero/Renata) are written
-  against the item-11 intent ("o carro que você veio buscar" leads) and have
-  NOT been verified against the merged implementation — the coordinator
-  should confirm the anchor field name / how the preference reaches the
-  payload if these tests skip or fail after the merge. Eduardo has no anchor
-  expectation: his ficha lists four models and his payload has comb="indif",
-  so the fallback (null) is the correct behavior until the wizard asks.
+* ANCHOR (item 11, extended by round-17 item 7): exact anchor per persona
+  (or null when no preference is identifiable), verified against the LIVE
+  round-16 responses (``~/workspace/carro-certo/rodada16_raw/*.json``) and
+  the local probe — all 8 live anchors reproduce locally except Renata's
+  (live chery-tiggo8-pro, local gm-spin-premier: the same synthetic-fixture
+  score reorder that makes her local #1 the Spin; the anchor tie-breaks on
+  ranking score among equal-point cars). Where an anchor exists, 2-3
+  alternatives are asserted too. Fernanda and Marcos are pinned as strict
+  xfail targets (their live anchors are the two round-16 misfires); see
+  test_fernanda_anchor_must_be_city_ex / test_marcos_anchor_must_not_be_combustion.
+* Live anchor for Renata (chery-tiggo8-pro) is a live-only reference (see
+  above); the local id is pinned in ANCHOR_EXPECTED.
 
 Runtime note: the module fixture runs simulate once per persona (18 + 1
 no-preference probe) on the synthetic bootstrap; expect a few minutes.
@@ -248,21 +253,49 @@ IRENE_UNDOCUMENTED = ["fiat-toro-endurance", "fiat-toro-freedom", "gm-montana-lt
 # Documented control: the Toro Volcano diesel has 18% published (round 15).
 IRENE_DOCUMENTED = {"fiat-toro-volcano-diesel": 18.0, "fiat-toro-ultra-diesel": 18.0}
 
-# Round-16 item 11 (anchor): ("exact", car id) or ("prefix", id prefix).
-# Irene asked about the Toro diesel; João owns a Hilux; Cícero asked about
-# the Strada Endurance; Renata asked about the Spin. The version within the
-# family is the implementer's choice for João/Renata, hence the prefix match.
-# Eduardo is NOT here on purpose: his ficha lists four models (Creta, T-Cross,
-# Corolla Cross, Yaris Cross hybrid) and his payload has comb="indif" — no
-# single preference can be derived from the payload, so Breno's fallback rule
-# applies (no anchor) until the wizard asks which models/fuel he wants; see
-# test_eduardo_anchor_null_no_single_preference below.
+# Round-17 item 7 (anchor in the golden suite): the EXACT anchor car id per
+# persona, or None when no preference is identifiable (Breno's fallback rule).
+# Verified against the LIVE round-16 responses
+# (~/workspace/carro-certo/rodada16_raw/*.json) and against the local probe
+# (all 8 live anchors reproduce locally except Renata's — see below):
+#   irene -> fiat-toro-volcano-diesel, joao -> tyt-hilux-sr,
+#   cicero -> fiat-strada-endurance, valdir -> tyt-hilux-sr,
+#   anderson -> gm-onixplus-lt, ricardo -> tyt-ccross-xrx-hev,
+#   paulo -> jeep-compass-sport; null for camila, lucas, jose, bianca,
+#   josefa, sonia, rafael, eduardo.
+# Renata is the one local/live split: live the anchor is chery-tiggo8-pro
+# (91, top of the live ranking); locally the Spin Premier leads (90 vs 87
+# for the Tiggo — the same synthetic-fixture reorder that makes her local #1
+# the Spin, see the module docstring). The three 7-seat cars tie at 45 anchor
+# points (7 seats +25, body +10, seats +5, budget +5; no documented vd for
+# any of them), so the anchor tie-breaks on ranking score — locally the Spin
+# Premier. The exact LOCAL id is pinned here; the live id is in ANCHOR_LIVE.
+# Fernanda and Marcos are NOT in this map: their live anchors are the two
+# round-16 misfires (Kicks Sense / Tucson) and are pinned as strict-xfail
+# targets below, so the suite stays green until items 1-2 fix them.
 ANCHOR_EXPECTED = {
-    "irene": ("exact", "fiat-toro-volcano-diesel"),
-    "joao": ("prefix", "tyt-hilux"),
-    "cicero": ("exact", "fiat-strada-endurance"),
-    "renata": ("prefix", "gm-spin"),
+    "camila": None,
+    "lucas": None,
+    "renata": "gm-spin-premier",  # live: chery-tiggo8-pro (see above)
+    "valdir": "tyt-hilux-sr",
+    "anderson": "gm-onixplus-lt",
+    "ricardo": "tyt-ccross-xrx-hev",
+    "jose": None,
+    "bianca": None,
+    "josefa": None,
+    "eduardo": None,
+    "cicero": "fiat-strada-endurance",
+    "irene": "fiat-toro-volcano-diesel",
+    "paulo": "jeep-compass-sport",
+    "sonia": None,
+    "rafael": None,
+    "joao": "tyt-hilux-sr",
 }
+# Live round-16 anchors for reference (rodada16_raw/*.json). Identical to
+# ANCHOR_EXPECTED except renata (live chery-tiggo8-pro, local gm-spin-premier)
+# and the two misfires (fernanda ns-kicks-sense, marcos hy-tucson-gls).
+ANCHOR_LIVE = dict(ANCHOR_EXPECTED, renata="chery-tiggo8-pro",
+                   fernanda="ns-kicks-sense", marcos="hy-tucson-gls")
 ANCHOR_KEYS = ("anchor", "ancora", "carro_buscado", "preferred_car", "destaque")
 _MISSING = object()
 
@@ -493,25 +526,72 @@ def _anchor_id(resp):
     return _MISSING
 
 
-def _anchor_matches(anchor_id, kind, expected):
-    if anchor_id is None:
-        return False
-    return anchor_id == expected if kind == "exact" else anchor_id.startswith(expected)
+@pytest.mark.parametrize("slug", [s for s in SLUGS if s in ANCHOR_EXPECTED])
+def test_anchor_exact_per_persona(responses, slug):
+    """Round-17 item 7: the anchor is exactly the car the buyer came for,
+    or null when no preference is identifiable (Breno's fallback rule).
 
+    Covers the 16 personas whose live anchor is correct; the two round-16
+    misfires (Fernanda, Marcos) are NOT covered here — they are strict-xfail
+    targets below, so this test stays green until items 1-2 fix them.
 
-@pytest.mark.parametrize("slug", list(ANCHOR_EXPECTED))
-def test_anchor_is_the_car_the_buyer_came_for(responses, slug):
-    """Item 11: the preferred-product anchor is the car the buyer asked about.
-
-    SKIPS on 18c6678 (no anchor field anywhere in the response). If the field
-    exists, the anchor must be the expected car — Irene's Toro Volcano diesel,
-    João's Hilux, Cícero's Strada Endurance, Renata's Spin.
+    SKIPS if the anchor field is absent from the response (the feature did
+    not exist before round 16). Where an anchor exists, the response must
+    also carry 2-3 alternatives ("vale olhar também") — and no alternatives
+    when there is no anchor.
     """
     anchor = _anchor_id(responses[slug])
     if anchor is _MISSING:
         pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
-    kind, expected = ANCHOR_EXPECTED[slug]
-    assert _anchor_matches(anchor, kind, expected), (slug, anchor, expected)
+    expected = ANCHOR_EXPECTED[slug]
+    assert anchor == expected, (slug, anchor, expected)
+    alts = responses[slug].get("alternativas") or []
+    if expected is None:
+        assert alts == [], (slug, "no anchor but alternatives present", alts)
+    else:
+        assert 2 <= len(alts) <= 3, (slug, "alternatives", len(alts))
+        alt_ids = [a.get("id") if isinstance(a, dict) else a for a in alts]
+        assert expected not in alt_ids, (slug, "anchor listed as its own alternative")
+
+
+# ---------- Round-17 items 1-2: the two round-16 anchor misfires ----------
+# These pin the CORRECT anchor and are expected to FAIL on the current code —
+# hence strict xfail. They must turn green when items 1-2 land; if either
+# unexpectedly passes now, the assumption about current behaviour is wrong
+# and the test (not the code) needs investigating first.
+
+@pytest.mark.xfail(strict=True, reason="round 17 item 2: anchor must match the trade-in family name (City -> City Sedan)")
+def test_fernanda_anchor_must_be_city_ex(responses):
+    """Fernanda asked for the City (she owns a City 2019) and the anchor must
+    be the City EX — today it is the Kicks Sense, because the trade-in family
+    is `City` while the rec is `City Sedan`, so the +40 same-model signal
+    never fires and the Kicks anchors on its documented discount alone.
+    With the car explicitly chosen (fernanda_city_chosen.json, round 16) the
+    anchor IS the City EX, so the mechanism works — only the name matching
+    fails. Item 2 normalises the match; this test pins the result. Locally
+    the City EX (score 89) also outranks the EXL (88), so the anchor
+    tie-break picks the EX once the +40 fires for both."""
+    anchor = _anchor_id(responses["fernanda"])
+    assert anchor is not _MISSING
+    assert anchor == "honda-city-ex", anchor
+
+
+@pytest.mark.xfail(strict=True, reason="round 17 item 1: anchor must not be a combustion car for a declared-electrified buyer")
+def test_marcos_anchor_must_not_be_combustion(responses):
+    """Marcos declared comb='eletrificado' (first EV) and the anchor must not
+    be a combustion car — today it is the Tucson he owns (fuel 'ice', 107th
+    locally, score 35), because the +40 same-model signal beats the +25 fuel
+    signal without checking the fuel. Choice of assertion: the anchor is None
+    OR its fuel is hev/phev/ev. Item 1 makes the same-model bonus conditional
+    on the fuel matching the declared comb, so after the fix the anchor is an
+    electrified car (the King GL tops the electrified ranking); None is also
+    accepted because a stricter fix could leave him anchorless rather than
+    anchoring the wrong fuel — either way the first card no longer contradicts
+    his ficha. The fuel values are the rec's own `fuel` field (hev/phev/ev),
+    the same values the anchor's fuel_ok() checks."""
+    anchor = _anchor_id(responses["marcos"])
+    assert anchor is not _MISSING
+    assert anchor is None or _by_id(responses["marcos"])[anchor]["fuel"] in ("hev", "phev", "ev"), anchor
 
 
 def test_eduardo_anchor_null_no_single_preference(responses):
