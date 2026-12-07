@@ -125,13 +125,14 @@ PR = {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2,
 def p(comprador="pf", regime="simples", vd=0, cidade="", uf="SP", reg="capital",
       uso="misto", kmMes=1200, pessoas=4, sete=False, pcd=False, corp=None,
       cambio="auto", comb="indif", recarga=False, orc=150000, parcMax=3000,
-      renda=15000, cash=30000, idade=38, garagem=True, app=False):
+      renda=15000, cash=30000, idade=38, garagem=True, app=False, preferencia=None):
     return {"comprador": comprador, "regime": regime, "vd": vd, "cidade": cidade,
             "uf": uf, "reg": reg, "uso": uso, "kmMes": kmMes, "pessoas": pessoas,
             "sete_lugares": sete, "pcd": pcd, "corp": corp or [],
             "cambio": cambio, "comb": comb, "recarga": recarga, "pr": dict(PR),
             "orc": orc, "parcMax": parcMax, "renda": renda, "cash": cash,
-            "idade": idade, "garagem": garagem, "app": app, "bonus": None}
+            "idade": idade, "garagem": garagem, "app": app, "bonus": None,
+            "preferencia": preferencia}
 
 
 def u(fam, ano, km, saldo=0):
@@ -155,15 +156,19 @@ PERSONAS = [
     # she owns a Spin 2019 and the new Spin is the car she came to look at),
     # but her round-16/17 payload sent car=None, so the declared preference
     # never reached the payload — the same root cause as Eduardo's hybrid
-    # before round 17 (item 3). The wizard expresses a chosen/asked model in
-    # the payload's "car" key (see the round-16/17 probes
-    # fernanda_city_chosen.json / cicero_strada_chosen.json, where "car"
-    # carries the exact version id), so her payload now sends it too — see
-    # CHOSEN below. The Spin Premier is the version she asks about: it is the
-    # Spin that leads her ranking (live #2, 89; local #1).
+    # before round 17 (item 3). Round 18 sent it in the payload's "car" key
+    # (the chosen-car field). Round 19, item 4: the preference is now a
+    # PROFILE field end to end (wizard -> p.preferencia -> simulate), so her
+    # payload declares it in the profile and sends car=None — the anchor
+    # must fire from the profile alone. The chosen-car path keeps working
+    # exactly as before and is probed separately (see the fixture's
+    # __renata_chosen__ response and test_renata_chosen_car_path_still_works).
+    # The Spin Premier is the version she asks about: it is the Spin that
+    # leads her ranking (live #2, 89; local #1).
     ("renata", False, p(cidade="Goiânia", uf="GO", kmMes=1800, pessoas=5, sete=True,
                         corp=["minivan", "suvg"], orc=230000, parcMax=4000, renda=25000,
-                        cash=40000, idade=42), u("gm-spin", 2019, 90000)),
+                        cash=40000, idade=42, preferencia="gm-spin-premier"),
+     u("gm-spin", 2019, 90000)),
     ("valdir", False, p(comprador="rural", vd=23, cidade="Sorriso", uf="MT", reg="interior",
                         uso="terra", kmMes=4000, corp=["picapem"], comb="diesel",
                         orc=330000, parcMax=6000, renda=45000, cash=100000, idade=51),
@@ -225,10 +230,12 @@ PERSONAS = [
 # The payload's chosen-car field ("car"), per persona — the version id the
 # buyer named in the wizard, exactly as the chosen-car probes send it
 # (fernanda_city_chosen.json: "honda-city-ex"; cicero_strada_chosen.json:
-# "fiat-strada-endurance"). Only Renata declares one in the golden payloads
-# (round 18, item 8 — see her PERSONAS entry); everyone else sends car=None,
-# so the chosen car falls back to the ranking #1, as before.
-CHOSEN = {"renata": "gm-spin-premier"}
+# "fiat-strada-endurance"). Round 18, item 8 sent Renata's Spin here;
+# round 19, item 4 moved her declaration to the profile field
+# (p.preferencia, see her PERSONAS entry), so NO golden payload uses the
+# chosen-car field anymore — the fixture probes that path separately
+# (__renata_chosen__) to prove it still works exactly as before.
+CHOSEN = {}
 
 SLUGS = [s for s, _, _, _ in PERSONAS]
 PROF = {s: prof for s, _, prof, _ in PERSONAS}
@@ -248,8 +255,9 @@ EXPECTED = {
               ["hy-hb20-comfort", "vw-polo-track", "gm-onix-base"], 46053, 751),
     # Round 18, item 8: the ranking #1 stays the Tiggo 8 Pro live (the anchor
     # never reorders the ranking); what changes is the ANCHOR — with the Spin
-    # in the payload's "car" field, the Spin Premier is the anchor and the
-    # Tiggo becomes the rational alternative ("vale olhar também").
+    # declared, the Spin Premier is the anchor and the Tiggo becomes the
+    # rational alternative ("vale olhar também"). Round 19, item 4: the
+    # declaration now travels in the profile (p.preferencia), not in "car".
     "renata": ("chery-tiggo8-pro", 199990.0,
                ["chery-tiggo8-pro", "gm-spin-premier", "gm-spin-ltz"], 72474, 3015),
     "valdir": ("ford-ranger-xls", 230641.10,
@@ -339,17 +347,18 @@ IRENE_DOCUMENTED = {"fiat-toro-volcano-diesel": 18.0, "fiat-toro-ultra-diesel": 
 # gm-spin-premier) until round 18, item 8: without a declared preference the
 # three 7-seat cars tie at 45 anchor points (7 seats +25, body +10, seats +5,
 # budget +5; no documented vd for any of them) and the tie breaks on ranking
-# score — live the Tiggo (91) beat her Spin (89). Her payload now sends the
-# chosen car (CHOSEN: "gm-spin-premier", the +40 chosen signal), so the Spin
-# anchors locally AND live and the split is gone; the live id is pinned in
-# tests/test_live_anchor.py, the local id here.
+# score — live the Tiggo (91) beat her Spin (89). Round 18 sent her chosen
+# Spin in the payload's "car" field; round 19, item 4 moved the declaration
+# to the profile field (p.preferencia, the +40 preference signal), so the
+# Spin anchors locally AND live from the profile alone; the live id is
+# pinned in tests/test_live_anchor.py, the local id here.
 # Fernanda and Marcos are NOT in this map: their live anchors are the two
 # round-16 misfires (Kicks Sense / Tucson) and are pinned as strict-xfail
 # targets below, so the suite stays green until items 1-2 fix them.
 ANCHOR_EXPECTED = {
     "camila": None,
     "lucas": None,
-    "renata": "gm-spin-premier",  # round 18, item 8: chosen car in the payload — live too (was chery-tiggo8-pro)
+    "renata": "gm-spin-premier",  # round 19, item 4: declared in the profile (p.preferencia) — live too (was chery-tiggo8-pro before round 18)
     "valdir": "tyt-hilux-sr",
     # Round 18, item 1 — LOCAL id (see the comment above): the best-ranked
     # Comfort car locally is the Onix Plus LT; live it is the HB20S Limited
@@ -389,6 +398,13 @@ def responses():
         out["__no_preference__"] = simulate(
             {"p": {"uf": "SP"}, "u": {"tem": False}, "f": {"prazo": 48},
              "car": None, "c": C, "q": None, "comparar": []})
+        # Round 19, item 4 probe: Renata WITHOUT the profile preference but
+        # WITH the chosen car — the round-18 path must keep working exactly
+        # as before (anchor = Spin Premier, motivo "Você escolheu este carro.").
+        _prof_sem_pref = {**PROF["renata"], "preferencia": None}
+        out["__renata_chosen__"] = simulate(
+            {"p": _prof_sem_pref, "car": "gm-spin-premier", "u": TRADE["renata"],
+             "f": F, "c": C, "q": None, "comparar": []})
     return out
 
 
@@ -408,8 +424,19 @@ def _is_sense(rec):
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_top10_scores_descending(responses, slug):
-    """The top 10 are in descending displayed-score order (true live in round 15)."""
+    """The top 10 are in descending displayed-score order (true live in round 15).
+
+    Round 19, item 6 exception — Dr. Paulo ONLY: Breno's tier rule
+    deliberately promotes the best car of his budget band (R$ 240 mil) over
+    the cheap top-scorer, so his list is NOT score-ordered at the top by
+    design: position 1 is the band winner and positions 2-10 stay
+    descending, with the former #1 (the top score) sitting right below as
+    the "Super oferta". See test_paulo_tier_rule_promotes_band_winner.
+    """
     scores = [r["score"] for r in _recs(responses[slug])[:10]]
+    if slug == "paulo":
+        assert scores[1:] == sorted(scores[1:], reverse=True), (slug, scores)
+        return
     assert scores == sorted(scores, reverse=True), (slug, scores)
 
 
@@ -418,8 +445,9 @@ def test_finance_principal_matches_number_one_card(responses, slug):
     """The financing principal is the #1 card's effective price (one price, not two)."""
     r = responses[slug]
     assert r["finance"]["P"] == pytest.approx(_recs(r)[0]["preco_efetivo"])
-    # car=None: the chosen car is the #1. Renata (round 18, item 8) sends a
-    # chosen car — the Spin Premier — which IS her local #1, so this holds.
+    # car=None: the chosen car is the #1. Renata (round 19, item 4) declares
+    # her Spin in the profile (p.preferencia) and also sends car=None — the
+    # Spin Premier IS her local #1, so this holds for her too.
     assert r["car"]["id"] == _recs(r)[0]["id"]
 
 
@@ -686,6 +714,14 @@ def test_anchor_exact_per_persona(responses, slug):
 # nearly the same price as her City, so the rule correctly does not demote it);
 # her LIVE #1 flips T-Cross Sense -> City EX, verified in the live run.
 # Every other local #1 is unchanged by phase C.
+# Round 19, item 6 adds ONE more intended change, Breno's tier rule:
+#   paulo   rn-kardian-techno -> tyt-ccross-xre (the best score inside the
+#           [80%, 105%] band of his declared R$ 240 mil; live the band winner
+#           is the Corolla Cross XRX Hybrid, R$ 223.790 — the fixture's
+#           medians score the XRE higher locally). The Kardian stays #2 as
+#           the "Super oferta". No other persona fires: Marcos's #1 is his
+#           own anchor (never demoted) and Ricardo is at 75% of his tier,
+#           above the 65% trigger — both pinned below.
 LOCAL_NUMBER_ONE = {
     "camila": "gm-tracker-base",
     "lucas": "hy-hb20-comfort",
@@ -701,7 +737,7 @@ LOCAL_NUMBER_ONE = {
     "eduardo": "tyt-yaris-cross-xre-hev",
     "cicero": "vw-saveiro-robust",
     "irene": "fiat-toro-volcano-diesel",
-    "paulo": "rn-kardian-techno",
+    "paulo": "tyt-ccross-xre",  # round 19, item 6: tier rule (was rn-kardian-techno)
     "sonia": "vw-tcross-sense",
     "rafael": "gm-onix-turbo-at-eco",
     "joao": "gm-montana-lt",
@@ -774,26 +810,41 @@ def test_eduardo_anchor_is_yaris_cross_hybrid(responses):
     assert anchor == "tyt-yaris-cross-xre-hev", anchor
 
 
-def test_renata_anchor_is_the_spin_she_chose(responses):
-    """Round 18, item 8: Renata's anchor is the Spin Premier — the car she
-    asks about — now that her declared preference reaches the payload in the
-    "car" field (CHOSEN), the same treatment Eduardo got in round 17
-    (item 3, his fuel preference). Before this, her payload sent car=None
-    and the anchor tie among the 7-seat cars broke on ranking score: live
-    the Tiggo 8 Pro (91) anchored and her Spin (89) was only an alternative.
-    The ranking itself is NOT reordered: locally the Spin Premier is also
-    her #1 (synthetic fixture), live the Tiggo stays #1 and becomes the
-    rational alternative — the live anchor is pinned in
-    tests/test_live_anchor.py. This REPLACES the round-16/17 expectation
-    recorded in ANCHOR_LIVE (renata: chery-tiggo8-pro live).
+def test_renata_anchor_is_the_spin_she_declared(responses):
+    """Round 19, item 4: Renata's anchor is the Spin Premier — the car she
+    asks about — now that her declared preference reaches the payload as a
+    PROFILE field (p.preferencia), end to end (wizard -> payload ->
+    simulate), with car=None. Round 18 (item 8) had put the same
+    declaration in the "car" field (the chosen car); before that, her
+    payload sent neither and the anchor tie among the 7-seat cars broke on
+    ranking score: live the Tiggo 8 Pro (91) anchored and her Spin (89)
+    was only an alternative. The ranking itself is NOT reordered: locally
+    the Spin Premier is also her #1 (synthetic fixture), live the Tiggo
+    stays #1 and becomes the rational alternative — the live anchor is
+    pinned in tests/test_live_anchor.py. This REPLACES
+    test_renata_anchor_is_the_spin_she_chose (round 18), which pinned the
+    chosen-car route for the same declaration.
     """
     anchor = _anchor_id(responses["renata"])
     if anchor is _MISSING:
         pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
     assert anchor == "gm-spin-premier", anchor
-    alt_ids = [a.get("id") if isinstance(a, dict) else a
-               for a in responses["renata"].get("alternativas") or []]
+    a = responses["renata"]["ancora"]
+    assert "declarou no seu perfil" in (a.get("motivo") or ""), a.get("motivos")
+    alt_ids = [x.get("id") if isinstance(x, dict) else x
+               for x in responses["renata"].get("alternativas") or []]
     assert "gm-spin-premier" not in alt_ids, alt_ids
+
+
+def test_renata_chosen_car_path_still_works(responses):
+    """Round 19, item 4 guard: the chosen-car field ("car") must keep
+    working exactly as in round 18 — the same Renata profile WITHOUT
+    p.preferencia but WITH car="gm-spin-premier" anchors the Spin Premier
+    with the chosen-car motivo, unchanged."""
+    r = responses["__renata_chosen__"]
+    a = r.get("ancora") or {}
+    assert a.get("id") == "gm-spin-premier", a.get("id")
+    assert "Você escolheu este carro." in (a.get("motivos") or []), a.get("motivos")
 
 
 def test_anchor_null_without_preference(responses):
@@ -873,3 +924,142 @@ def test_josefa_distance_cut_fires_somewhere(responses):
     # but the demerit must cost real points somewhere in the ranking.
     assert all(pontos <= 0 for _cid, pontos in cuts), cuts
     assert any(pontos < 0 for _cid, pontos in cuts), cuts
+
+
+# ---------- Round 19 ----------
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_nao_cabe_invariant(responses, slug):
+    """Item 1a: a card carries the "não cabe em nenhum prazo" line EXACTLY
+    when the car fits no term within the buyer's limit — a limit was stated,
+    there is something to finance, and even 72x does not fit (prazo_cabe
+    None with parc_72x set). prazo_cabe == 0 (cash covers it) never counts."""
+    for r in _recs(responses[slug]):
+        esperado = r.get("prazo_cabe") is None and r.get("parc_72x") is not None
+        assert (r.get("nao_cabe") is not None) == esperado, (slug, r["id"])
+
+
+def test_rafael_tem_carro_que_nao_cabe_em_nenhum_prazo(responses):
+    """Item 1a: Rafael (limite R$ 2.200) has cars that fit no term — his
+    live #2, the Tracker, is one (72x R$ 2.232) — and each such card names
+    the 72x installment that passes his limit."""
+    sem = [r for r in _recs(responses["rafael"]) if r.get("nao_cabe")]
+    assert sem, "nenhum carro com a linha 'não cabe em nenhum prazo' para o Rafael"
+    for r in sem:
+        assert r["parc_72x"] > 2200, (r["id"], r["parc_72x"])
+        assert "Não cabe em nenhum prazo" in r["nao_cabe"], r["nao_cabe"]
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_orc_contexto_so_no_primeiro(responses, slug):
+    """Item 1b: the budget-context line belongs to the #1 card only — no
+    other card in any ranking may carry it."""
+    for r in _recs(responses[slug])[1:]:
+        assert not r.get("orc_contexto"), (slug, r["id"])
+
+
+def test_lucas_top6_assinatura_rotulada(responses):
+    """Item 2: on each of Lucas's top-6 cards the subscription block either
+    carries an OFFICIAL fee (mensalidade set) or a clearly-labelled
+    ESTIMATE (estimativa_mensalidade set) — never an unlabelled number and
+    never an invented official price. His Peugeot 208 has no official quote
+    in either published source (Unidas Livre has no Peugeot at all; VW
+    Sign&Drive is VW-only), so wherever the 208 ranks it must show the
+    estimate label."""
+    for r in _recs(responses["lucas"])[:6]:
+        a = r.get("assinatura")
+        assert a is not None, r["id"]
+        if a["oficial"]:
+            assert a["mensalidade"], (r["id"], a)
+            assert a["estimativa_mensalidade"] is None, (r["id"], a)
+        else:
+            assert a["mensalidade"] is None, (r["id"], a)
+            assert a["estimativa_mensalidade"] and a["estimativa_mensalidade"] > 0, (r["id"], a)
+
+
+def test_rafael_cabe_no_bolso_local_sem_sugestoes(responses):
+    """Item 3 — the trigger side fires for Rafael locally (NONE of his
+    first 3 distinct models fits any term), but the local fixture's
+    offline rates leave NO other-body car fitting his R$ 2.200 either
+    (the cheapest sedan, the Onix Plus LT, is R$ 2.593 in 72x locally),
+    so the section correctly stays hidden here: a button with zero
+    fitting suggestions would lie. Live the Onix Plus LT fits at 72x and
+    the section appears with suggestions — pinned in
+    tests/test_live_anchor.py (test_live_rafael_nao_cabe_e_cabe_no_bolso).
+    The trigger/filter logic itself is pinned in tests/test_round19.py."""
+    r = responses["rafael"]
+    seen, podium = set(), []
+    for x in _recs(r):
+        k = (x["brand"], x["model"])
+        if k in seen:
+            continue
+        seen.add(k)
+        podium.append(x)
+        if len(podium) == 3:
+            break
+    cabem = sum(1 for x in podium
+                if x["body"] in ("hatch", "suv") and x.get("prazo_cabe") is not None)
+    assert cabem < 3, cabem  # the trigger side fires
+    assert not any(x["body"] not in ("hatch", "suv") and x.get("prazo_cabe") is not None
+                   for x in _recs(r))  # but nothing outside his types fits locally
+    assert r.get("cabe_no_bolso") is None
+
+
+def test_lucas_sem_cabe_no_bolso(responses):
+    """Item 3: Lucas's installment fits with slack — his first 3 distinct
+    models (HB20 Comfort, Polo Track, Onix) all fit his R$ 2.000 limit at
+    some term — so he must NOT see the "Cabe no bolso" button."""
+    assert responses["lucas"].get("cabe_no_bolso") is None
+
+
+def test_joao_anchor_explica_versao_de_entrada(responses):
+    """Item 5: João's anchor card explains why the ENTRY version (Hilux SR)
+    is shown — a tied sibling (SRV) scores the same or more (65/65 locally,
+    68/67 live), so without the line the anchor reads as the "worse" car."""
+    a = responses["joao"].get("ancora") or {}
+    assert a.get("id") == "tyt-hilux-sr", a.get("id")
+    assert a.get("versao_explicacao"), a
+    assert "versão de entrada" in a["versao_explicacao"], a["versao_explicacao"]
+
+
+def test_paulo_tier_rule_promotes_band_winner(responses):
+    """Item 6 (Breno's decision): Paulo declares R$ 240 mil; his top-scorer
+    (locally the Kardian Techno, R$ 128.990 = 54% of the tier) must NOT
+    lead. The best car inside the [80%, 105%] band of the budget leads —
+    locally the Corolla Cross XRE (R$ 194.790, nota 85; live the XRX
+    Hybrid, R$ 223.790) — and the Kardian stays visible as the "Super
+    oferta" with its monthly saving."""
+    r = responses["paulo"]
+    faixa = r.get("faixa_orcamento")
+    assert faixa, "a regra de faixa deveria disparar para o Paulo"
+    assert faixa["promovido"] == "tyt-ccross-xre", faixa
+    assert faixa["super_oferta"] == "rn-kardian-techno", faixa
+    top = _recs(r)[0]
+    assert top["id"] == "tyt-ccross-xre", top["id"]
+    assert 0.80 * 240000 <= top["price"] <= 1.05 * 240000, top["price"]
+    assert "Na faixa do seu orçamento" in (top.get("selos") or []), top.get("selos")
+    kardian = _by_id(r)["rn-kardian-techno"]
+    so = kardian.get("super_oferta") or {}
+    assert so.get("economia_mes", 0) > 0, so
+    assert "Super oferta" in (so.get("texto") or ""), so
+
+
+def test_ricardo_tier_rule_nao_dispara(responses):
+    """Item 6 guard: Ricardo declares R$ 300 mil and his #1 (Corolla Cross
+    XRX Hybrid, R$ 223.790) is at 75% of the tier — above the 65% trigger,
+    NOT a large gap — so the rule must not fire for him."""
+    r = responses["ricardo"]
+    assert r.get("faixa_orcamento") is None
+    assert _recs(r)[0]["id"] == "tyt-ccross-xrx-hev"
+    assert not any(x.get("super_oferta") for x in _recs(r))
+
+
+def test_marcos_tier_rule_nao_desbanca_ancora(responses):
+    """Item 6 guard: Marcos's #1 (BYD King GL, R$ 147.990) is at 57% of his
+    R$ 260 mil — inside the trigger band — BUT it is his own declared-
+    preference anchor (first EV): the tier rule never demotes the buyer's
+    anchor, so nothing fires and the King keeps leading."""
+    r = responses["marcos"]
+    assert r.get("faixa_orcamento") is None
+    assert _recs(r)[0]["id"] == "byd-king-gl"
+    assert not any(x.get("super_oferta") for x in _recs(r))

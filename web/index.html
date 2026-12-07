@@ -351,13 +351,13 @@ const ANO=2026;
    still restore from localStorage; "Recomeçar" resets to this empty DEF. */
 const DEF={step:0,
   p:{comprador:'',regime:'simples',vd:0,cidade:'',uf:'',reg:'',uso:'',kmMes:null,pessoas:null,sete_lugares:false,pcd:false,corp:[],cambio:'',comb:'',recarga:false,
-     pr:{economia:0,seguranca:0,espaco:0,tecnologia:0,desempenho:0,revenda:0,avaliacoes:0},orc:null,parcMax:null,renda:null,cash:null,idade:null,garagem:false,app:false,bonus:null,bom_motorista_anos:null,nfg_notas:null},
+     pr:{economia:0,seguranca:0,espaco:0,tecnologia:0,desempenho:0,revenda:0,avaliacoes:0},orc:null,parcMax:null,renda:null,cash:null,idade:null,garagem:false,app:false,bonus:null,bom_motorista_anos:null,nfg_notas:null,preferencia:''},
   car:null,
   u:{tem:false,brand:'',family_id:'',ano:null,km:null,estado:'',dono:false,rev:false,hist:'',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
   f:{desc:null,descVista:0,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
   c:{gas:null,eta:null,die:null,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
-  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false}};
+  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false,bolso:false}};
 /* Ready-made example profile: the values the form used to open with. Loaded only when the user
    picks "Ver um exemplo pronto" on the landing page. */
 const EXEMPLO={step:0,
@@ -372,7 +372,7 @@ const EXEMPLO={step:0,
 const NULLABLE=new Set(['c.gas','c.eta','c.die','p.bonus','f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi','p.kmMes','p.orc','p.parcMax','p.renda','p.cash','p.idade','u.km','u.saldo','u.oferta','p.bom_motorista_anos','p.nfg_notas']);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
-let S=clone(DEF),R=null,FAM=[],busy=null,ERR='';
+let S=clone(DEF),R=null,FAM=[],CATALOGO=[],busy=null,ERR='';
 try{const s=localStorage.getItem('carrocerto.v5');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
 {const old={gas:6.25,eta:4.19,die:6.05};for(const k in old)if(S.c[k]===old[k])S.c[k]=null;}
 const save=()=>{try{localStorage.setItem('carrocerto.v5',JSON.stringify(S));}catch(e){}};
@@ -484,6 +484,7 @@ ${p.pcd?`<p class="hint">Isenção de IPI até R$ 200 mil e de ICMS até R$ 120 
 ${chips('p.corp',Object.entries(BODY),{label:'Carrocerias que te interessam',multi:1,hint:'Deixe todas desmarcadas se não tiver preferência.'})}
 <div class="fields">${chips('p.cambio',[['auto','Automático'],['manual','Manual'],['indif','Tanto faz']],{label:'Câmbio'})}
 ${chips('p.comb',[['indif','Tanto faz'],['flex','Flex'],['eletrificado','Híbrido ou elétrico'],['diesel','Diesel']],{label:'Motorização'})}</div>
+${sel('p.preferencia','Tem algum modelo em mente? (opcional)',[['','Nenhum — quero a melhor recomendação'],...CATALOGO.map(v=>[v.id,`${v.brand} ${v.model} ${v.version}`])],{hint:'Se você já veio olhar um carro específico, escolha ele aqui: ele aparece como "o carro que você veio buscar", com as alternativas racionais ao lado.'})}
 ${tog('p.recarga','Tenho onde carregar um carro elétrico em casa (garagem com tomada ou wallbox)')}
 </section>`;}
 function fQ3(){const p=S.p;return`<section class="card"><header><h2>Orçamento</h2><p>O dinheiro para entrada não inclui o seu usado; ele entra no próximo passo.</p></header>
@@ -510,9 +511,13 @@ function carCard(x,top){const sel=S.car===x.id,cmp=(S.comparar||[]).includes(x.i
  ${x.vd&&x.vd.referencia?`<p class="hint">${esc(x.vd.referencia.rotulo)}</p>`:''}
  ${x.orc_explicacao?`<p class="hint" style="color:var(--warn)">${esc(x.orc_explicacao)}</p>`:''}
  ${x.fora_do_teto?`<p class="hint" style="color:var(--warn)">${esc(x.fora_do_teto)}</p>`:''}
+ ${x.nao_cabe?`<p class="hint" style="color:var(--warn)">${esc(x.nao_cabe)}</p>`:''}
+ ${x.orc_contexto?`<p class="hint">${esc(x.orc_contexto)}</p>`:''}
+ ${x.super_oferta?`<p class="hint" style="color:var(--good)"><b>${esc(x.super_oferta.texto)}</b></p>`:''}
+ ${x.cabe_texto?`<p class="hint" style="color:var(--good)"><b>${esc(x.cabe_texto)}</b></p>`:''}
  ${x.pcd_explicacao?`<p class="hint" style="color:var(--warn)">${esc(x.pcd_explicacao)}</p>`:''}
  ${x.frete?`<p class="hint">Frete estimado: ~${brl(x.frete.valor)} para ${esc(x.frete.regiao)} (estimativa)</p>`:''}
- ${x.assinatura?`<p class="hint">Assinatura: ${x.assinatura.oficial?`${brl(x.assinatura.mensalidade)}/mês (${esc(x.assinatura.programa)}, preço oficial${x.assinatura.franquia_km?`, franquia ${nf(x.assinatura.franquia_km)} km/mês`:''})`:`sem preço oficial — compensa até ${brl(x.assinatura.limite)}/mês`}${x.assinatura.veredito?` · ${x.assinatura.veredito==='assinar'?'assinar sai melhor':'comprar sai melhor'}`:''}</p>`:''}
+ ${x.assinatura?`<p class="hint">Assinatura: ${x.assinatura.oficial?`${brl(x.assinatura.mensalidade)}/mês (${esc(x.assinatura.programa)}, preço oficial${x.assinatura.franquia_km?`, franquia ${nf(x.assinatura.franquia_km)} km/mês`:''})`:x.assinatura.estimativa_mensalidade?`estimativa de ${brl(x.assinatura.estimativa_mensalidade)}/mês (sem cotação oficial) — compensa até ${brl(x.assinatura.limite)}/mês`:`sem preço oficial — compensa até ${brl(x.assinatura.limite)}/mês`}${x.assinatura.veredito?` · ${x.assinatura.veredito==='assinar'?'assinar sai melhor':'comprar sai melhor'}`:''}</p>`:''}
  ${top?`<p class="hint">Custo para ter: ~${brl(x.own_month)}/mês</p>`:''}
  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button>${sel?'':`<button class="btn sm ghost" data-cmp="${x.id}" aria-pressed="${cmp}">${cmp?'Na comparação':'Comparar'}</button>`}</div></article>`;}
 const LVL={'ótimo':'good','bom':'good','médio':'','fraco':'warn','sem dados':''};
@@ -546,7 +551,7 @@ function quaseCabe(){const money=/^(Parcela estimada|Custa |Sai do bolso|Parcela
   return overP<=.06&&overI<=.15&&!R.recs.some(y=>y.dentro_do_perfil&&y.brand===x.brand&&y.model===x.model);}).sort((a,b)=>b.score-a.score).filter(x=>{const k=x.brand+x.model;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,4);}
 function ancoraCard(){const a=R.ancora;if(!a)return'';
  const alts=R.alternativas||[];
- return`<section class="callout good"><b>O carro que você veio buscar</b><p>${esc(a.motivo||'')}</p>${(a.motivos||[]).length>1?`<ul class="why">${a.motivos.slice(1).map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}</section>
+ return`<section class="callout good"><b>O carro que você veio buscar</b><p>${esc(a.motivo||'')}</p>${(a.motivos||[]).length>1?`<ul class="why">${a.motivos.slice(1).map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}${a.versao_explicacao?`<p>${esc(a.versao_explicacao)}</p>`:''}</section>
  <div class="cars">${carCard(a,1)}</div>
  ${alts.length?`<section class="card"><header><h2>Vale olhar também</h2><p>Comparado com o ${esc(nome(a))} ${esc(a.version)}: o que cada um economiza (ou custa a mais) por mês para ter, e o que muda em relação a ele.</p></header>
  <div style="display:flex;flex-direction:column;gap:8px">${alts.map(o=>`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${esc(o.nome)}</b> ${esc(o.versao)} · ${o.diferenca_mes<0?`<b>economiza ${brl(-o.diferenca_mes)}/mês</b>`:o.diferenca_mes>0?`<b>${brl(o.diferenca_mes)}/mês a mais</b>`:'<b>mesmo custo por mês</b>'}<br><span class="hint">${esc(o.texto)}</span></span><button class="btn sm ghost" data-pick="${o.id}">Ver este</button></div>`).join('')}</div></section>`:''}`;}
@@ -555,6 +560,7 @@ function oCarros(){const T=pickTop();const more=T.uniq.filter(x=>!T.first.includ
  const rest=R.recs.filter(x=>!shown.has(x.id)).filter(x=>(!F.q||`${x.brand} ${x.model} ${x.version}`.toLowerCase().includes(F.q.toLowerCase()))&&(!F.body||x.body===F.body)&&(!F.fuel||x.fuel_label.startsWith(F.fuel))&&(!F.origin||(F.origin==='cn'?x.brand_origin==='cn':x.brand_origin!=='cn')));
  return`${ancoraCard()}${destravar()}${altCard()}${R.prazo_primeiro?`<p class="note"><b>Parcela do primeiro da lista:</b> ${esc(R.prazo_primeiro.texto)}</p>`:''}${vdNote}${pcdNote}${(()=>{if((S.p.pessoas||0)<5)return'';const t=T.first[0];if(!t||!(t.warn||[]).some(w=>/Banco traseiro estreito/.test(w)))return'';const es=x=>((x.explain.attributes||[]).find(a=>a.nome==='Espaço')||{}).nivel;const o=R.recs.filter(x=>x.dentro_do_perfil&&!(x.warn||[]).some(w=>/Banco traseiro estreito/.test(w))&&['bom','ótimo'].includes(es(x))).sort((a,b)=>a.own_month-b.own_month)[0];return o?`<p class="note">Para levar 5 pessoas com mais conforto, o mais em conta que cabe no que você pediu é o ${esc(o.brand)} ${esc(o.model)} ${esc(o.version)}: custa ${brl(Math.max(0,o.own_month-t.own_month))}/mês a mais que o ${esc(t.model)}.</p>`:'';})()}${(S.comparar||[]).length?`<p class="note">${S.comparar.length} carro(s) marcados para comparar: veja a tabela em Seguro e custos.</p>`:''}<div class="cars">${top.map(x=>carCard(x,1)).join('')}</div>
  ${S.ui.more?'':`<div><button class="btn ghost" data-more>${more.length?`Ver mais ${more.length} ${more.length===1?'modelo que combina':'modelos que combinam'} com você`:'Ver mais opções'}</button></div>`}
+ ${R.cabe_no_bolso?`<div><button class="btn ghost" data-bolso aria-expanded="${S.ui.bolso?'true':'false'}">Cabe no bolso: carros de outros tipos que cabem na sua parcela</button></div>${S.ui.bolso?`<section class="card"><header><h2>Cabe no bolso</h2><p>${esc(R.cabe_no_bolso.texto)}</p></header><div class="cars">${R.cabe_no_bolso.sugestoes.map(x=>carCard(x,0)).join('')}</div></section>`:''}`:''}
  ${qc.length?`<section class="card"><header><h2>Passam pouco do seu limite</h2><p>Combinam com você e passam até 6% do teto de preço ou até 15% da parcela; o motivo e o prazo em que cabem estão em cada um.</p></header><div class="cars">${qc.map(x=>carCard(x,0)).join('')}</div></section>`:''}
  <p class="note">Mostramos o melhor de cada modelo; as outras versões aparecem em "Outras versões" e no catálogo. Com notas iguais, vem antes o carro melhor no que você marcou como mais importante; depois, o de menor custo por mês.</p>
  <details class="card catalog" data-cat${S.ui.cat?' open':''}><summary><h2>Todo o catálogo: ${R.recs.length} versões de ${brands.length} marcas</h2><span class="hint">Ordenado primeiro pelo que cabe no que você pediu, depois pela nota. Preços de referência de nov/2026; "est." indica estimativa.</span></summary>
@@ -990,6 +996,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
  if(d.delq!=null){S.q.splice(+d.delq,1);if(!S.q.length)S.q=[blank()];save();render();queue(false);return;}
  if(d.clearq!=null){S.q=[blank()];save();render();queue(false);return;}
  if(d.more!=null){S.ui.more=true;save();refresh();return;}
+ if(d.bolso!=null){S.ui.bolso=!S.ui.bolso;save();refresh();return;}
  if(d.cmp){const a=S.comparar||(S.comparar=[]);const i=a.indexOf(d.cmp);i>=0?a.splice(i,1):(a.length>=3?a.shift():0,a.push(d.cmp));save();render();queue(true);return;}
  if(d.sheet!=null){$('#aside').scrollIntoView({behavior:'smooth',block:'start'});return;}
  if(d.newped!=null){S.pedido=null;save();render();return;}
@@ -1027,6 +1034,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='pedido-form')retu
   catch(err){msg.textContent='Não foi possível enviar agora.';b.disabled=false;}});
 (async()=>{render();
  try{FAM=await (await fetch(API+'/used/families')).json();}catch(e){FAM=[];}
+ try{CATALOGO=await (await fetch(API+'/catalogo')).json();}catch(e){CATALOGO=[];}
  if(S.u.tem&&FAM.length&&!FAM.some(f=>f.family_id===S.u.family_id)){S.u.brand=FAM[0].brand;S.u.family_id=FAM[0].family_id;}
  try{await loadMunicipios(S.p.uf); // saved city from before the list: keep it only if it is on the UF's list (rewritten to the official spelling), else clear it
    for(const k of ['p.cidade','ped.cidade']){const c=(get(k)||'').trim();if(!c)continue;set(k,cityCanon(S.p.uf,c)||'');}

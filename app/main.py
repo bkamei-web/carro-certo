@@ -23,7 +23,7 @@ DEFAULT_STATE = {
           "comb": "indif", "recarga": False, "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2, "desempenho": 1, "revenda": 3,
                                                        "avaliacoes": 3},
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None,
-          "bom_motorista_anos": None, "nfg_notas": None},
+          "bom_motorista_anos": None, "nfg_notas": None, "preferencia": None},
     "car": None,
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": False, "rev": False,
           "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None},
@@ -178,6 +178,16 @@ def municipios(uf: str = Query("", pattern="^([A-Za-z]{2})?$")):
     if not names:
         raise HTTPException(404, f"UF desconhecida: {uf}")
     return {"uf": uf.upper(), "municipios": names}
+
+
+@app.get("/api/catalogo")
+def catalogo():
+    """The catalog versions for the profile's declared-preference picker
+    (round 19, item 4): the wizard's "Tem algum modelo em mente?" select is
+    fed from here, so the preference the buyer declares is always a real
+    catalog version id (p.preferencia)."""
+    return [{"id": c["id"], "brand": c["brand"], "model": c["model"], "version": c["version"]}
+            for c in pricing.catalog()]
 
 
 @app.get("/api/car-image")
@@ -572,6 +582,7 @@ def _anchor(recs, st, explicit_car=None):
     if app_use:
         work_best = next((r["id"] for r in recs if (r.get("model") or "") in pricing.UBER_COMFORT_IN), None)
     comb = p.get("comb") or "indif"
+    pref = p.get("preferencia") or None  # round 19, item 4: the model declared in the profile
     fuel_ok = {"diesel": lambda r: r.get("fuel") == "diesel",
                "flex": lambda r: r.get("fuel") == "ice" and "flex" in (r.get("fuel_label") or "").lower()
                and "só etanol" not in (r.get("version") or "").lower(),
@@ -587,6 +598,20 @@ def _anchor(recs, st, explicit_car=None):
             specific += _ANCHOR_CHOSEN
             total += _ANCHOR_CHOSEN
             motivos.append("Você escolheu este carro.")
+        # Round 19, item 4 — the declared preference as a profile field: the
+        # buyer named a model in the wizard ("Tem algum modelo em mente?"),
+        # which reaches simulate as p.preferencia and carries the same weight
+        # as the chosen car (+40): a declared preference is a declared
+        # preference, whichever field carried it. Renata's Spin only anchored
+        # via the chosen-car field until now; her profile payload alone
+        # anchored the Tiggo 8 Pro. When both fields name the SAME car, the
+        # chosen-car motivo above already fired, so this block skips it (no
+        # double count); when they name different cars, each competes with
+        # its own +40 and the usual tie-break decides.
+        if pref and r["id"] == pref and r["id"] != explicit_car:
+            specific += _ANCHOR_CHOSEN
+            total += _ANCHOR_CHOSEN
+            motivos.append("É o carro que você tem em mente — você o declarou no seu perfil.")
         # Round 17, item 1: the same-model bonus only fires when the rec's fuel
         # matches the declared p.comb — a buyer who declared switching fuel
         # (Marcos: "eletrificado", Tucson ice) must never anchor the car they
@@ -642,19 +667,37 @@ def _anchor(recs, st, explicit_car=None):
     # happens to score a point higher (João: Hilux SRV 68 vs SR 67 live). The rule only
     # fires on a model preference: versions tied on an attribute signal (Renata's Spin
     # LTZ/Premier, tied on 7 seats with no model bonus) still tie-break on ranking
-    # score. And it never overrides a car the buyer explicitly named.
+    # score. And it never overrides a car the buyer explicitly named — the
+    # chosen car (state["car"]) or, since round 19 item 4, the model declared
+    # in the profile (p.preferencia): a named version is the buyer's version.
     _top = scored[0]
-    if _top[6] and not (explicit_car and _top[4]["id"] == explicit_car):
+    _versao_explicacao = None
+    if _top[6] and not ((explicit_car and _top[4]["id"] == explicit_car)
+                        or (pref and _top[4]["id"] == pref)):
         _tied_same = [t for t in scored if t[0] == _top[0] and t[6]
                       and (t[4]["brand"], t[4]["model"]) == (_top[4]["brand"], _top[4]["model"])]
         if len(_tied_same) > 1:
-            scored[0] = min(_tied_same, key=lambda t: (t[4].get("preco_efetivo") or t[4].get("price") or 0))
+            _picked = min(_tied_same, key=lambda t: (t[4].get("preco_efetivo") or t[4].get("price") or 0))
+            scored[0] = _picked
+            # Round 19, item 5 — say WHY the entry version anchors when a tied
+            # sibling scores the same or more (João: Hilux SR 67 against the
+            # SRV's 68 live — the anchor card read as if his car were "worse").
+            # When the entry version is strictly the best-scoring of the tied
+            # versions it would anchor anyway and there is nothing to explain.
+            _others_best = max(t[2] for t in _tied_same if t[4]["id"] != _picked[4]["id"])
+            if _others_best >= _picked[2]:
+                _versao_explicacao = (f"Mostramos a versão de entrada ({_picked[4]['version']}): é a versão "
+                                      f"que você compraria na troca. As outras versões do mesmo modelo estão "
+                                      f"no ranking, cada uma com a sua nota — a âncora é a sua versão, "
+                                      f"não a de maior nota.")
     total, specific, _score, _own, best, motivos, _same_pref = scored[0]
     if specific < _ANCHOR_SPECIFIC_MIN or total < _ANCHOR_TOTAL_MIN:
         return None
     anchor = dict(best)
     anchor["motivo"] = motivos[0] if motivos else ""
     anchor["motivos"] = motivos
+    if _versao_explicacao:
+        anchor["versao_explicacao"] = _versao_explicacao
     return anchor
 
 
@@ -720,6 +763,154 @@ def _anchor_alternative(r, anchor):
             "diferenca_mes": diff, "economia_mes": -diff, "texto": texto}
 
 
+def _tier_promote(recs, st, raw_state):
+    """Round 19, item 6 — the tier rule (Breno's decision, 2026-12-07: "podemos
+    deixar o mais próximo de 240 mil como #1 e dar destaque para 'Super oferta'
+    se 140 mil"). When the top-ranked car is FAR below the buyer's declared
+    budget tier, the best car near the budget leads instead, and the cheap
+    top-scorer stays visible as the "Super oferta" value pick with its monthly
+    saving — Dr. Paulo declares R$ 240 mil and was led by a R$ 139.990 Tiggo 7
+    Sport (58% of his tier) while the cars of his tier sat buried.
+
+    Calibration (the guard Breno asked for — round 16's Hilux lift flipped 12
+    of 18 #1s and was rejected, so this rule must fire ONLY on large gaps):
+    * fires only when the #1's LIST price is at most 65% of the declared
+      budget (Paulo: 58%; the next persona, Ricardo, is at 75% — R$ 223.790
+      against R$ 300 mil — and must NOT fire; the other 15 are at 72%+);
+    * the budget must be DECLARED in the raw request — simulate() fills the
+      neutral R$ 150 mil default for an unanswered field, and a default is
+      not a tier the buyer chose;
+    * the #1 is never demoted when it is the buyer's own anchor (Marcos: his
+      #1, the BYD King GL at 57% of R$ 260 mil, IS his declared-preference
+      anchor — promoting another car over it would fight the preference the
+      anchor exists to honour);
+    * the promoted car is the best score inside the band [80%, 105%] of the
+      budget among cars dentro_do_perfil (ties: closest price to the budget,
+      then ranking order) — best score in the band, not raw price proximity.
+    Mutates recs in place (the promotion) and the two cars' display fields;
+    returns the firing record for the response, or None. Runs before the
+    chosen car is picked, so the whole response treats the promoted car as #1.
+    """
+    if len(recs) < 2:
+        return None
+    orc_raw = ((raw_state or {}).get("p") or {}).get("orc")
+    if not orc_raw:
+        return None
+    try:
+        orc = float(orc_raw)
+    except (TypeError, ValueError):
+        return None
+    top = recs[0]
+    if (top.get("price") or 0) > 0.65 * orc:
+        return None
+    pre = _anchor(recs, st, (raw_state or {}).get("car"))
+    if pre and pre["id"] == top["id"]:
+        return None
+    band = [r for r in recs[1:] if 0.80 * orc <= (r.get("price") or 0) <= 1.05 * orc
+            and r.get("dentro_do_perfil")]
+    if not band:
+        return None
+    win = max(band, key=lambda r: (r["score"], -abs((r.get("price") or 0) - orc)))
+    recs.remove(win)
+    recs.insert(0, win)
+    win.setdefault("selos", []).insert(0, "Na faixa do seu orçamento")
+    eco = round((win.get("own_month") or 0) - (top.get("own_month") or 0))
+    top["super_oferta"] = {
+        "economia_mes": eco,
+        "texto": (f"Super oferta: a maior nota da lista ({top['score']}) por {pricing._brl(top.get('price'))}"
+                  + (f" — {pricing._brl(eco)} por mês a menos para ter que o primeiro da lista." if eco > 0 else ".")),
+    }
+    return {"promovido": win["id"], "super_oferta": top["id"], "orc": orc,
+            "texto": (f"O carro de maior nota, o {top['brand']} {top['model']} {top['version']} "
+                      f"({pricing._brl(top.get('price'))}), está bem abaixo do seu teto de {pricing._brl(orc)}; "
+                      f"quem lidera é o {win['brand']} {win['model']} {win['version']} "
+                      f"({pricing._brl(win.get('price'))}), o melhor da faixa do seu orçamento. "
+                      f"O {top['model']} {top['version']} segue na lista como Super oferta.")}
+
+
+def _cabe_no_bolso(recs, st):
+    """Round 19, item 3 — the "Cabe no bolso" button (Breno's idea, design
+    approved by him). When the buyer's shortlist barely fits his installment
+    limit, suggest cars from OTHER body types that DO fit.
+
+    Trigger: among the first 3 distinct models of the ranking (the shortlist
+    the page shows first), fewer than 3 are of a body type the buyer asked
+    for AND fit the limit at some term (prazo_cabe set). Calibrated on the
+    round-18 live responses: Rafael counts 2 (Onix Turbo AT fits at 72x,
+    Tracker fits nothing, HB20 Limited fits at 72x) and fires; Lucas counts
+    3 (HB20 Comfort, Polo Track, Onix — all fit with slack) and does not.
+    Counting the whole list instead would fire for nobody (19-28 cars fit
+    somewhere in it for both), which is why the window is the shortlist.
+
+    Suggestions keep the ranking order and their normal scores/cards; the
+    main ranking and the anchor never change. Hard requirements are never
+    violated: seat count (and 7 seats when asked), PcD eligibility on the
+    PcD path, the declared fuel, the automatic gearbox when asked, and —
+    for a work buyer (direct sale or dirt-road use) who asked for a pickup —
+    pickup bodies only. Retail buyers never get fleet/PcD versions (the
+    round-16 Sense rule); a PcD buyer only gets PcD-eligible cars.
+    """
+    p = st["p"]
+    parc_max = p.get("parcMax") or 0
+    corp = list(p.get("corp") or [])
+    if not parc_max or not corp or not recs:
+        return None
+    seen, podium = set(), []
+    for r in recs:
+        k = (r["brand"], r["model"])
+        if k in seen:
+            continue
+        seen.add(k)
+        podium.append(r)
+        if len(podium) == 3:
+            break
+    if sum(1 for r in podium if r["body"] in corp and r.get("prazo_cabe") is not None) >= 3:
+        return None
+    comb = p.get("comb") or "indif"
+    fuel_ok = {"diesel": lambda r: r.get("fuel") == "diesel",
+               "flex": lambda r: r.get("fuel") == "ice" and "flex" in (r.get("fuel_label") or "").lower()
+               and "só etanol" not in (r.get("version") or "").lower(),
+               "eletrificado": lambda r: r.get("fuel") in ("hev", "phev", "ev")}.get(comb)
+    pessoas = p.get("pessoas") or 0
+    work_pickup = (pricing.venda_direta(st) or p.get("uso") == "terra") \
+        and any(b in ("picape", "picapem") for b in corp)
+    sugs, seen_m = [], set()
+    for r in recs:
+        if r["body"] in corp:
+            continue
+        if r.get("prazo_cabe") is None:
+            continue
+        if (r.get("seats") or 0) < pessoas:
+            continue
+        if p.get("sete_lugares") and (r.get("seats") or 0) < 7:
+            continue
+        if fuel_ok and not fuel_ok(r):
+            continue
+        if p.get("pcd") and not (r.get("pcd") or {}).get("elegivel"):
+            continue
+        if p.get("cambio") == "auto" and r.get("trans") == "MT":
+            continue
+        if work_pickup and r["body"] not in ("picape", "picapem"):
+            continue
+        if not p.get("pcd") and pricing._is_fleet_version(pricing.car_by_id(r["id"])):
+            continue
+        k = (r["brand"], r["model"])
+        if k in seen_m:
+            continue
+        seen_m.add(k)
+        s = dict(r)
+        s["cabe_texto"] = ("Com a sua entrada, ele sai à vista — sem parcela." if r["prazo_cabe"] == 0
+                           else f"Cabe no seu limite: {r['prazo_cabe']}x de {pricing._brl(r.get('parc_prazo_cabe'))}.")
+        sugs.append(s)
+        if len(sugs) == 3:
+            break
+    if not sugs:
+        return None
+    return {"texto": (f"Poucos carros do tipo que você pediu cabem na sua parcela de {pricing._brl(parc_max)}. "
+                      f"Estes são de outros tipos, mas cabem no seu bolso:"),
+            "sugestoes": sugs}
+
+
 @app.post("/api/simulate")
 def simulate(state: dict):
     st = _merge(copy.deepcopy(DEFAULT_STATE), state)
@@ -751,6 +942,10 @@ def simulate(state: dict):
     _canal = _trade_channel(pre_used, st)
     st["_trade_net"] = pre_used["channels"][_canal]["net"] if pre_used and _canal else 0.0
     recs = pricing.recommend({**st, "_vd_all": True, "f": {**st["f"], "taxa": rates.base_rate(st)}})
+    # Round 19, item 6 — the tier rule runs before anything reads recs[0], so
+    # the chosen car, the finance block and every note treat the promoted car
+    # as #1 consistently. It fires only on a large tier gap (see _tier_promote).
+    faixa_orcamento = _tier_promote(recs, st, state)
     car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
     st["_vd_car"] = car["id"]  # a direct-sale discount the company was quoted applies to this version only, never to the ranking
@@ -808,6 +1003,14 @@ def simulate(state: dict):
         r["assinatura"] = {"mensalidade": mensalidade, "programa": fee["programa"] if fee else None,
                            "franquia_km": fee.get("km_mes") if fee else None,
                            "limite": lim, "oficial": bool(fee),
+                           # Round 19, item 2 — without an official fee the card
+                           # shows the ESTIMATE (national price x ESTIMATE_RATE,
+                           # the same formula subscribe.options() uses), labelled
+                           # as an estimate with no official quote — never as a
+                           # price. Lucas's Peugeot 208 has no official quote in
+                           # either published source (Unidas Livre / VW Sign&Drive).
+                           "estimativa_mensalidade": (None if fee else round(
+                               buy.national_price(pricing.car_by_id(r["id"]))["preco"] * subscribe.ESTIMATE_RATE)),
                            "veredito": ("assinar" if fee and lim and mensalidade <= lim else
                                         "comprar" if fee and lim else None)}
     # Round 15, item 7 (option b) — surface the best subscription in the ranking instead of
@@ -868,6 +1071,10 @@ def simulate(state: dict):
     _comfort_rec = next((r for r in recs if any("Aceito no Uber Comfort" in s for s in (r.get("selos") or []))), None)
     comfort = rental.comfort_gain(pricing.car_by_id(_comfort_rec["id"]), st) if _comfort_rec else None
     rede = _rede(st)
+    # Round 19, item 3 — "Cabe no bolso": read-only over the final ranking
+    # (after the tier promotion), computed before the anchor so the response
+    # carries both; it never reorders or rescores anything.
+    cabe_no_bolso = _cabe_no_bolso(recs, st)
     # Round 16, item 11 — the preferred-product anchor: read-only over the ranked
     # recs (never reorders or rescores them). state["car"] is the car the buyer
     # explicitly named in this request, if any (None in the persona runs).
@@ -877,6 +1084,7 @@ def simulate(state: dict):
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
         "ancora": ancora, "alternativas": alternativas,
+        "faixa_orcamento": faixa_orcamento, "cabe_no_bolso": cabe_no_bolso,
         "prazo_primeiro": prazo_primeiro, "comfort": comfort,
         "frete": pricing.freight_estimate(car, st),
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),

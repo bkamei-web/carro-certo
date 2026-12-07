@@ -11,10 +11,14 @@ anchor. Two anchors split local/live:
 * Anderson: locally the best-ranked Uber Comfort car is the Onix Plus LT
   (the fixture buries the HB20S Limited at 29th); live the best-ranked
   Comfort car is the HB20S Limited, his #1 — the round-18 anchor (item 1).
-* Renata (round 18, item 8): her payload sends the chosen Spin Premier in
-  the "car" field; locally that car is also her #1, but live the Tiggo 8
-  Pro leads the ranking — only live can prove the Spin anchors while the
-  Tiggo stays #1 as the alternative.
+* Renata (round 18, item 8; round 19, item 4): her Spin Premier is her
+  declared preference. Round 18 sent it in the "car" field; round 19 made
+  the preference a profile field (p.preferencia), so her payload now
+  declares it in the profile with car=None. Locally the Spin is also her
+  #1, but live the Tiggo 8 Pro leads the ranking — only live can prove
+  the Spin anchors from the profile alone while the Tiggo stays #1 as
+  the alternative. The chosen-car path is live-checked too (it must keep
+  working exactly as in round 18).
 
 Run explicitly (never in the default suite — these tests hit production):
 
@@ -34,16 +38,21 @@ import pytest
 
 from test_golden_personas import PROF, TRADE, F, C, CHOSEN
 
+_DEFAULT_CAR = object()
+
 PROD_URL = os.environ.get(
     "CARROCERTO_PROD_URL", "https://carro-certo-production.up.railway.app")
 LIVE = bool(os.environ.get("CARROCERTO_LIVE"))
 pytestmark = pytest.mark.skipif(not LIVE, reason="live check: set CARROCERTO_LIVE=1")
 
 
-def _simulate_live(slug):
+def _simulate_live(slug, car=_DEFAULT_CAR, sem_preferencia=False):
     """POST one golden persona payload to production with curl; return the parsed JSON."""
-    state = {"p": dict(PROF[slug]), "car": CHOSEN.get(slug), "u": dict(TRADE[slug]),
-             "f": dict(F), "c": dict(C), "q": None, "comparar": []}
+    prof = dict(PROF[slug])
+    if sem_preferencia:
+        prof["preferencia"] = None
+    state = {"p": prof, "car": CHOSEN.get(slug) if car is _DEFAULT_CAR else car,
+             "u": dict(TRADE[slug]), "f": dict(F), "c": dict(C), "q": None, "comparar": []}
     cp = subprocess.run(
         ["curl", "-s", "-m", "180", "--retry", "2", "-X", "POST",
          PROD_URL + "/api/simulate", "-H", "Content-Type: application/json",
@@ -55,27 +64,42 @@ def _simulate_live(slug):
 
 def test_live_joao_anchor_is_entry_hilux_sr():
     """Round 18, item 2: João's live anchor is the Hilux SR (the entry
-    version he would buy), not the SRV that scores 1 point higher."""
+    version he would buy), not the SRV that scores 1 point higher.
+    Round 19, item 5: the anchor card also EXPLAINS the entry version
+    (the SRV outscores the SR live, 68 vs 67)."""
     r = _simulate_live("joao")
     a = r["ancora"]
     assert a is not None and a["id"] == "tyt-hilux-sr", a and a.get("id")
     assert a["preco_efetivo"] < 314690.0  # cheaper than the SRV
     assert r["recs"][0]["id"] == "ford-ranger-xls"  # ranking untouched
+    assert a.get("versao_explicacao"), a
+    assert "versão de entrada" in a["versao_explicacao"], a["versao_explicacao"]
 
 
-def test_live_renata_anchor_is_the_spin_she_chose():
-    """Round 18, item 8: Renata's live anchor is the Spin Premier — her
-    payload now sends the chosen car ("car": "gm-spin-premier", via CHOSEN
-    in the golden suite), so the car she asks about anchors and the Tiggo 8
-    Pro, still the ranking #1, becomes the rational alternative. Before the
-    fix her live anchor was the Tiggo 8 Pro and the Spin was 2nd."""
+def test_live_renata_anchor_is_the_spin_she_declared():
+    """Round 19, item 4: Renata's live anchor is the Spin Premier from the
+    PROFILE field alone — her payload declares p.preferencia=
+    "gm-spin-premier" and sends car=None (round 18 sent the same
+    declaration in the "car" field). The Tiggo 8 Pro, still the ranking
+    #1, becomes the rational alternative. Before round 18 her live anchor
+    was the Tiggo 8 Pro and the Spin was 2nd."""
     r = _simulate_live("renata")
     a = r["ancora"]
     assert a is not None and a["id"] == "gm-spin-premier", a and a.get("id")
-    assert "Você escolheu este carro." in a["motivos"], a["motivos"]
+    assert "declarou no seu perfil" in a["motivo"], a["motivos"]
     assert r["recs"][0]["id"] == "chery-tiggo8-pro"  # ranking untouched
     alt_ids = [x["id"] for x in r["alternativas"]]
     assert "chery-tiggo8-pro" in alt_ids, alt_ids
+
+
+def test_live_renata_chosen_car_path_still_works():
+    """Round 19, item 4 guard: without the profile preference, the
+    chosen-car field ("car": "gm-spin-premier") must anchor the Spin
+    Premier exactly as in round 18, with the chosen-car motivo."""
+    r = _simulate_live("renata", car="gm-spin-premier", sem_preferencia=True)
+    a = r["ancora"]
+    assert a is not None and a["id"] == "gm-spin-premier", a and a.get("id")
+    assert "Você escolheu este carro." in a["motivos"], a["motivos"]
 
 
 def test_live_anderson_anchor_is_hb20s_limited():
@@ -98,3 +122,54 @@ def test_live_anderson_number_one_score():
     assert top["id"] == "hy-hb20s-comfortplus", top["id"]
     assert top["score"] >= 78, top["score"]  # was 73 before the fix
     assert any("em 48x passa" in w for w in top["warn"]), top["warn"]
+
+
+# ---------- Round 19 live checks ----------
+
+def test_live_rafael_nao_cabe_e_cabe_no_bolso():
+    """Round 19, items 1+3: Rafael's Tracker card carries the "não cabe em
+    nenhum prazo" line (72x R$ 2.232 > his R$ 2.200 limit), his #1 carries
+    the budget context, and the "Cabe no bolso" section fires with fitting
+    suggestions from other body types."""
+    r = _simulate_live("rafael")
+    tracker = next(x for x in r["recs"] if x["model"] == "Tracker")
+    assert tracker.get("nao_cabe"), tracker["id"]
+    assert r["recs"][0].get("orc_contexto"), r["recs"][0]["id"]
+    cb = r.get("cabe_no_bolso")
+    assert cb and cb["sugestoes"], cb
+    for s in cb["sugestoes"]:
+        assert s["body"] not in ("hatch", "suv"), (s["id"], s["body"])
+        assert s["prazo_cabe"] is not None, s["id"]
+
+
+def test_live_lucas_sem_cabe_no_bolso_e_208_estimativa():
+    """Round 19, items 2+3: Lucas fits with slack (no "Cabe no bolso") and
+    the Peugeot 208 in his top 6 shows the subscription ESTIMATE labelled
+    as such — no official quote exists for it in Unidas Livre or VW
+    Sign&Drive (checked 2026-12-07)."""
+    r = _simulate_live("lucas")
+    assert r.get("cabe_no_bolso") is None
+    top6 = r["recs"][:6]
+    p208 = next((x for x in top6 if x["brand"] == "Peugeot"), None)
+    assert p208 is not None, [x["id"] for x in top6]
+    a = p208["assinatura"]
+    assert a["oficial"] is False and a["mensalidade"] is None, a
+    assert a["estimativa_mensalidade"] and a["estimativa_mensalidade"] > 0, a
+
+
+def test_live_paulo_tier_rule():
+    """Round 19, item 6 (Breno's decision): Paulo's #1 is the best car of
+    his R$ 240 mil band (live: Corolla Cross XRX Hybrid, R$ 223.790) and
+    the Tiggo 7 Sport (R$ 139.990, his former #1) carries the "Super
+    oferta" highlight. Ricardo (75% of his tier) must NOT fire."""
+    r = _simulate_live("paulo")
+    faixa = r.get("faixa_orcamento")
+    assert faixa, "a regra de faixa deveria disparar para o Paulo"
+    top = r["recs"][0]
+    assert top["id"] == faixa["promovido"], (top["id"], faixa)
+    assert 0.80 * 240000 <= top["price"] <= 1.05 * 240000, top["price"]
+    tiggo = next(x for x in r["recs"] if x["id"] == "chery-tiggo7-sport")
+    assert (tiggo.get("super_oferta") or {}).get("economia_mes", 0) > 0, tiggo.get("super_oferta")
+    rr = _simulate_live("ricardo")
+    assert rr.get("faixa_orcamento") is None
+    assert rr["recs"][0]["id"] == "tyt-ccross-xrx-hev"

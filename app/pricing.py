@@ -1258,6 +1258,7 @@ def recommend(st):
     _dealer_km = {b: _ex.nearest_dealer(b, p.get("uf"), p.get("cidade"))
                   for b in {c["brand"] for c in cat}}
     out = []
+    _corte_bolso = {}  # round 19, item 1b: per-car wallet-cut flag, read by the post-sort pass below
     for c, u, o in zip(cat, use, own):
         gk = _gk(c)
         ge = pool_own if (pool_own and c["body"] in marked) else groups[gk]["economia"]
@@ -1846,6 +1847,27 @@ def recommend(st):
             parts = [f"{abs(a['pontos'])} por {a['curto']}" for a in losses]
             summary = (f"Nota {score}: pelas suas prioridades seria {base + sum(a['pontos'] for a in gains)}, mas perde "
                        + (", ".join(parts[:-1]) + " e " + parts[-1] if len(parts) > 1 else parts[0]) + ".")
+        # Round 19, item 1 — display only (no score, cut or order changes):
+        # (a) a car that fits NO term within the buyer's installment limit says
+        # so on its own card. Rafael's #2 (Tracker, 68) fits nothing — 72x is
+        # R$ 2.232 against his R$ 2.200 limit — and until now the reason lived
+        # only in the destravar block, so the card read as if the car were
+        # simply available. Same pattern as fora_do_teto (round 18, item 6a).
+        # "Fits no term" is exactly: a limit was stated, there is something to
+        # finance, and prazo_cabe stayed None (parc_72x is always set in that
+        # branch; prazo_cabe == 0 means cash covers it and never lands here).
+        nao_cabe = None
+        if parc_max and fin > 0 and prazo_cabe is None:
+            nao_cabe = (f"Não cabe em nenhum prazo no seu limite de {_brl(parc_max)}: "
+                        f"nem em 72x, a parcela seria {_brl(parc_72x)}.")
+        # (b) the wallet flag for the #1 budget context (post-sort pass below):
+        # the monthly-outlay cuts — outlay over ~35% of income, installment at
+        # the limit, installment needing a longer term. The price-ceiling cut
+        # ("passar do orçamento") is NOT here: orc_explicacao already explains
+        # that case on the card. A 0-point entry (round 18, item 9: the term
+        # the buyer will actually use fits) does not count — pontos < 0 only.
+        _corte_bolso[c["id"]] = any(a["pontos"] < 0 and a["curto"] in (
+            "apertar o orçamento", "parcela no limite", "precisar de prazo maior") for a in adj)
         out.append({"id": c["id"], "brand": c["brand"], "model": c["model"], "version": c["version"], "body": c["body"],
                     "body_label": "Picape intermediária" if _gk(c) == "picapei" else "Sedã médio" if _gk(c) == "sedanm" else BODY[c["body"]], "fuel_label": fuel_label(c), "trans": c["trans"], "seats": c["seats"],
                     "hp": c["hp"], "trunk_l": c["trunk_l"], "price": c["price"], "price_source": c["price_source"],
@@ -1860,7 +1882,7 @@ def recommend(st):
                     "safety_twin": {"programa": twin["programa"], "estrelas": twin["estrelas"], "gemeo": twin["gemeo"]} if twin and not sr else None,
                     "score": score, "fit_label": fit_label(score), "why": why[:3], "warn": warn, "monthly_use": u, "own_month": o,
                     "parc_est": parc_est, "bolso_mes": parc_est + run_m, "preco_efetivo": P, "selos": selos,
-                    "orc_explicacao": orc_explicacao, "fora_do_teto": fora_do_teto, "pcd_explicacao": None, "prazo_cabe": prazo_cabe, "parc_prazo_cabe": parc_prazo_cabe,
+                    "orc_explicacao": orc_explicacao, "fora_do_teto": fora_do_teto, "nao_cabe": nao_cabe, "pcd_explicacao": None, "prazo_cabe": prazo_cabe, "parc_prazo_cabe": parc_prazo_cabe,
                     "parc_72x": parc_72x,
                     "vd": vd_card(c, st), "frete": freight_estimate(c, st),
                     "pcd": pcd,
@@ -1881,6 +1903,22 @@ def recommend(st):
         a = next((a for a in x["explain"]["attributes"] if a["nome"] == ATTR_NAMES.get(top_k)), None)
         return lv.get(a["nivel"], 1) if a else 1
     out = sorted(out, key=lambda x: (-x["score"], -top_level(x), x["own_month"]))
+    # Round 19, item 1b — the #1 card carries the budget context when a wallet
+    # cut is what holds its score down (Rafael's Onix Turbo AT, 70: the −14
+    # "apertar o orçamento" cut made 70 read as a bad car; it is the best car
+    # that fits his budget). Only when the #1 DOES fit some term — a #1 that
+    # fits nothing already carries nao_cabe and the destravar block. Display
+    # only: no score is renormalized and the order does not change.
+    if out and _corte_bolso.get(out[0]["id"]) and out[0].get("prazo_cabe") is not None:
+        _f = out[0]
+        if _f["prazo_cabe"] == 0:
+            _f["orc_contexto"] = ("É o carro de maior nota que cabe no seu bolso: com a sua entrada, "
+                                  "ele sai à vista, sem parcela. A nota pesa o aperto no orçamento "
+                                  "(parcela e custos), não a qualidade do carro.")
+        else:
+            _f["orc_contexto"] = (f"É o carro de maior nota que cabe no seu bolso: {_f['prazo_cabe']}x de "
+                                  f"{_brl(_f.get('parc_prazo_cabe'))}, dentro do seu limite de {_brl(parc_max)}. "
+                                  f"A nota pesa o aperto no orçamento (parcela e custos), não a qualidade do carro.")
     # Round 17, item 11c — the R$ 120 mil PcD ceiling, stated once: the highest-ranked car above
     # it carries the reason; every affected card still flags the loss with its selo
     # ("Isenção PcD só de IPI") and its pcd.icms field, and the pcd_guia states the ceiling too.
