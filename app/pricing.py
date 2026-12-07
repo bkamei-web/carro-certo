@@ -1126,6 +1126,17 @@ def _is_fleet_version(c):
     return bool(re.search(r"\bsense\b", c.get("version", "") or "", re.I))
 
 
+def _brand_dep_ranges(cat):
+    """Per-brand depreciation range: (min, max, n) of the annual value loss across the brand's models with
+    depreciation MEASURED in real listings (dep_source "anuncios"). A single measured model is not a range,
+    and estimates / press-study blends do not count. Round 16, item 7."""
+    out = {}
+    for c in cat:
+        if c.get("dep_source") == "anuncios":
+            out.setdefault(c["brand"], []).append(c["dep_rate"])
+    return {b: (min(v), max(v), len(v)) for b, v in out.items() if len(v) >= 2}
+
+
 def recommend(st):
     """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
 
@@ -1150,7 +1161,12 @@ def recommend(st):
         g["economia"].append(round(o, 2)); g["espaco"].append(c["trunk_l"]); g["revenda"].append(c["dep_rate"])
         if c["fuel"] not in ("phev", "ev"):  # 300-400 hp plug-ins would make a 175 hp SUV look weak: the typical rival is a combustion/hybrid one
             g["desempenho"].append(c["hp"])
-    # cost is compared across every body type the buyer marked: a compact pickup and a mid-size one compete for the same money
+    # cost is compared across every body type the buyer marked: a compact pickup and a mid-size one compete for the same money.
+    # Round 16, item 4 — tested and REJECTED: comparing economia within the body group only (like espaco/desempenho)
+    # lifts João's Hilux SR 13th -> 11th locally (base 72 -> 82, economia "médio" -> "ótimo") but reorders 12 of the
+    # 18 personas' #1 (Paulo top-10 overlap 3/10, José 5/10, Fernanda 6/10) and flips Irene's #1 to the Poer, breaking
+    # the round-16 item-1 guard. The Hilux stays out of the top 10 because the entry SR trim (no Latin NCAP, simple
+    # equipment) and the monthly outlay (R$ 6.103, 44% of income) are the real drags, not the pooled comparison.
     marked = set(p.get("corp") or [])
     pool_own = [round(o, 2) for c, o in zip(cat, own) if c["body"] in marked] if marked else []
     pool_med = median(pool_own) if pool_own else None
@@ -1169,6 +1185,9 @@ def recommend(st):
     pool_attr = {"espaco": [c["trunk_l"] for c in cat if c["body"] in marked], "desempenho": [c["hp"] for c in cat if c["body"] in marked],
                  "revenda": [c["dep_rate"] for c in cat if c["body"] in marked]} if marked else None
     pool_txt = " e ".join(dict.fromkeys("dos sedãs" if b == "sedan" else PEER_NAME[PEER_GROUP.get(b, b)] for b in sorted(marked))) if marked else None
+    # Round 16, item 7 — per-brand depreciation range (see _brand_dep_ranges): min–max annual loss across the
+    # brand's models with depreciation MEASURED in real listings. Live, BYD measures 10,3% (Dolphin) to 18,3% (Shark).
+    _brand_dep = _brand_dep_ranges(cat)
     out = []
     for c, u, o in zip(cat, use, own):
         gk = _gk(c)
@@ -1176,6 +1195,7 @@ def recommend(st):
         lo, hi = min(ge), max(ge)
         resale = max(0, 1 - (c["dep_rate"] - .07) / .15)
         newcomer = c["brand"] in NEWCOMERS and c["dep_source"] != "anuncios"
+        _br = _brand_dep.get(c["brand"])  # round 16, item 7: (min, max, n) measured dep across the brand, or None
         if newcomer:  # resale of a brand new to Brazil is a guess: half weight until real resale data exists
             resale = .5 * resale + .5 * max(0, 1 - (median(groups[gk]["revenda"]) - .07) / .15)
         med_e = median(ge)
@@ -1328,6 +1348,11 @@ def recommend(st):
             parc_72x = loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
         elif parc_max:
             prazo_cabe, parc_prazo_cabe = 0, 0.0
+        # Round 16, item 5 — the three affordability cuts below (installment over the limit / monthly outlay over
+        # 35% of income / price over the affordability ceiling) all measure the SAME constraint, the wallet, so
+        # they are collected here and only the WORST of them (smallest factor) moves the score; the others stay
+        # visible in the explanation with 0 points and a note (see the flush after the over-limite cut).
+        afford, afford_absorbed = [], set()
         if parc_max and parc_est > parc_max:
             over_p = parc_est - parc_max
             f = .4 if parc_est > parc_max * 1.3 else 1 - .5 * over_p / (parc_max * .3)
@@ -1336,17 +1361,17 @@ def recommend(st):
                           and loan(fin, i_plan, nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"] <= parc_max), None)
             msg = f"Parcela estimada de {_brl(parc_est)} em {n_cur}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}"
             if over_p <= 50:  # a few reais over the limit: a note, not a broken constraint
-                cuts.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
+                afford.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
             elif fit_n:  # a longer term fixes it: say so instead of sinking the car — but it now costs
                 # real points (round 15, item 6b). The old 2-point slap let a car whose 48x does not
                 # fit stay #1; at factor .90 (~8 points) a near-tie car whose 48x fits passes it,
                 # while a much better match stays #1 and the response names the term it needs.
                 lp = loan(fin, i_plan, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
-                cuts.append((max(f, .90), msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
+                afford.append((max(f, .90), msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
             elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
-                cuts.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
+                afford.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
             else:
-                cuts.append((f, msg, "passar da parcela que cabe"))
+                afford.append((f, msg, "passar da parcela que cabe"))
         renda = p.get("renda") or 0
         # the business, not the household, pays work fuel and service (an MEI's business and pocket are the same money)
         work = p.get("app") or venda_direta(st)
@@ -1356,7 +1381,7 @@ def recommend(st):
         elif renda and bolso > .35 * renda:  # parcel + running costs above ~35% of income
             # squeezes the household; for a driver whose car costs less than the typical rival per month, the energy saved pays it
             share_r = bolso / renda
-            cuts.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
+            afford.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
                           if work else f"Sai do bolso {_brl(bolso)} por mês, {share_r:.0%} da renda: aperta o orçamento"),
                          "apertar o orçamento"))
         limite = limite_preco(st, i_plan)
@@ -1371,7 +1396,20 @@ def recommend(st):
                    f"de {_brl(parc_max)} em até 72x, o teto é {_brl(limite)} (você informou {_brl(p['orc'])})"
                    if limite > p["orc"] else
                    f"Custa {_brl(over)} a mais que o seu limite de {_brl(p['orc'])} ({base})")
-            cuts.append((f, msg, "passar do orçamento"))
+            afford.append((f, msg, "passar do orçamento"))
+        # Round 16, item 5 (flush) — apply only the WORST affordability cut: the three all measure the wallet, so
+        # multiplying them made the list read as a failing grade (Rafael's #1: 85 base, −8 for the longer term and
+        # −13 for the budget = 64, although the recommendation was right). The others are appended with factor 1.0
+        # so they stay visible in the explanation (0 points + note) and in the warnings; a hard one that is absorbed
+        # still counts against "fits everything" (afford_hard), so a car over the ceiling never gains the +5.
+        afford_hard = False
+        if afford:
+            afford.sort(key=lambda t: t[0])
+            cuts.append(afford[0])
+            for _f, _full, _short in afford[1:]:
+                cuts.append((1.0, _full, _short))
+                afford_absorbed.add(_full)
+                afford_hard = afford_hard or _short not in SOFT_CUTS
         # Round 15, item 5 — DECISION: keep the affordability ceiling (limite_preco = what the buyer
         # can actually pay: cash + trade-in + what the installment limit finances over 72x), do NOT
         # hard-cap at orc — that would re-break João (R$ 35 mil + R$ 150 mil of trade-in against a
@@ -1478,12 +1516,14 @@ def recommend(st):
             adj[0]["pontos"] = cur - base0  # bonuses reported together on the first line
         for f, full, short in cuts:
             nxt = cur * f
-            adj.append({"motivo": full, "curto": short, "pontos": nxt - cur})
+            absorbed = full in afford_absorbed  # round 16, item 5: same wallet, already counted — visible, not multiplied
+            adj.append({"motivo": full + (" (não soma na nota: só o maior corte de bolso pesa)" if absorbed else ""),
+                        "curto": short, "pontos": nxt - cur, "orig": full})
             cur = nxt
         score = round(cur)
         base = round(base0)
         fits_all = not any(a["pontos"] < 0 and a["curto"] not in SOFT_CUTS and not a["curto"].startswith("nível fraco")
-                           for a in adj if a["pontos"] is not None)
+                           for a in adj if a["pontos"] is not None) and not afford_hard
         if fits_all:  # the "fits everything" bonus used to live only in the sort key, so the
             # displayed score did not order the list: fold it into the score, visibly.
             adj.append({"motivo": "Cabe em tudo que você pediu (orçamento, parcela, lugares e tipo)",
@@ -1497,7 +1537,7 @@ def recommend(st):
         adj = [a for a in adj if a["pontos"] is not None]
 
         cut_msgs = {full for _, full, _ in cuts}
-        warn = [a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0 or a["motivo"] in cut_msgs]  # worst first
+        warn = [a["motivo"] for a in sorted(adj, key=lambda a: a["pontos"]) if a["pontos"] < 0 or a.get("orig", a["motivo"]) in cut_msgs]  # worst first
         if orc_explicacao:  # round 15, item 5: the over-orc explanation is a warning too, so the card shows it
             warn.append(orc_explicacao)
         if warn_ev:
@@ -1514,7 +1554,8 @@ def recommend(st):
         if c["dep_rate"] >= .17:
             warn.append(f"Desvaloriza mais rápido que a média: cerca de {c['dep_rate']:.0%} ao ano"
                         + (" (estimativa, sem histórico de revenda)" if c["dep_source"] == "estimativa" else
-                           " (estimativa combinada com estudo de revenda da imprensa)" if c["dep_source"] == "estudo" else ""))
+                           " (estimativa combinada com estudo de revenda da imprensa)" if c["dep_source"] == "estudo" else "")
+                        + (f"; na {c['brand']}, de {_pct1(_br[0])} a {_pct1(_br[1])} ao ano conforme o modelo (medido em anúncios)" if _br else ""))
         if p["pessoas"] > 5 and c["seats"] > 5 and c.get("third_row") == "crianca":
             warn.append("3ª fileira serve só para crianças, segundo testes da imprensa")
         if p.get("app") and (c["model"] in UBER_COMFORT_OUT or f"{c['brand']} {c['model']}" in UBER_COMFORT_OUT):
@@ -1546,6 +1587,14 @@ def recommend(st):
                         f"{date.fromisoformat(rc[0]['started_on']):%m/%Y}): confira se a unidade foi atendida")
 
 
+        _brand_txt = ""
+        if _br:  # round 16, item 7: the brand range answers "how much does a BYD depreciate in 4 years" —
+            # the range is the min–max annual loss across the brand's measured models, and the 4-year loss
+            # compounds it: 1 − (1 − rate)⁴. Live, BYD measures 10,3% (Dolphin) to 18,3% (Shark), i.e. 35–55% in 4 years.
+            _lo, _hi, _ = _br
+            _brand_txt = (f"; na {c['brand']}, de {_pct1(_lo)} a {_pct1(_hi)} ao ano conforme o modelo "
+                          f"(medido em anúncios) — em 4 anos, perde de {1 - (1 - _lo) ** 4:.0%} "
+                          f"a {1 - (1 - _hi) ** 4:.0%} do valor")
         cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
         ecopeers = pool_txt if (pool_own and c["body"] in marked) else peers
         detail = {"economia": f"~{_brl(o)}/mês para ter o carro, somando perda de valor, rendimento do dinheiro, seguro, IPVA, "
@@ -1574,7 +1623,7 @@ def recommend(st):
                              + (f"medido em {c['dep_n']} anúncios de seminovos)" if c["dep_source"] == "anuncios" else
                                 f"média da estimativa com um estudo da imprensa: {c['dep_study']['ret']:.0%} do preço de novo após {c['dep_study']['months']:.0f} meses)"
                                 if c["dep_source"] == "estudo" else
-                                "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)"),
+                                "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)") + _brand_txt,
                   "avaliacoes": reviews.describe(rep) if rep else None}
         attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
                   "comparado_com": (ecopeers.replace("dos ", "").replace("das ", "") if k == "economia" else PEER_NAME[gk][4:])
@@ -1587,6 +1636,18 @@ def recommend(st):
         why = [f"{ATTR_NAMES[k]} ({level[k]}): {detail[k]}"
                for k in sorted([k for k in n if pr[k] > 0 and rank[level[k]] >= 2],
                                key=lambda k: (-pr[k] * rank[level[k]], -pr[k]))[:3]]
+        # Round 16, item 6 — a buyer who needs 7 seats asks first about the third row: who fits there and how much
+        # boot is left with all seats up. The space attribute already carries it in its detail, but it only reaches
+        # the card's "porquê" when space scores "bom" or better (Renata's Spin is "médio", so the answer never showed).
+        # Name the verdict outright, first. The trigger is needing 7 seats (sete_lugares, or 6+ people): Renata has
+        # 5 people + sete_lugares, so "pessoas >= 6" alone would miss her.
+        if (p.get("sete_lugares") or p["pessoas"] >= 6) and c["seats"] >= 7 and c.get("third_row"):
+            _who = {"adulto": "adultos", "adolescente": "adolescentes"}.get(c["third_row"], "crianças")
+            _row3 = (f"3ª fileira: serve para {_who}"
+                     + (f", com {c['trunk7_l']} L de porta-malas com os 7 lugares em uso" if c.get("trunk7_l") else "")
+                     + " (testes da imprensa)")
+            if not any("3ª fileira" in w for w in why[:3]):
+                why.insert(0, _row3)
         fc = fuel_cost(c, p, st["c"])
         if c["flex"] and fc["source"].startswith("etanol"):
             why.append("Flex: hoje o etanol compensa")
