@@ -118,7 +118,7 @@ byd-dolphinmini-gl,BYD,Dolphin Mini,GL,hatch,118990,ev,0,auto,5,230,75,0,0,12.0,
 byd-dolphinmini-gs,BYD,Dolphin Mini,GS,hatch,119990,ev,0,auto,5,230,75,0,0,12.2,280,4,4,0.18,1.15,600,cn,press_2026
 byd-dolphin-gs,BYD,Dolphin,GS,hatch,149990,ev,0,auto,5,345,95,0,0,13.5,291,4,5,0.18,1.15,700,cn,press_2026
 byd-dolphin-plus,BYD,Dolphin,Plus,hatch,184800,ev,0,auto,5,345,204,0,0,14.2,330,4,5,0.18,1.15,700,cn,press_2026
-byd-yuanpro,BYD,Yuan Pro,EV,suv,182990,ev,0,auto,5,375,177,0,0,14.5,250,4,5,0.19,1.15,700,cn,press_2026
+byd-yuanpro,BYD,Yuan Pro,EV,suv,182990,ev,0,auto,5,375,177,0,0,14.2,250,4,5,0.19,1.15,700,cn,press_2026
 byd-king-gl,BYD,King,GL DM-i,sedan,147990,phev,0,auto,5,450,209,20.0,18.0,15.0,80,4,5,0.16,1.10,800,cn,press_2026
 byd-king-gs,BYD,King,GS DM-i,sedan,186990,phev,0,auto,5,450,209,20.0,18.0,15.0,120,5,5,0.16,1.10,800,cn,estimate
 byd-songpro-gl,BYD,Song Pro,GL DM-i,suvm,161490,phev,0,auto,5,520,235,17.0,16.0,16.5,51,4,5,0.16,1.10,900,cn,press_2026

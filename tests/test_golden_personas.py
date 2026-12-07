@@ -77,9 +77,9 @@ reproduce them, so asserting them would fail for the wrong reason)
   (or null when no preference is identifiable), verified against the LIVE
   round-16 responses (``~/workspace/carro-certo/rodada16_raw/*.json``) and
   the local probe — all 8 live anchors reproduce locally except Renata's
-  (live chery-tiggo8-pro, local gm-spin-premier: the same synthetic-fixture
-  score reorder that makes her local #1 the Spin; the anchor tie-breaks on
-  ranking score among equal-point cars) and Anderson's (round 18, item 1:
+  (round 16/17: live chery-tiggo8-pro, local gm-spin-premier — the anchor
+  tie-breaks on ranking score among equal-point cars; round 18, item 8 put
+  her chosen Spin in the payload, so she now anchors the Spin on both) and Anderson's (round 18, item 1:
   live hy-hb20s-comfortplus, local gm-onixplus-lt — the fixture buries the
   HB20S at 29th, so the best-ranked Comfort car differs; the live anchor is
   asserted by tests/test_live_anchor.py). Where an anchor exists, 2-3
@@ -90,8 +90,10 @@ reproduce them, so asserting them would fail for the wrong reason)
   (his payload sends comb="eletrificado") — verified in the local probe
   only; he had no live anchor in round 16, so the live check lands in the
   round-17 live run.
-* Live anchor for Renata (chery-tiggo8-pro) is a live-only reference (see
-  above); the local id is pinned in ANCHOR_EXPECTED.
+* Live anchor for Renata was chery-tiggo8-pro in rounds 16-17 (a live-only
+  reference); since round 18, item 8 she anchors the Spin Premier locally
+  and live — the local id is pinned in ANCHOR_EXPECTED, the live one in
+  tests/test_live_anchor.py.
 
 Runtime note: the module fixture runs simulate once per persona (18 + 1
 no-preference probe) on the synthetic bootstrap; expect a few minutes.
@@ -149,6 +151,16 @@ PERSONAS = [
     ("lucas", False, p(cidade="Uberlândia", uf="MG", reg="interior", kmMes=1200,
                        pessoas=2, corp=["hatch"], cambio="indif", orc=95000, parcMax=2000,
                        renda=8000, cash=25000, idade=26), u("vw-gol", 2016, 80000)),
+    # Round 18, item 8: Renata's ficha asks about the Spin (the family car —
+    # she owns a Spin 2019 and the new Spin is the car she came to look at),
+    # but her round-16/17 payload sent car=None, so the declared preference
+    # never reached the payload — the same root cause as Eduardo's hybrid
+    # before round 17 (item 3). The wizard expresses a chosen/asked model in
+    # the payload's "car" key (see the round-16/17 probes
+    # fernanda_city_chosen.json / cicero_strada_chosen.json, where "car"
+    # carries the exact version id), so her payload now sends it too — see
+    # CHOSEN below. The Spin Premier is the version she asks about: it is the
+    # Spin that leads her ranking (live #2, 89; local #1).
     ("renata", False, p(cidade="Goiânia", uf="GO", kmMes=1800, pessoas=5, sete=True,
                         corp=["minivan", "suvg"], orc=230000, parcMax=4000, renda=25000,
                         cash=40000, idade=42), u("gm-spin", 2019, 90000)),
@@ -210,6 +222,14 @@ PERSONAS = [
      u("tyt-hilux", 2018, 100000)),
 ]
 
+# The payload's chosen-car field ("car"), per persona — the version id the
+# buyer named in the wizard, exactly as the chosen-car probes send it
+# (fernanda_city_chosen.json: "honda-city-ex"; cicero_strada_chosen.json:
+# "fiat-strada-endurance"). Only Renata declares one in the golden payloads
+# (round 18, item 8 — see her PERSONAS entry); everyone else sends car=None,
+# so the chosen car falls back to the ranking #1, as before.
+CHOSEN = {"renata": "gm-spin-premier"}
+
 SLUGS = [s for s, _, _, _ in PERSONAS]
 PROF = {s: prof for s, _, prof, _ in PERSONAS}
 TRADE = {s: trade for s, _, _, trade in PERSONAS}
@@ -226,6 +246,10 @@ EXPECTED = {
                ["vw-tcross-sense", "gm-tracker-base", "chery-tiggo5x-sport"], 65182, 854),
     "lucas": ("hy-hb20-comfort", 96140.0,
               ["hy-hb20-comfort", "vw-polo-track", "gm-onix-base"], 46053, 751),
+    # Round 18, item 8: the ranking #1 stays the Tiggo 8 Pro live (the anchor
+    # never reorders the ranking); what changes is the ANCHOR — with the Spin
+    # in the payload's "car" field, the Spin Premier is the anchor and the
+    # Tiggo becomes the rational alternative ("vale olhar também").
     "renata": ("chery-tiggo8-pro", 199990.0,
                ["chery-tiggo8-pro", "gm-spin-premier", "gm-spin-ltz"], 72474, 3015),
     "valdir": ("ford-ranger-xls", 230641.10,
@@ -311,20 +335,21 @@ IRENE_DOCUMENTED = {"fiat-toro-volcano-diesel": 18.0, "fiat-toro-ultra-diesel": 
 # anchor motivos "É híbrido ou elétrico, como você pediu." + "Custa
 # R$ 172.390 — dentro do seu teto de R$ 175.000.", alternatives Song Pro GL,
 # Leap B10, Ora 5.
-# Renata is the one local/live split: live the anchor is chery-tiggo8-pro
-# (91, top of the live ranking); locally the Spin Premier leads (90 vs 87
-# for the Tiggo — the same synthetic-fixture reorder that makes her local #1
-# the Spin, see the module docstring). The three 7-seat cars tie at 45 anchor
-# points (7 seats +25, body +10, seats +5, budget +5; no documented vd for
-# any of them), so the anchor tie-breaks on ranking score — locally the Spin
-# Premier. The exact LOCAL id is pinned here; the live id is in ANCHOR_LIVE.
+# Renata WAS the one local/live split (live anchor chery-tiggo8-pro, local
+# gm-spin-premier) until round 18, item 8: without a declared preference the
+# three 7-seat cars tie at 45 anchor points (7 seats +25, body +10, seats +5,
+# budget +5; no documented vd for any of them) and the tie breaks on ranking
+# score — live the Tiggo (91) beat her Spin (89). Her payload now sends the
+# chosen car (CHOSEN: "gm-spin-premier", the +40 chosen signal), so the Spin
+# anchors locally AND live and the split is gone; the live id is pinned in
+# tests/test_live_anchor.py, the local id here.
 # Fernanda and Marcos are NOT in this map: their live anchors are the two
 # round-16 misfires (Kicks Sense / Tucson) and are pinned as strict-xfail
 # targets below, so the suite stays green until items 1-2 fix them.
 ANCHOR_EXPECTED = {
     "camila": None,
     "lucas": None,
-    "renata": "gm-spin-premier",  # live: chery-tiggo8-pro (see above)
+    "renata": "gm-spin-premier",  # round 18, item 8: chosen car in the payload — live too (was chery-tiggo8-pro)
     "valdir": "tyt-hilux-sr",
     # Round 18, item 1 — LOCAL id (see the comment above): the best-ranked
     # Comfort car locally is the Onix Plus LT; live it is the HB20S Limited
@@ -343,9 +368,11 @@ ANCHOR_EXPECTED = {
     "joao": "tyt-hilux-sr",
 }
 # Live round-16 anchors for reference (rodada16_raw/*.json). Identical to
-# ANCHOR_EXPECTED except renata (live chery-tiggo8-pro, local gm-spin-premier)
-# and the two misfires (fernanda ns-kicks-sense, marcos hy-tucson-gls).
-ANCHOR_LIVE = dict(ANCHOR_EXPECTED, renata="chery-tiggo8-pro",
+# ANCHOR_EXPECTED except the two misfires (fernanda ns-kicks-sense, marcos
+# hy-tucson-gls). Renata's round-16 live anchor was chery-tiggo8-pro; since
+# round 18, item 8 her payload sends the chosen Spin, so her live anchor is
+# gm-spin-premier too (pinned in tests/test_live_anchor.py).
+ANCHOR_LIVE = dict(ANCHOR_EXPECTED,
                    fernanda="ns-kicks-sense", marcos="hy-tucson-gls")
 ANCHOR_KEYS = ("anchor", "ancora", "carro_buscado", "preferred_car", "destaque")
 _MISSING = object()
@@ -357,7 +384,7 @@ def responses():
     out = {}
     with TestClient(app):
         for slug, _new, prof, trade in PERSONAS:
-            out[slug] = simulate({"p": prof, "car": None, "u": trade, "f": F,
+            out[slug] = simulate({"p": prof, "car": CHOSEN.get(slug), "u": trade, "f": F,
                                   "c": C, "q": None, "comparar": []})
         out["__no_preference__"] = simulate(
             {"p": {"uf": "SP"}, "u": {"tem": False}, "f": {"prazo": 48},
@@ -391,7 +418,9 @@ def test_finance_principal_matches_number_one_card(responses, slug):
     """The financing principal is the #1 card's effective price (one price, not two)."""
     r = responses[slug]
     assert r["finance"]["P"] == pytest.approx(_recs(r)[0]["preco_efetivo"])
-    assert r["car"]["id"] == _recs(r)[0]["id"]  # car=None: the chosen car is the #1
+    # car=None: the chosen car is the #1. Renata (round 18, item 8) sends a
+    # chosen car — the Spin Premier — which IS her local #1, so this holds.
+    assert r["car"]["id"] == _recs(r)[0]["id"]
 
 
 @pytest.mark.parametrize("slug", SLUGS)
@@ -727,6 +756,28 @@ def test_eduardo_anchor_is_yaris_cross_hybrid(responses):
     if anchor is _MISSING:
         pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
     assert anchor == "tyt-yaris-cross-xre-hev", anchor
+
+
+def test_renata_anchor_is_the_spin_she_chose(responses):
+    """Round 18, item 8: Renata's anchor is the Spin Premier — the car she
+    asks about — now that her declared preference reaches the payload in the
+    "car" field (CHOSEN), the same treatment Eduardo got in round 17
+    (item 3, his fuel preference). Before this, her payload sent car=None
+    and the anchor tie among the 7-seat cars broke on ranking score: live
+    the Tiggo 8 Pro (91) anchored and her Spin (89) was only an alternative.
+    The ranking itself is NOT reordered: locally the Spin Premier is also
+    her #1 (synthetic fixture), live the Tiggo stays #1 and becomes the
+    rational alternative — the live anchor is pinned in
+    tests/test_live_anchor.py. This REPLACES the round-16/17 expectation
+    recorded in ANCHOR_LIVE (renata: chery-tiggo8-pro live).
+    """
+    anchor = _anchor_id(responses["renata"])
+    if anchor is _MISSING:
+        pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
+    assert anchor == "gm-spin-premier", anchor
+    alt_ids = [a.get("id") if isinstance(a, dict) else a
+               for a in responses["renata"].get("alternativas") or []]
+    assert "gm-spin-premier" not in alt_ids, alt_ids
 
 
 def test_anchor_null_without_preference(responses):

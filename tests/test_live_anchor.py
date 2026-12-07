@@ -11,6 +11,10 @@ anchor. Two anchors split local/live:
 * Anderson: locally the best-ranked Uber Comfort car is the Onix Plus LT
   (the fixture buries the HB20S Limited at 29th); live the best-ranked
   Comfort car is the HB20S Limited, his #1 — the round-18 anchor (item 1).
+* Renata (round 18, item 8): her payload sends the chosen Spin Premier in
+  the "car" field; locally that car is also her #1, but live the Tiggo 8
+  Pro leads the ranking — only live can prove the Spin anchors while the
+  Tiggo stays #1 as the alternative.
 
 Run explicitly (never in the default suite — these tests hit production):
 
@@ -28,7 +32,7 @@ import subprocess
 
 import pytest
 
-from test_golden_personas import PROF, TRADE, F, C
+from test_golden_personas import PROF, TRADE, F, C, CHOSEN
 
 PROD_URL = os.environ.get(
     "CARROCERTO_PROD_URL", "https://carro-certo-production.up.railway.app")
@@ -38,7 +42,7 @@ pytestmark = pytest.mark.skipif(not LIVE, reason="live check: set CARROCERTO_LIV
 
 def _simulate_live(slug):
     """POST one golden persona payload to production with curl; return the parsed JSON."""
-    state = {"p": dict(PROF[slug]), "car": None, "u": dict(TRADE[slug]),
+    state = {"p": dict(PROF[slug]), "car": CHOSEN.get(slug), "u": dict(TRADE[slug]),
              "f": dict(F), "c": dict(C), "q": None, "comparar": []}
     cp = subprocess.run(
         ["curl", "-s", "-m", "180", "--retry", "2", "-X", "POST",
@@ -57,6 +61,21 @@ def test_live_joao_anchor_is_entry_hilux_sr():
     assert a is not None and a["id"] == "tyt-hilux-sr", a and a.get("id")
     assert a["preco_efetivo"] < 314690.0  # cheaper than the SRV
     assert r["recs"][0]["id"] == "ford-ranger-xls"  # ranking untouched
+
+
+def test_live_renata_anchor_is_the_spin_she_chose():
+    """Round 18, item 8: Renata's live anchor is the Spin Premier — her
+    payload now sends the chosen car ("car": "gm-spin-premier", via CHOSEN
+    in the golden suite), so the car she asks about anchors and the Tiggo 8
+    Pro, still the ranking #1, becomes the rational alternative. Before the
+    fix her live anchor was the Tiggo 8 Pro and the Spin was 2nd."""
+    r = _simulate_live("renata")
+    a = r["ancora"]
+    assert a is not None and a["id"] == "gm-spin-premier", a and a.get("id")
+    assert "Você escolheu este carro." in a["motivos"], a["motivos"]
+    assert r["recs"][0]["id"] == "chery-tiggo8-pro"  # ranking untouched
+    alt_ids = [x["id"] for x in r["alternativas"]]
+    assert "chery-tiggo8-pro" in alt_ids, alt_ids
 
 
 def test_live_anderson_anchor_is_hb20s_limited():
