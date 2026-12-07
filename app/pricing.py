@@ -413,6 +413,12 @@ def _vd_cache():
 
 
 _VD_CACHE = {}
+_VD_REF_CACHE = {}
+
+
+def _vd_buyer(st):
+    p = st.get("p") or {}
+    return "produtor" if p.get("comprador") == "rural" else ("mei" if p.get("regime") == "mei" else p.get("comprador"))
 
 
 def vd_documented(c, st):
@@ -421,8 +427,7 @@ def vd_documented(c, st):
     Cached per (version id, buyer): the CSV does not change at runtime."""
     if not venda_direta(st):
         return None
-    p = st.get("p") or {}
-    buyer = "produtor" if p.get("comprador") == "rural" else ("mei" if p.get("regime") == "mei" else p.get("comprador"))
+    buyer = _vd_buyer(st)
     key = (c["id"], buyer)
     if key not in _VD_CACHE:
         from . import extras as _ex
@@ -500,6 +505,17 @@ def vd_card(c, st):
         return None
     d = vd_detail(c, st)
     d["pct"] = vd_pct(c, st)
+    if d["documentado_min"] is None and d["documentado_max"] is None:
+        # Round 17, item 6 — no documented range for this version + buyer: the card still shows the nearest
+        # PUBLISHED range as a labelled reference (same version for another buyer type first, then a neighbor
+        # version). Display only: it never enters vd_detail/vd_pct, so the applied discount stays 0%.
+        key = (c["id"], _vd_buyer(st))
+        if key not in _VD_REF_CACHE:
+            from . import extras as _ex
+            _VD_REF_CACHE[key] = _ex.vd_reference(c, key[1])
+        d["referencia"] = _VD_REF_CACHE[key]
+    else:
+        d["referencia"] = None
     quoted = (st.get("p") or {}).get("vd") or 0
     if st.get("car") != c["id"] and not quoted:
         d["aviso"] = None
@@ -1137,6 +1153,32 @@ def _brand_dep_ranges(cat):
     return {b: (min(v), max(v), len(v)) for b, v in out.items() if len(v) >= 2}
 
 
+def _revenda_peer_map(cat):
+    """The rival each car names in its Revenda detail (round 17, item 9): the same brand and body group, annual loss
+    at least 1pp apart (on the rounded % the card shows), biggest gap wins, closest price breaks ties. A Tera names
+    the T-Cross Sense and vice versa — the mechanism is general, it works for any pair in the response. Display
+    only: the text never enters the score."""
+    by_key = {}
+    for c in cat:
+        by_key.setdefault((c["brand"], _gk(c)), []).append(c)
+    out = {}
+    for c in cat:
+        mine = round(c["dep_rate"] * 1000) / 10
+        cands = [o for o in by_key.get((c["brand"], _gk(c)), []) if o["id"] != c["id"]
+                 and abs(round(o["dep_rate"] * 1000) / 10 - mine) >= 1.0]
+        if not cands:
+            continue
+        out[c["id"]] = min(cands, key=lambda o: (-abs(o["dep_rate"] - c["dep_rate"]), abs(o["price"] - c["price"]), o["id"]))
+    return out
+
+
+def _revenda_peer_name(peer):
+    """'T-Cross Sense', 'Nivus Comfortline' — model plus trim; a version that starts with an engine ('1.0 MPI')
+    reads as the model alone."""
+    first = (peer["version"] or "").split()[0]
+    return f"{peer['model']} {first}" if first and not first[0].isdigit() else peer["model"]
+
+
 def recommend(st):
     """Scores every catalog version 0-100 for the buyer and explains the score in plain language.
 
@@ -1192,6 +1234,7 @@ def recommend(st):
     # Round 16, item 7 — per-brand depreciation range (see _brand_dep_ranges): min–max annual loss across the
     # brand's models with depreciation MEASURED in real listings. Live, BYD measures 10,3% (Dolphin) to 18,3% (Shark).
     _brand_dep = _brand_dep_ranges(cat)
+    _revenda_peers = _revenda_peer_map(cat)  # round 17, item 9: the rival each card names in its Revenda detail
     out = []
     for c, u, o in zip(cat, use, own):
         gk = _gk(c)
@@ -1621,6 +1664,12 @@ def recommend(st):
                           f"(medido em anúncios) — em 4 anos, perde de {1 - (1 - _lo) ** 4:.0%} "
                           f"a {1 - (1 - _hi) ** 4:.0%} do valor")
         cargo = "caçamba" if c["body"] in ("picape", "picapem") else "porta-malas"
+        _peer = _revenda_peers.get(c["id"])
+        _peer_txt = ""
+        if _peer:  # round 17, item 9: name the rival's measured loss, so "does the Tera lose more than the T-Cross?"
+            # is answered on the card instead of across two cards
+            _peer_txt = (f"; desvaloriza {'mais' if c['dep_rate'] > _peer['dep_rate'] else 'menos'} que o "
+                         f"{_revenda_peer_name(_peer)} ({_pct1(_peer['dep_rate'])}/a)")
         ecopeers = pool_txt if (pool_own and c["body"] in marked) else peers
         detail = {"economia": f"~{_brl(o)}/mês para ter o carro, somando perda de valor, rendimento do dinheiro, seguro, IPVA, "
                               f"energia e revisões{', já descontado o IR/CSLL' if lucro_real(st) else ''} "
@@ -1648,7 +1697,7 @@ def recommend(st):
                              + (f"medido em {c['dep_n']} anúncios de seminovos)" if c["dep_source"] == "anuncios" else
                                 f"média da estimativa com um estudo da imprensa: {c['dep_study']['ret']:.0%} do preço de novo após {c['dep_study']['months']:.0f} meses)"
                                 if c["dep_source"] == "estudo" else
-                                "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)") + _brand_txt,
+                                "estimativa; marca recente, conta pela metade até haver anúncios suficientes)" if newcomer else "estimativa)") + _brand_txt + _peer_txt,
                   "avaliacoes": reviews.describe(rep) if rep else None}
         attrs = [{"nome": ATTR_NAMES[k], "nivel": level[k], "detalhe": detail[k], "peso": pr[k],
                   "comparado_com": (ecopeers.replace("dos ", "").replace("das ", "") if k == "economia" else PEER_NAME[gk][4:])

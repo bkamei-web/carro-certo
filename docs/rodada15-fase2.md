@@ -83,9 +83,37 @@ calculada como se o PHEV nunca carregasse: a Renata tem garagem e `recarga: fals
 código usa 10% dos km na tomada nesse caso. Quem tem garagem instalaria a tomada. Agora a
 opção PHEV traz também o cenário com recarga em casa (`dif_combustivel_mes_com_recarga`,
 `meses_para_pagar_com_recarga`, `com_recarga_texto`), e a conclusão cita a economia em
-R$/mês nos dois cenários. Números locais: sem recarga, economiza ~R$ 456/mês e se paga em
-~7,3 anos; com recarga em casa, ~R$ 736/mês e ~4,5 anos — fora dos 4 anos dela nos dois
-casos (sem contar o custo de instalar a tomada, não precificado aqui).
+R$/mês nos dois cenários.
+
+**Correção (rodada 17, item 10): os números desta seção estavam errados.** A versão
+anterior citava "sem recarga, economiza ~R$ 456/mês e se paga em ~7,3 anos; com recarga
+em casa, ~R$ 736/mês e ~4,5 anos" — esses eram os números LOCAIS, calculados com os
+consumos estimados do catálogo local (Pro 9,5 km/l; PHEV 15,0 km/l). O ao vivo diz
+R$ 67/mês e R$ 478/mês, e o ao vivo está certo: a produção usa os consumos oficiais
+Inmetro PBEV (tabela `pbev_consumption`, `consumption_source: inmetro_pbev`), e o
+banco local não tem essas linhas (0 linhas aprovadas) — por isso o local diverge
+do ao vivo. A fórmula é a mesma nos dois lados; o que muda são os insumos.
+Reconta com os insumos da produção (Renata: 1.800 km/mês, uso misto; gasolina GO
+R$ 6,46 — ANP, semana 29/11–05/12/2026; kWh em casa R$ 0,95, kWh público R$ 2,00):
+
+- **Pro 1.6 Turbo:** 11,11 km/l (PBEV) → R$ 6,46 / 11,11 ≈ R$ 0,5815/km → ~R$ 1.047/mês
+  (ao vivo, exato: R$ 1.046,52/mês).
+- **PHEV sem recarga** (10% dos km na tomada, a preço público): 0,1 × 18,5/100 × 1,1
+  × R$ 2,00 + 0,9 × R$ 6,46 / 11,545 ≈ R$ 0,5443/km → ~R$ 980/mês →
+  **economiza ~R$ 67/mês** (ao vivo, exato: R$ 66,76); o prêmio de R$ 40.000 se paga em
+  40.000 / 66,76 ≈ 599 meses (~50 anos).
+- **PHEV com recarga em casa** (66% dos km na tomada, a R$ 0,95: 80 km de
+  autonomia × 22 dias × 0,8 × 0,85 / 1.800 km): 0,6649 × 18,5/100 × 1,1 × R$ 0,95
+  + 0,3351 × R$ 6,46 / 11,545 ≈ R$ 0,3161/km → ~R$ 569/mês →
+  **economiza ~R$ 478/mês** (ao vivo, exato: R$ 477,62); 40.000 / 477,62 ≈ 84 meses (~7 anos).
+
+A conclusão não muda — fora dos 4 anos dela nos dois casos (sem contar o custo de
+instalar a tomada, não precificado aqui) — mas os valores certos são R$ 67/mês e
+R$ 478/mês, não R$ 456/mês e R$ 736/mês. O teste
+`tests/test_round17_push_d.py::test_phev_fuel_math_matches_live_numbers` trava
+a conta com os insumos PBEV (a nível de `fuel_cost`: o catálogo local ainda
+traz as estimativas, então um teste a nível de `versoes` travaria os números
+errados).
 
 ## 10 — Reordenação do ranking (José e Lucas)
 

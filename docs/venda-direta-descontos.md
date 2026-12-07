@@ -19,8 +19,10 @@ Regra decidida na rodada 15 e implementada em `app/pricing.py`
 
 O aviso do % digitado aparece no cartão (sempre no carro escolhido; em
 todos os cartões quando o comprador digitou um %), não só no bloco CNPJ.
-Sem faixa documentada, o plano usa o % digitado e avisa que não há faixa
-publicada para o modelo.
+Sem faixa documentada, o plano aplica 0% (regra da rodada 14, restaurada na
+rodada 16, item 1) e avisa que não há faixa publicada para o modelo — e, se
+houver uma faixa publicada próxima, o cartão mostra essa faixa como
+referência com rótulo claro (rodada 17, item 6), sem aplicar o desconto.
 
 ## Hilux: o que foi encontrado (2026-12-06)
 
@@ -140,6 +142,41 @@ médio/grande, pois com o `corp` dele o Taos fica em 18º) confirma os 17%
 aplicados no cartão do Taos Highline (preço efetivo R$ 174.217 sobre
 R$ 209.900). Teste em `tests/test_round16_push_b.py`. A verificação ao
 vivo fica para depois do push.
+
+## Rodada 17, item 6: re-pesquisa (2026-12-07) — nenhuma faixa nova; referência no cartão
+
+Pesquisa de 2026-12-07 refez as três lacunas (Hilux SRV/SRX para produtor,
+Compass para CNPJ, Song Plus para CNPJ). **Nenhuma linha nova entrou no CSV**
+— os quase-achados são os mesmos da rodada 16, e continuam não contando:
+
+- **Hilux SRV/SRX para produtor rural — sem fonte publicada.** O varejo de
+  novembro/2026 (SRV R$ 269.990 à vista, −14,2% sobre R$ 314.690, até
+  30/11/2026; SRX Plus R$ 299.990, −16,7%) é oferta de varejo, não venda
+  direta — e é maior que os 9,6% de CNPJ da mesma versão, o que mostra que
+  são canais diferentes. O Grupo Saga lista SRV/SRX como elegíveis para
+  produtor, sem preços.
+- **Jeep Compass para CNPJ — sem fonte publicada.** Só PcD (Sport
+  R$ 133.690, Longitude R$ 146.990 — isenção de impostos, não desconto) e
+  varejo PF (Sport R$ 137.990, −21,1%). O Commander tem preço CNPJ publicado
+  (até R$ 75,8 mil de desconto, dez/2026), mas é outro modelo — não vira
+  faixa do Compass.
+- **BYD Song Plus para CNPJ — sem fonte publicada.** Só a Song Friday de
+  varejo (Song Plus 1.5T R$ 234.990, −6%), que exclui expressamente a venda
+  direta, e o Premium com −15% de varejo.
+
+**Fallback escolhido (a): a faixa da versão vizinha como referência, com
+rótulo claro** — implementado em `app/extras.py::vd_reference` e exibido no
+cartão via `vd_card()["referencia"]` (e em `web/index.html`). A ordem é:
+mesma versão para outro tipo de comprador, depois versão vizinha para o
+mesmo tipo; linha de marca inteira não é referência (não nomeia versão).
+O ponto que decide a ordem: a SRV tem a SUA faixa CNPJ publicada (9,6%) —
+mostrar a faixa de produtor da SR (22,6%) como referência da SRV induziria
+o comprador ao erro, porque as versões diferem de verdade (CNPJ: SR 23,5%,
+SRV 9,6%). Por isso a SRV de um produtor mostra "a mesma versão tem 9,6%
+publicado para CNPJ — sem faixa publicada para produtor rural", e não a
+faixa da SR. A referência nunca entra no preço: o desconto aplicado continua
+0% (`vd_detail`/`vd_pct` não a veem). Compass e Song Plus continuam sem
+nada — não há linha publicada perto o bastante para referenciar.
 
 ## Frota: teto de break-even, sem preço publicado (rodada 15, fase 3)
 

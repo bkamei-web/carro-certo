@@ -90,8 +90,10 @@ def revisions(car):
     return best
 
 
-def vd_range(car, buyer):
-    """Discount ranges the press reported for this model (or brand) and buyer type: the most specific one first."""
+def _vd_rows(car, buyer, strict_buyer=True):
+    """Published direct-sale rows for this model, most specific first.
+    strict_buyer=True keeps only rows for this buyer type (or 'any', or 'cnpj' for MEI) — the set vd_documented
+    prices from. strict_buyer=False keeps every buyer type — the set vd_reference draws from."""
     import re
     out = []
     ver = set(re.split(r"[\s/()-]+", car.get("version", "").lower()))
@@ -100,7 +102,7 @@ def vd_range(car, buyer):
             continue
         if r["model"] and not car["model"].lower() in r["model"].lower():
             continue
-        if r["buyer_type"] not in (buyer, "any", "cnpj" if buyer == "mei" else buyer):
+        if strict_buyer and r["buyer_type"] not in (buyer, "any", "cnpj" if buyer == "mei" else buyer):
             continue
         lo, hi = _num(r["min_pct"]), _num(r["max_pct"])
         if not hi:
@@ -112,7 +114,44 @@ def vd_range(car, buyer):
                     "tipo": r["buyer_type"], "exato": r["buyer_type"] == buyer, "outra_versao": outra})
     # one line: same model before brand-wide, same version before another version, this buyer type before the generic one, newest
     out.sort(key=lambda x: (x["modelo"] is not None, not x["outra_versao"], x["exato"], x["data"]), reverse=True)
+    return out
+
+
+def vd_range(car, buyer):
+    """Discount ranges the press reported for this model (or brand) and buyer type: the most specific one first."""
+    out = _vd_rows(car, buyer, strict_buyer=True)
     return out[:1] or None
+
+
+_BUYER_LABEL = {"cnpj": "CNPJ", "mei": "MEI", "produtor": "produtor rural", "any": "empresas"}
+
+
+def vd_reference(car, buyer):
+    """The nearest PUBLISHED direct-sale range to show as a reference when this version + buyer has no documented range
+    (round 17, item 6) — never a price, only information on the card. The same version for another buyer type wins
+    over a neighbor version for this buyer type: the SRV's own published CNPJ figure (9,6%) is a better reference for
+    a rural producer than the SR's producer figure (22,6%), because the versions genuinely differ (CNPJ: SR 23,5%,
+    SRV 9,6%). A brand-wide row is not a reference (it names no version). None when nothing published is close
+    (Compass, Song Plus) and None when the version + buyer already has its own documented range."""
+    rows = _vd_rows(car, buyer, strict_buyer=False)
+    strict = _vd_rows(car, buyer, strict_buyer=True)
+    if strict and strict[0]["modelo"] and not strict[0]["outra_versao"]:
+        return None  # a documented range exists: vd_documented prices from it, no reference needed
+    ref = next((r for r in rows if r["modelo"]), None)
+    if not ref:
+        return None  # only a brand-wide row: it names no version, so it is not a reference for this car
+    fmt = lambda x: f"{x:g}".replace(".", ",")
+    pct = f"{fmt(ref['max'])}%" if ref["min"] in (None, ref["max"]) else f"{fmt(ref['min'])}% a {fmt(ref['max'])}%"
+    data = (ref["data"] or "")[:7].replace("-", "/")
+    if not ref["outra_versao"]:
+        rotulo = (f"Referência: a mesma versão tem {pct} publicado para {_BUYER_LABEL.get(ref['tipo'], ref['tipo'])}"
+                  + (f" ({data})" if data else "")
+                  + f" — sem faixa publicada para {_BUYER_LABEL.get(buyer, buyer)}.")
+    else:
+        rotulo = (f"Referência: a versão {ref['modelo']} tem {pct} publicado para {_BUYER_LABEL.get(buyer, buyer)}"
+                  + (f" ({data})" if data else "")
+                  + " — sem faixa publicada para esta versão.")
+    return {**ref, "rotulo": rotulo}
 
 
 @lru_cache(maxsize=1)
