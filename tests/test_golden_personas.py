@@ -555,12 +555,11 @@ def test_anchor_exact_per_persona(responses, slug):
 
 
 # ---------- Round-17 items 1-2: the two round-16 anchor misfires ----------
-# These pin the CORRECT anchor and are expected to FAIL on the current code —
-# hence strict xfail. They must turn green when items 1-2 land; if either
-# unexpectedly passes now, the assumption about current behaviour is wrong
-# and the test (not the code) needs investigating first.
+# These pin the CORRECT anchor. They were strict-xfail targets until items 1-2
+# landed (round 17, phase B): the fuel gate on the same-model bonus (item 1)
+# and the normalised family/model match (item 2) turn them green; the xfail
+# markers were removed with the fix, so a regression here fails the suite.
 
-@pytest.mark.xfail(strict=True, reason="round 17 item 2: anchor must match the trade-in family name (City -> City Sedan)")
 def test_fernanda_anchor_must_be_city_ex(responses):
     """Fernanda asked for the City (she owns a City 2019) and the anchor must
     be the City EX — today it is the Kicks Sense, because the trade-in family
@@ -576,7 +575,6 @@ def test_fernanda_anchor_must_be_city_ex(responses):
     assert anchor == "honda-city-ex", anchor
 
 
-@pytest.mark.xfail(strict=True, reason="round 17 item 1: anchor must not be a combustion car for a declared-electrified buyer")
 def test_marcos_anchor_must_not_be_combustion(responses):
     """Marcos declared comb='eletrificado' (first EV) and the anchor must not
     be a combustion car — today it is the Tucson he owns (fuel 'ice', 107th

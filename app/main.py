@@ -445,6 +445,13 @@ def _clean(o):
 #        only when the trade-in's size class is the biggest the buyer marked: a buyer
 #        who also marked a bigger class than the car they own is trading up, so the
 #        same model is not the anchor (Irene: Strada -> Toro; the Strada itself is out).
+#        Round 17, item 1: and only when the rec's fuel matches the declared p.comb —
+#        a buyer who declared switching fuel must never anchor the car they want to
+#        leave (Marcos: comb "eletrificado", Tucson ice). Round 17, item 2: the model
+#        match is normalised, so a body variant of the family counts (City -> City
+#        Sedan / City Hatchback); a different model that only shares the name prefix
+#        does not (Yaris hatch is not the Yaris Cross, Corolla sedan is not the
+#        Corolla Cross) — see _same_model.
 #   +40  the car the buyer explicitly named in the request (state["car"]).
 #   +25  fuel matches the declared preference (diesel -> diesel; flex -> flex
 #        combustion; eletrificado -> hev/phev/ev — the same mapping recommend() cuts on).
@@ -495,6 +502,26 @@ def _tradein_family(st):
     return None
 
 
+def _same_model(rec, tradein):
+    """Whether a rec is the same model as the trade-in (brand, model, body).
+
+    Exact brand+model match first; otherwise the catalog model may be a body
+    variant of the family name — "City Sedan" / "City Hatchback" are the City
+    (round-17 item 2: Fernanda's trade-in family is `City`, so the +40 never
+    fired and the Kicks Sense anchored on its documented discount alone). A
+    body variant only counts when the bodies agree: a Yaris hatch is not the
+    Yaris Cross SUV and a Corolla sedan is not the Corolla Cross, so the name
+    prefix alone is not a match. Audited 2026-12-07 against data/catalog_new.csv:
+    City and Yaris are the only families whose name is a prefix of a catalog
+    model, and only City matches on body.
+    """
+    if (rec.get("brand"), rec.get("model")) == (tradein[0], tradein[1]):
+        return True
+    model = rec.get("model") or ""
+    return (model.lower().startswith(tradein[1].lower() + " ")
+            and (rec.get("body") or "") == tradein[2])
+
+
 def _anchor(recs, st, explicit_car=None):
     """The preferred-product anchor, or None (fallback: no identifiable preference).
     Returns a copy of the anchor rec with "motivo" (one line) and "motivos" (all the
@@ -526,7 +553,13 @@ def _anchor(recs, st, explicit_car=None):
             specific += _ANCHOR_CHOSEN
             total += _ANCHOR_CHOSEN
             motivos.append("Você escolheu este carro.")
-        if tradein_counts and tradein and (r["brand"], r["model"]) == (tradein[0], tradein[1]):
+        # Round 17, item 1: the same-model bonus only fires when the rec's fuel
+        # matches the declared p.comb — a buyer who declared switching fuel
+        # (Marcos: "eletrificado", Tucson ice) must never anchor the car they
+        # want to leave. fuel_ok is None when comb is "indif" (no declared
+        # fuel), so the gate passes there.
+        if (tradein_counts and tradein and _same_model(r, tradein)
+                and (fuel_ok is None or fuel_ok(r))):
             specific += _ANCHOR_TRADEIN
             total += _ANCHOR_TRADEIN
             motivos.append(f"É o mesmo modelo do carro que você tem hoje ({tradein[0]} {tradein[1]}) — a troca natural dele.")
