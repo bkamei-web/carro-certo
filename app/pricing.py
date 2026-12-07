@@ -1171,6 +1171,8 @@ def recommend(st):
     pool_own = [round(o, 2) for c, o in zip(cat, own) if c["body"] in marked] if marked else []
     pool_med = median(pool_own) if pool_own else None
     used_rank = None
+    used_ref_price = 0.0  # the trade-in model's reference new price (same row as used_rank)
+    used_tradein = None  # "Brand Model" of the trade-in, for the round-17 item-4 cut reason
     u_ = st.get("u") or {}
     limite_geral = limite_preco(st, _snap["market_avg"]["month_pct"] / 100)
     if u_.get("tem") and u_.get("family_id"):
@@ -1178,6 +1180,8 @@ def recommend(st):
         for r_ in _csv.DictReader(open(DATA_DIR / "used_families.csv", encoding="utf-8")):
             if r_["family_id"] == u_["family_id"]:
                 used_rank = body_rank(r_["body"], float(r_["ref_new_price"] or 0), r_["model"])
+                used_ref_price = float(r_["ref_new_price"] or 0)
+                used_tradein = f"{r_['brand']} {r_['model']}"
         # only push upward if the buyer can actually afford a few cars of the current car's class
         if used_rank and sum(1 for c_ in cat if body_rank(c_["body"], c_["price"], c_["model"]) >= used_rank
                              and (not p.get("corp") or c_["body"] in p["corp"]) and neg_price(c_, st) <= limite_geral) < 3:
@@ -1456,15 +1460,36 @@ def recommend(st):
             else:
                 cuts.append((.75, "Motor só a etanol: um flex dá mais escolha no posto e revende melhor",
                              "ser só a etanol"))
-        if _is_fleet_version(c) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
+        if _is_fleet_version(c) and not p.get("pcd"):
             # Round 16, item 2 — a fleet/PcD version must not lead for a retail PF
             # buyer: the T-Cross Sense was #1 for Camila, Bianca and Eduardo, all PF
             # without PcD, and the warning alone did not change the recommendation.
             # The .90 cut (same order as "precisar de prazo maior") demotes without
-            # burying. PcD buyers (Sônia legitimately buys Sense) and CNPJ buyers
-            # (fleet versions are theirs to buy) are not demoted.
-            cuts.append((.90, "Versão de frota/PcD: perde pontos porque a loja pode não vendê-la no varejo para pessoa física",
-                         "ser versão de frota/PcD"))
+            # burying. PcD buyers (Sônia legitimately buys Sense) are not demoted.
+            # Round 17, item 4 — DECISION (Breno approved the round-16 list, so
+            # the change branch is implemented, not the "record as desired"
+            # branch): the demotion now also applies to CNPJ buyers whose
+            # trade-in/current car is a category above the Sense version
+            # (Paulo: Compass suvm -> T-Cross Sense; Fernanda: City sedan ->
+            # T-Cross Sense). "A category above" is the same body_rank the
+            # "categoria abaixo" cut uses: strictly higher, or the same rank
+            # with the trade-in's reference new price above the Sense version's
+            # list price (same size class, dearer car — the City's R$ 135 mil
+            # reference against the T-Cross Sense's R$ 119.990). A CNPJ buyer
+            # whose trade-in is NOT a category above (Cícero's Uno, a hatch
+            # below every Sense version) keeps the current behavior, and a
+            # CNPJ buyer with no trade-in has nothing to compare against.
+            _sense_rank = body_rank(c["body"], c["price"], c["model"])
+            _tradein_above = bool(used_rank and (_sense_rank < used_rank
+                                                 or (_sense_rank == used_rank
+                                                     and (used_ref_price or 0) > c["price"])))
+            if p.get("comprador", "pf") == "pf" or (p.get("comprador") == "cnpj" and _tradein_above):
+                if p.get("comprador") == "cnpj":
+                    cuts.append((.90, f"Versão de frota/PcD: um degrau abaixo do seu {used_tradein} — para quem compra como empresa e já roda num carro de categoria acima, as versões de varejo fazem mais sentido",
+                                 "ser versão de frota/PcD"))
+                else:
+                    cuts.append((.90, "Versão de frota/PcD: perde pontos porque a loja pode não vendê-la no varejo para pessoa física",
+                                 "ser versão de frota/PcD"))
         if p["comb"] == "diesel" and c["fuel"] != "diesel":
             cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
         if c["fuel"] == "ev" and not p["recarga"]:
@@ -1742,6 +1767,44 @@ def recommend(st):
     # the displayed score orders the list: on equal scores the car better on the
     # buyer's top priority goes first, then the cheaper one. (A 1-2 point swap used
     # to reorder near-ties here, so a lower score could rank above a higher one.)
+    # Round 17, item 5, branch (a) — when the #1 costs more per month than the
+    # #2 yet leads by a few points, the #1's explain must say why it wins
+    # (Cícero: the Saveiro leads the Strada by 2 points while its instalment
+    # is R$ 774/mês higher and it has no MEI discount). The win is real — the
+    # Saveiro resells better (8,7%/a measured, ótimo, against the Strada's
+    # médio) — but the card never said so. Only near ties (gap <= 5) where the
+    # #1 is the dearer car get the line, and only when the deciding attributes
+    # can be named from the two cards; a clear win, or a cheaper #1, needs no
+    # explanation. Branch (b) was NOT taken: the discount already reaches the
+    # score through the price and the monthly cost (economia), and adding a
+    # separate bonus for it would double-count the same money — and sizing one
+    # to flip this pair would be hand-tuning the Strada's score.
+    if len(out) >= 2:
+        _top, _second = out[0], out[1]
+        _gap = _top["score"] - _second["score"]
+        _diff = (_top.get("own_month") or 0) - (_second.get("own_month") or 0)
+        if 0 <= _gap <= 5 and _diff > 100:
+            _lvl = {"ótimo": 3, "bom": 2, "médio": 1, "fraco": 0}
+            _a2 = {a["nome"]: a for a in _second["explain"]["attributes"]}
+            _dec = []
+            for a in _top["explain"]["attributes"]:
+                b = _a2.get(a["nome"])
+                # "sem dados" is not a level a car can win on: a weak review
+                # does not beat no review at all.
+                if (b and a["peso"] >= 3 and a["nivel"] in _lvl and b["nivel"] in _lvl
+                        and _lvl[a["nivel"]] > _lvl[b["nivel"]]):
+                    _dec.append((a["peso"], f"{a['nome']} ({a['nivel']} contra {b['nivel']})"))
+            if _dec:
+                _dec.sort(key=lambda t: -t[0])
+                _attrs = " e ".join(d for _, d in _dec[:2])
+                _vd2 = _second.get("vd") or {}
+                _pct2 = _vd2.get("pct") or 0
+                _disc = (f"com o desconto de venda direta de {('%g' % _pct2).replace('.', ',')}% da {_second['model']} "
+                         if _vd2.get("documentado_min") is not None and _pct2 > 0 else "")
+                _lead = (f"por {_gap} ponto{'s' if _gap != 1 else ''} sobre {_second['brand']} {_second['model']}"
+                         if _gap else f"empatado com {_second['brand']} {_second['model']}")
+                _top["explain"]["summary"] += (f" Fica em 1º {_lead} porque "
+                                               f"{_attrs} — mesmo {_disc}custando {_brl(_diff)}/mês a mais para ter.")
     return out
 
 

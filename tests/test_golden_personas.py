@@ -33,10 +33,17 @@ What is asserted LOCALLY (reproducible on the synthetic fixture)
   documented range gets vd pct 0 — Toro Endurance/Freedom, Montana LT/Premier,
   Maverick, Poer — while the documented Toro Volcano diesel keeps 18%.
   Irene's #1 must be the Toro Volcano diesel.
-* GUARD 2 (item 2): for retail-PF buyers (Camila, Bianca, Eduardo)
-  the #1 must NOT be a Sense (fleet/PcD) version. Dr. Paulo is CNPJ, so
-  the demotion does not apply to him — his Sense #1 is legitimate and
-  asserted unchanged.
+* GUARD 2 (item 2, extended by round-17 item 4): for retail-PF buyers
+  (Camila, Bianca, Eduardo) the #1 must NOT be a Sense (fleet/PcD)
+  version. Round 17, item 4 — DECISION (Breno approved the round-16 list):
+  the demotion now also applies to CNPJ buyers whose trade-in/current car
+  is a category above the Sense version, so Dr. Paulo (Compass suvm) and
+  Fernanda (City sedan) must NOT have a Sense #1 either; a CNPJ buyer
+  whose trade-in is NOT a category above (Cícero's Uno, a hatch below every
+  Sense version) keeps the current behavior. The old
+  test_paulo_cnpj_sense_unchanged asserted the opposite and was replaced
+  deliberately — see test_paulo_cnpj_sense_no_longer_leads and
+  test_fernanda_tcross_sense_demoted_below_city.
 * GUARD 3 (item 8): the Onix ECO (ethanol-only) must NOT be in the top 5
   for Lucas or Bianca.
 * Sônia (PcD): pcd_guia present (mentions Sisen), the PcD exemption applies
@@ -76,6 +83,10 @@ reproduce them, so asserting them would fail for the wrong reason)
   alternatives are asserted too. Fernanda and Marcos are pinned as strict
   xfail targets (their live anchors are the two round-16 misfires); see
   test_fernanda_anchor_must_be_city_ex / test_marcos_anchor_must_not_be_combustion.
+  Round 17, item 3: Eduardo's anchor is now the Yaris Cross XRE Hybrid
+  (his payload sends comb="eletrificado") — verified in the local probe
+  only; he had no live anchor in round 16, so the live check lands in the
+  round-17 live run.
 * Live anchor for Renata (chery-tiggo8-pro) is a live-only reference (see
   above); the local id is pinned in ANCHOR_EXPECTED.
 
@@ -166,9 +177,14 @@ PERSONAS = [
     ("josefa", False, p(cidade="Caruaru", uf="PE", reg="interior", pessoas=5,
                        corp=["hatch"], cambio="manual", orc=90000, parcMax=1400,
                        renda=6500, cash=8000, idade=45), u("vw-gol", 2016, 145000)),
+    # Round 17, item 3: Eduardo's ficha asks about the Yaris Cross hybrid, and the
+    # wizard asks about fuel ("Motorização", step 2) — so his payload now sends
+    # comb="eletrificado", the answer the wizard captures for him. The hybrid
+    # then reaches the ranking (the .55 cut on non-electrified cars) and the
+    # anchor (+25 fuel signal); see test_eduardo_anchor_is_yaris_cross_hybrid.
     ("eduardo", False, p(cidade="Caxias do Sul", uf="RS", reg="interior", kmMes=1500,
-                        corp=["suv", "suvm"], orc=175000, parcMax=3000, renda=18000,
-                        cash=35000, idade=39), u("gm-onix", 2019, 60000)),
+                        corp=["suv", "suvm"], comb="eletrificado", orc=175000, parcMax=3000,
+                        renda=18000, cash=35000, idade=39), u("gm-onix", 2019, 60000)),
     ("cicero", False, p(comprador="cnpj", regime="mei", cidade="Recife", uf="PE",
                         kmMes=1500, pessoas=2, corp=["picape"], cambio="indif",
                         orc=130000, parcMax=2200, renda=7500, cash=15000, idade=36),
@@ -213,7 +229,12 @@ EXPECTED = {
                ["ford-ranger-xls", "tyt-hilux-srv", "tyt-hilux-sr"], 151619, None),
     "anderson": ("hy-hb20s-comfortplus", 128990.0,
                  ["hy-hb20s-comfortplus", "hy-hb20-platinum", "vw-polo-sense"], 37957, 2674),
-    "fernanda": ("vw-tcross-sense", 119990.0,
+    # Round 17, item 4: the Sense demotion now applies to CNPJ buyers whose
+    # trade-in is a category above (City sedan -> T-Cross Sense), so the City EX
+    # is the live #1 (R$ 138.400); the _top3 below is still the round-16 live
+    # order — the post-change live top 3 is recorded in the round-17 live
+    # verification, not predicted here.
+    "fernanda": ("honda-city-ex", 138400.0,
                  ["vw-tcross-sense", "honda-city-ex", "honda-city-exl"], 86470, 486),
     "ricardo": ("tyt-ccross-xrx-hev", 199173.10,
                 ["tyt-ccross-xrx-hev", "tyt-corolla-altis-hev", "tyt-corolla-gli-hev"], 125063, None),
@@ -225,7 +246,11 @@ EXPECTED = {
                ["vw-tcross-sense", "gm-onix-turbo-at-eco", "vw-polo-sense"], 46053, 1918),
     "josefa": ("hy-hb20-comfort", 96140.0,
                ["hy-hb20-comfort", "citroen-c3-live", "rn-kwid-zen"], 40586, 1360),
-    "eduardo": ("vw-tcross-sense", 119990.0,
+    # Round 17, item 3: with comb="eletrificado" the Yaris Cross XRE Hybrid is the
+    # live #1 (R$ 172.390, inside his R$ 175 mil ceiling); the _top3/_trade/_parc
+    # below are still the round-16 live values — the post-change live top 3 is
+    # recorded in the round-17 live verification, not predicted here.
+    "eduardo": ("tyt-yaris-cross-xre-hev", 172390.0,
                 ["vw-tcross-sense", "gm-tracker-base", "chery-tiggo5x-sport"], 63580, 748),
     "cicero": ("vw-saveiro-robust", 115090.0,
                ["vw-saveiro-robust", "fiat-strada-endurance", "gm-montana-mt"], 44742, None),
@@ -234,7 +259,12 @@ EXPECTED = {
     # the Volcano diesel (18% documented, R$ 180.802) is the #1.
     "irene": ("fiat-toro-endurance", 167490.0,
               ["fiat-toro-endurance", "gm-montana-premier", "fiat-toro-freedom"], 67685, None),
-    "paulo": ("vw-tcross-sense", 119990.0,
+    # Round 17, item 4: the Sense demotion now applies to CNPJ buyers whose
+    # trade-in is a category above (Compass suvm -> every Sense version), so the
+    # Tiggo 7 Sport is the live #1 (R$ 139.990); the _top3 below is still the
+    # round-16 live order — the post-change live top 3 is recorded in the
+    # round-17 live verification, not predicted here.
+    "paulo": ("chery-tiggo7-sport", 139990.0,
               ["vw-tcross-sense", "ns-kicks-sense", "chery-tiggo7-sport"], 125088, None),
     "sonia": ("gm-onix-turbo-at", 95750.70,
               ["gm-onix-turbo-at", "gm-tracker-base", "nis-versa-sense"], None, 2238),
@@ -262,7 +292,13 @@ IRENE_DOCUMENTED = {"fiat-toro-volcano-diesel": 18.0, "fiat-toro-ultra-diesel": 
 #   cicero -> fiat-strada-endurance, valdir -> tyt-hilux-sr,
 #   anderson -> gm-onixplus-lt, ricardo -> tyt-ccross-xrx-hev,
 #   paulo -> jeep-compass-sport; null for camila, lucas, jose, bianca,
-#   josefa, sonia, rafael, eduardo.
+#   josefa, sonia, rafael.
+# Round 17, item 3: eduardo is no longer null — his payload now sends
+# comb="eletrificado" (the wizard's fuel answer), so he anchors the Yaris
+# Cross XRE Hybrid (tyt-yaris-cross-xre-hev), verified in the local probe:
+# anchor motivos "É híbrido ou elétrico, como você pediu." + "Custa
+# R$ 172.390 — dentro do seu teto de R$ 175.000.", alternatives Song Pro GL,
+# Leap B10, Ora 5.
 # Renata is the one local/live split: live the anchor is chery-tiggo8-pro
 # (91, top of the live ranking); locally the Spin Premier leads (90 vs 87
 # for the Tiggo — the same synthetic-fixture reorder that makes her local #1
@@ -283,7 +319,7 @@ ANCHOR_EXPECTED = {
     "jose": None,
     "bianca": None,
     "josefa": None,
-    "eduardo": None,
+    "eduardo": "tyt-yaris-cross-xre-hev",  # round 17, item 3 (was None: no fuel in payload)
     "cicero": "fiat-strada-endurance",
     "irene": "fiat-toro-volcano-diesel",
     "paulo": "jeep-compass-sport",
@@ -432,15 +468,40 @@ def test_sense_never_leads_retail_pf(responses, slug):
     assert any(_is_sense(r) for r in recs), slug
 
 
-def test_paulo_cnpj_sense_unchanged(responses):
-    """Dr. Paulo buys as CNPJ (Lucro Presumido) — a fleet version is legitimately
-    available to a company, so the Sense demotion (PF retail only) must NOT
-    touch him: his #1 stays the T-Cross Sense, scores unchanged. Round 15 had
-    him as the fourth Sense #1, but only the three PF buyers were the problem.
+def test_paulo_cnpj_sense_no_longer_leads(responses):
+    """Round 17, item 4 — DECISION (Breno approved the round-16 list): the
+    Sense demotion now also applies to CNPJ buyers whose trade-in is a
+    category above the Sense version. Dr. Paulo buys as CNPJ (Lucro Presumido)
+    and trades a Compass (suvm, rank 3) — a category above every Sense version
+    — so his #1 must no longer be a Sense: the T-Cross Sense (87) drops ~8
+    points and the Kardian Techno (85) leads locally; live the Tiggo 7 Sport
+    (86) leads. This REPLACES test_paulo_cnpj_sense_unchanged, which asserted
+    the opposite (Paulo's Sense #1 as legitimate for CNPJ) — that was the
+    round-16 position, and item 4 deliberately reverses it for
+    trade-in-above buyers. The Sense versions still exist in the catalogue —
+    demoted, not deleted.
     """
     recs = _recs(responses["paulo"])
-    assert _is_sense(recs[0]), (recs[0]["id"], "Paulo is CNPJ: Sense must stay #1")
+    assert not _is_sense(recs[0]), (recs[0]["id"], "Paulo is CNPJ with a Compass trade-in: Sense must not lead")
     assert any(_is_sense(r) for r in recs), "paulo"
+
+
+def test_fernanda_tcross_sense_demoted_below_city(responses):
+    """Round 17, item 4 — Fernanda buys as CNPJ (Simples) and trades a City
+    sedan (rank 2, R$ 135 mil reference new price): the T-Cross Sense
+    (R$ 119.990, rank 2, cheaper) is a category below it, so it must be
+    demoted below the City EX — live it falls from #1 (91) to ~82 and the
+    City EX (90) leads. Her LOCAL #1 stays the Virtus Sense AT (90): same
+    size class and nearly the same price as her City (R$ 135.690 vs R$ 135.000
+    reference), so the rule correctly does not demote it — and live the
+    Virtus Sense AT is 11th (85), so the live #1 becomes the City EX. The
+    live check lands in the round-17 live run; this test pins the demotion
+    itself (T-Cross Sense below the City EX locally).
+    """
+    by_id = _by_id(responses["fernanda"])
+    assert by_id["vw-tcross-sense"]["score"] < by_id["honda-city-ex"]["score"], (
+        "fernanda", by_id["vw-tcross-sense"]["score"], by_id["honda-city-ex"]["score"])
+    assert any(_is_sense(r) for r in _recs(responses["fernanda"])), "fernanda"
 
 
 # ---------- GUARD 3 (round-16 item 8): Onix ECO (ethanol-only) ----------
@@ -554,6 +615,50 @@ def test_anchor_exact_per_persona(responses, slug):
         assert expected not in alt_ids, (slug, "anchor listed as its own alternative")
 
 
+# ---------- Round-17 phase C: no #1 flips other than the intended ones ----------
+# LOCAL fixture #1s (not live #1s — the synthetic medians reorder 6 personas,
+# see the module docstring), pinned as a regression guard for phase C. Exactly
+# TWO change against the pre-phase-C local baseline, both intended:
+#   eduardo rn-kardian-techno -> tyt-yaris-cross-xre-hev (item 3: comb="eletrificado")
+#   paulo   vw-tcross-sense -> rn-kardian-techno (item 4: Sense demoted for CNPJ
+#           with a trade-in a category above)
+# Fernanda's LOCAL #1 does NOT change (vw-virtus-sense-at — same size class and
+# nearly the same price as her City, so the rule correctly does not demote it);
+# her LIVE #1 flips T-Cross Sense -> City EX, verified in the live run.
+# Every other local #1 is unchanged by phase C.
+LOCAL_NUMBER_ONE = {
+    "camila": "gm-tracker-base",
+    "lucas": "hy-hb20-comfort",
+    "renata": "gm-spin-premier",
+    "valdir": "ford-ranger-xls",
+    "anderson": "gm-onix-turbo-at",
+    "fernanda": "vw-virtus-sense-at",
+    "ricardo": "tyt-ccross-xrx-hev",
+    "marcos": "byd-king-gl",
+    "jose": "honda-city-ex",
+    "bianca": "hy-hb20-limited-tgdi",
+    "josefa": "rn-kwid-zen",
+    "eduardo": "tyt-yaris-cross-xre-hev",
+    "cicero": "vw-saveiro-robust",
+    "irene": "fiat-toro-volcano-diesel",
+    "paulo": "rn-kardian-techno",
+    "sonia": "vw-tcross-sense",
+    "rafael": "gm-onix-turbo-at-eco",
+    "joao": "gm-montana-lt",
+}
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_local_number_one_unchanged_except_intended(responses, slug):
+    """Round-17 phase C regression gate (Breno: "cuidado para não ter
+    regressões"): no persona's LOCAL #1 may flip other than the two intended
+    changes — Eduardo (item 3, hybrid reaches the payload) and Paulo
+    (item 4, Sense demoted for CNPJ with a trade-in a category above).
+    Fernanda's local #1 is pinned unchanged (see LOCAL_NUMBER_ONE); her live
+    #1 flip is a live check, not a local one."""
+    assert _recs(responses[slug])[0]["id"] == LOCAL_NUMBER_ONE[slug], slug
+
+
 # ---------- Round-17 items 1-2: the two round-16 anchor misfires ----------
 # These pin the CORRECT anchor. They were strict-xfail targets until items 1-2
 # landed (round 17, phase B): the fuel gate on the same-model bonus (item 1)
@@ -592,16 +697,21 @@ def test_marcos_anchor_must_not_be_combustion(responses):
     assert anchor is None or _by_id(responses["marcos"])[anchor]["fuel"] in ("hev", "phev", "ev"), anchor
 
 
-def test_eduardo_anchor_null_no_single_preference(responses):
-    """Item 11: Eduardo has no anchor — his ficha lists four models (Creta,
-    T-Cross, Corolla Cross, Yaris Cross hybrid) and his payload has comb="indif",
-    so no single preference can be derived; Breno's fallback rule applies.
-    Anchoring him needs the wizard to ask which models/fuel he wants first.
+def test_eduardo_anchor_is_yaris_cross_hybrid(responses):
+    """Round 17, item 3: Eduardo HAS an anchor now — his ficha asks about the
+    Yaris Cross hybrid, and the wizard asks about fuel ("Motorização", step 2),
+    so his payload sends comb="eletrificado" and the anchor is the Yaris Cross
+    XRE Hybrid (the hybrid inside his R$ 175 mil ceiling; the Corolla Cross
+    XRX Hybrid is R$ 223.790, over budget). This REPLACES
+    test_eduardo_anchor_null_no_single_preference, which asserted no anchor
+    because the round-16 payload had comb="indif" — the fuel preference lived
+    only in the interview notes. The anchor's 2-3 alternatives are asserted by
+    test_anchor_exact_per_persona via ANCHOR_EXPECTED.
     """
     anchor = _anchor_id(responses["eduardo"])
     if anchor is _MISSING:
         pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
-    assert anchor is None, anchor
+    assert anchor == "tyt-yaris-cross-xre-hev", anchor
 
 
 def test_anchor_null_without_preference(responses):

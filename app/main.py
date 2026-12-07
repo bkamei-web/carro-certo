@@ -473,9 +473,12 @@ def _clean(o):
 # p.uso is deliberately not scored: no rec field maps to it cleanly, and scoring it
 # (e.g. "terra implies diesel") would invent a preference the buyer did not declare.
 # Known gap, by design: a preference that lives only in the interview notes and never
-# reaches the payload cannot anchor anything — Eduardo's hybrid is the case (his
-# payload has comb "indif" and an Onix trade-in, so no anchor), until the wizard asks
-# about it. See docs/rodada16-ancora.md.
+# reaches the payload cannot anchor anything. Eduardo's hybrid was the case (his
+# round-16 payload had comb "indif" and an Onix trade-in, so no anchor) — but the
+# wizard already asks about fuel since v0.2 ("Motorização" in step 2, web/index.html:
+# Tanto faz / Flex / Híbrido ou elétrico / Diesel, sent as p.comb), so no wizard
+# change was needed for round 17, item 3: his payload now sends comb "eletrificado"
+# and he anchors the Yaris Cross XRE Hybrid. See docs/rodada16-ancora.md.
 _ANCHOR_SPECIFIC_MIN = 20
 _ANCHOR_TOTAL_MIN = 30
 _ANCHOR_TRADEIN = 40

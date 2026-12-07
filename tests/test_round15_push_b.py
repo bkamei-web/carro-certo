@@ -279,11 +279,14 @@ def test_two_class_cut_keeps_full_weight_marcos(client):
     assert r["recs"][0]["model"] == "King"
 
 
-def test_paulo_tcros_passes_tiggo7_on_priorities(client):
-    """Dr. Paulo: the same one-class rule lets the T-Cross (base 86, better on his priorities)
-    pass the Tiggo 7 (base 77) — the cut no longer suppresses the better match. The T-Cross
-    is a compact SUV, like the Tiggo 7 it replaces at #1; his missing expected models
-    (Compass, Taos, Kicks) are item 8, phase 3."""
+def test_paulo_tcros_below_tiggo7_after_sense_demotion(client):
+    """Dr. Paulo: the one-class rule still gives the T-Cross only a -4 cut for being
+    one class below his Compass — the cut no longer suppresses the better match on
+    priorities (T-Cross base 86 vs Tiggo 7 base 77). But round-17 item 4 now ALSO
+    demotes the T-Cross Sense for him (CNPJ with a trade-in a category above), so
+    the Tiggo 7 leads instead of the T-Cross. The -4 cut assertion is the
+    round-15 item-10 guard and is unchanged; only the order flipped, deliberately,
+    under the item-4 decision. (Was test_paulo_tcros_passes_tiggo7_on_priorities.)"""
     paulo = _p(comprador="cnpj", regime="presumido", cidade="Curitiba", uf="PR", kmMes=1100,
                corp=["suvm", "suv"], orc=240000, parcMax=5000, renda=30000, cash=80000, idade=47)
     r = _sim(paulo, _u("jeep-compass", 2021, 50000))
@@ -291,6 +294,7 @@ def test_paulo_tcros_passes_tiggo7_on_priorities(client):
     tiggo = next(x for x in r["recs"] if x["id"] == "chery-tiggo7-sport")
     cut = next(a for a in tcross["explain"]["adjustments"] if "categoria abaixo do seu carro atual" in a["motivo"])
     assert cut["pontos"] == -4
-    assert tcross["score"] > tiggo["score"]
+    assert any("frota/PcD" in a["motivo"] for a in tcross["explain"]["adjustments"])
+    assert tcross["score"] < tiggo["score"]
     scores = [x["score"] for x in r["recs"][:10]]
     assert scores == sorted(scores, reverse=True)

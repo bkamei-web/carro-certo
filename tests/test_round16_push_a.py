@@ -195,20 +195,33 @@ def test_sense_no_longer_leads_for_pf_retail_buyers(client):
     assert _rank(simulate(_payload("eduardo")), "vw-tcross-sense") > 10
 
 
-def test_sense_not_demoted_for_pcd_or_cnpj_buyers(client):
-    """Sônia (PcD) legitimately buys Sense and Paulo (CNPJ) buys fleet versions:
-    the cut must not fire for either — no fleet adjustment, no fleet warning.
-    (Paulo's #1 therefore stays the T-Cross Sense: for a CNPJ buyer that is a
-    legitimate fleet purchase, not a retail mistake.)"""
+def test_sense_not_demoted_for_pcd_buyer(client):
+    """Sônia (PcD) legitimately buys Sense: the cut must not fire for her — no
+    fleet adjustment, no fleet warning. (Was the Sônia half of
+    test_sense_not_demoted_for_pcd_or_cnpj_buyers; the Paulo half moved to
+    test_sense_demoted_for_cnpj_tradein_above under round-17 item 4.)"""
     r = simulate(_payload("sonia"))
     sense = _rec(r, "vw-tcross-sense")
     assert not _adjustments(sense, "frota/PcD")
     assert not any("frota/PcD" in w for w in sense["warn"])
+
+
+def test_sense_demoted_for_cnpj_tradein_above(client):
+    """Round 17, item 4 — DECISION: Paulo (CNPJ, Lucro Presumido) trades a Compass,
+    a category above the Sense versions, so the .90 demotion now fires for him:
+    the T-Cross Sense carries the fleet adjustment (with the trade-in-above
+    reason) and the fleet warning, and his #1 is no longer the T-Cross Sense.
+    This is the Paulo half of test_sense_not_demoted_for_pcd_or_cnpj_buyers,
+    reversed deliberately — the round-16 position (a CNPJ fleet purchase is
+    legitimate, so no demotion) no longer holds when the trade-in is a category
+    above. A CNPJ buyer whose trade-in is NOT a category above (Cícero's Uno)
+    still gets no demotion — see the golden suite."""
     r = simulate(_payload("paulo"))
     sense = _rec(r, "vw-tcross-sense")
-    assert not _adjustments(sense, "frota/PcD")
-    assert not any("frota/PcD" in w for w in sense["warn"])
-    assert r["recs"][0]["id"] == "vw-tcross-sense"
+    adj = _adjustments(sense, "frota/PcD")
+    assert adj and "degrau abaixo do seu Jeep Compass" in adj[0]["motivo"]
+    assert any("frota/PcD" in w for w in sense["warn"])
+    assert r["recs"][0]["id"] != "vw-tcross-sense"
 
 
 # ---------- item 8: Onix ECO (ethanol-only) at the top for people who didn't ask ----------
