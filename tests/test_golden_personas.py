@@ -1,0 +1,534 @@
+"""Round-16 golden persona regression suite (item 12).
+
+Runs the 18 round-15 personas through ``simulate`` on the LOCAL test harness
+(synthetic bootstrap DB, regression-mode valuation — see tests/conftest.py)
+and pins the behaviour round 16 is supposed to deliver, so a ranking
+regression like Irene's discount or the Sense #1 is caught BEFORE a push,
+not by the next persona round.
+
+Source of truth
+---------------
+* The round-15 LIVE responses (``~/workspace/carro-certo/rodada15_raw/*.json``,
+  report ``rodada-15.md``) for the stable numbers: list prices, effective
+  prices, the PcD exemption, the trade-in medians, the 48x instalments.
+* The round-16 INTENDED outcomes for the cases items 1, 2, 8 and 11
+  deliberately change (see the guards below).
+
+The suite FAILS on 18c6678 by design for exactly the cases round 16 fixes
+(Irene's #1 and her undocumented discounts, the Sense #1 for four retail-PF
+buyers, the Onix ECO in the top 5 for Lucas/Bianca). It is expected to PASS
+on the merged round-16 code.
+
+What is asserted LOCALLY (reproducible on the synthetic fixture)
+----------------------------------------------------------------
+* Top-10 scores in descending order, for all 18 personas.
+* Every trade-in values (market_value > 0, all three channels present and
+  sane) — no 422 / no missing valuation — for the 15 personas with a car.
+* The live #1 car's effective price, wherever it ranks locally (±5%):
+  list price x (1 - vd%) is deterministic and does not depend on listings.
+  Irene's is the POST-round-16 value (Toro Endurance flex at 0%, R$ 167.490),
+  not the live R$ 131.480 that used the 21,5% that does not exist.
+* Finance principal == the #1 card's effective price, for all 18.
+* GUARD 1 (item 1): with Irene's typed 21,5%, every model WITHOUT a
+  documented range gets vd pct 0 — Toro Endurance/Freedom, Montana LT/Premier,
+  Maverick, Poer — while the documented Toro Volcano diesel keeps 18%.
+  Irene's #1 must be the Toro Volcano diesel.
+* GUARD 2 (item 2): for retail-PF buyers (Camila, Bianca, Eduardo)
+  the #1 must NOT be a Sense (fleet/PcD) version. Dr. Paulo is CNPJ, so
+  the demotion does not apply to him — his Sense #1 is legitimate and
+  asserted unchanged.
+* GUARD 3 (item 8): the Onix ECO (ethanol-only) must NOT be in the top 5
+  for Lucas or Bianca.
+* Sônia (PcD): pcd_guia present (mentions Sisen), the PcD exemption applies
+  (Onix R$ 95.750,70; Versa Sense R$ 103.190,70 — unchanged from live).
+* João: Ranger in the top 10, a Hilux in the top 15, freight present
+  (frete + comprar_sp). The live top 3 is live-only (see below).
+* ANCHOR (item 11): asserted only if the merged code exposes it; the tests
+  SKIP cleanly when no anchor field is present (18c6678 has none).
+
+LIVE-ONLY checks (recorded here, NOT asserted — the local fixture cannot
+reproduce them, so asserting them would fail for the wrong reason)
+---------------------------------------------------------------------
+* Exact live top-3 ORDER. The synthetic regression-mode medians reorder the
+  ranking locally: Renata (live #1 Tiggo 8 Pro, local #1 Spin Premier),
+  Anderson (live #1 HB20S Limited, local #1 Polo Sense), Fernanda (live #1
+  T-Cross Sense, local #1 Virtus Sense), Josefa (live #1 HB20 Comfort, local
+  #1 Kwid Zen), João (live #1 Ranger XLS, local #1 Montana LT) and Rafael
+  (live #1 Onix Turbo AT flex, local #1 Onix ECO) all differ at #1; the
+  other 12 match live at #1. Live top 3s are in EXPECTED below.
+* Live trade-in medians. Local synthetic values differ by up to ~35%
+  (e.g. Cícero's Uno 2016: live R$ 44.742, local R$ 29.672; Lucas's Gol 2016:
+  live R$ 46.053, local R$ 37.873). Live medians are in EXPECTED below.
+* Live 48x instalments. Local instalments use the offline default rates and
+  the smaller synthetic trade-in nets, so they run higher than live
+  (e.g. Camila live R$ 854, local R$ 1.251). Live 48x values are in EXPECTED.
+* Live scores. Local scores differ (e.g. Sônia's Versa Sense: live 82,
+  local 66); only the ordering is asserted.
+* Live AM freight R$ 6.800. The local static table says R$ 6.400; only
+  presence and positivity are asserted.
+* The anchor expectations (Irene/João/Cícero/Renata) are written
+  against the item-11 intent ("o carro que você veio buscar" leads) and have
+  NOT been verified against the merged implementation — the coordinator
+  should confirm the anchor field name / how the preference reaches the
+  payload if these tests skip or fail after the merge. Eduardo has no anchor
+  expectation: his ficha lists four models and his payload has comb="indif",
+  so the fallback (null) is the correct behavior until the wizard asks.
+
+Runtime note: the module fixture runs simulate once per persona (18 + 1
+no-preference probe) on the synthetic bootstrap; expect a few minutes.
+"""
+import os
+import tempfile
+
+# Like tests/test_round15_push_a.py: safe to run on its own — never write into the repo's dev DB.
+os.environ.setdefault("CARROCERTO_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
+os.environ["CARROCERTO_ADMIN_TOKEN"] = "test-token"
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import pricing
+from app.main import app, simulate
+
+# ---------- persona payloads (copied verbatim from rodada14_run.py, the
+# ---------- same payloads rodada15_run.py ran against production) ----------
+
+F = {"desc": None, "descVista": 0, "taxa": None, "prazo": 48, "promo": None,
+     "promoPrazo": None, "promoEnt": None, "cdi": None, "tarifas": 1200, "escolha": None}
+C = {"gas": None, "eta": None, "die": None, "kwh": 0.95, "kwh_pub": 2.0,
+     "emplac": 950, "anos": 4, "ipva": None, "seg": 0, "assinatura": 0}
+PR = {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2,
+      "desempenho": 1, "revenda": 3, "avaliacoes": 3}
+
+
+def p(comprador="pf", regime="simples", vd=0, cidade="", uf="SP", reg="capital",
+      uso="misto", kmMes=1200, pessoas=4, sete=False, pcd=False, corp=None,
+      cambio="auto", comb="indif", recarga=False, orc=150000, parcMax=3000,
+      renda=15000, cash=30000, idade=38, garagem=True, app=False):
+    return {"comprador": comprador, "regime": regime, "vd": vd, "cidade": cidade,
+            "uf": uf, "reg": reg, "uso": uso, "kmMes": kmMes, "pessoas": pessoas,
+            "sete_lugares": sete, "pcd": pcd, "corp": corp or [],
+            "cambio": cambio, "comb": comb, "recarga": recarga, "pr": dict(PR),
+            "orc": orc, "parcMax": parcMax, "renda": renda, "cash": cash,
+            "idade": idade, "garagem": garagem, "app": app, "bonus": None}
+
+
+def u(fam, ano, km, saldo=0):
+    return {"tem": True, "family_id": fam, "ano": ano, "km": km, "estado": "bom",
+            "dono": False, "rev": False, "hist": "nenhum", "saldo": saldo,
+            "oferta": 0, "canal": None, "debitos": 0, "verificado": False, "roubo": False}
+
+
+U_NONE = {"tem": False, "family_id": None, "ano": None, "km": None, "estado": "bom",
+          "dono": False, "rev": False, "hist": "nenhum", "saldo": 0, "oferta": 0,
+          "canal": None, "debitos": 0, "verificado": False, "roubo": False}
+
+PERSONAS = [
+    ("camila", False, p(cidade="Belo Horizonte", uf="MG", uso="cidade", kmMes=1200,
+                        pessoas=3, corp=["suv"], orc=165000, parcMax=2800, renda=16000,
+                        cash=30000, idade=38), u("hy-hb20", 2020, 70000)),
+    ("lucas", False, p(cidade="Uberlândia", uf="MG", reg="interior", kmMes=1200,
+                       pessoas=2, corp=["hatch"], cambio="indif", orc=95000, parcMax=2000,
+                       renda=8000, cash=25000, idade=26), u("vw-gol", 2016, 80000)),
+    ("renata", False, p(cidade="Goiânia", uf="GO", kmMes=1800, pessoas=5, sete=True,
+                        corp=["minivan", "suvg"], orc=230000, parcMax=4000, renda=25000,
+                        cash=40000, idade=42), u("gm-spin", 2019, 90000)),
+    ("valdir", False, p(comprador="rural", vd=23, cidade="Sorriso", uf="MT", reg="interior",
+                        uso="terra", kmMes=4000, corp=["picapem"], comb="diesel",
+                        orc=330000, parcMax=6000, renda=45000, cash=100000, idade=51),
+     u("tyt-hilux", 2019, 165000)),
+    ("anderson", False, p(cidade="Rio de Janeiro", uf="RJ", uso="cidade", kmMes=6000,
+                          pessoas=1, corp=["sedan", "hatch"], orc=125000, parcMax=2200,
+                          renda=7000, cash=10000, idade=34, garagem=False, app=True),
+     u("gm-onixplus", 2021, 300000, saldo=15000)),
+    ("fernanda", False, p(comprador="cnpj", regime="simples", cidade="Campinas", uf="SP",
+                          reg="interior", pessoas=2, corp=["suv", "sedan"], orc=180000,
+                          parcMax=3500, renda=22000, cash=40000, idade=40),
+     u("honda-city", 2019, 60000)),
+    ("ricardo", False, p(comprador="cnpj", regime="lucro_real", cidade="São Paulo", uf="SP",
+                         pessoas=4, corp=["suvm", "suvg", "sedan"], comb="eletrificado",
+                         orc=300000, parcMax=8000, renda=50000, cash=150000, idade=55),
+     u("tyt-corolla", 2021, 50000)),
+    ("marcos", False, p(cidade="Brasília", uf="DF", corp=["suv", "suvm", "sedan", "hatch"],
+                        comb="eletrificado", recarga=True, orc=260000, parcMax=5000,
+                        renda=38000, cash=80000, idade=45), u("hy-tucson", 2020, 60000)),
+    ("jose", False, p(cidade="Fortaleza", uf="CE", pessoas=2, corp=["sedan", "suv", "suvm"],
+                      orc=160000, parcMax=1500, renda=11000, cash=60000, idade=67),
+     u("tyt-corolla", 2016, 80000)),
+    ("bianca", False, p(cidade="São Paulo", uf="SP", uso="cidade", pessoas=1,
+                       corp=["hatch", "suv"], orc=120000, parcMax=2800, renda=12000,
+                       cash=15000, idade=28, garagem=False), u("vw-gol", 2016, 80000)),
+    ("josefa", False, p(cidade="Caruaru", uf="PE", reg="interior", pessoas=5,
+                       corp=["hatch"], cambio="manual", orc=90000, parcMax=1400,
+                       renda=6500, cash=8000, idade=45), u("vw-gol", 2016, 145000)),
+    ("eduardo", False, p(cidade="Caxias do Sul", uf="RS", reg="interior", kmMes=1500,
+                        corp=["suv", "suvm"], orc=175000, parcMax=3000, renda=18000,
+                        cash=35000, idade=39), u("gm-onix", 2019, 60000)),
+    ("cicero", False, p(comprador="cnpj", regime="mei", cidade="Recife", uf="PE",
+                        kmMes=1500, pessoas=2, corp=["picape"], cambio="indif",
+                        orc=130000, parcMax=2200, renda=7500, cash=15000, idade=36),
+     u("fiat-uno", 2016, 80000)),
+    ("irene", False, p(comprador="rural", vd=21.5, cidade="Cascavel", uf="PR",
+                       reg="interior", uso="terra", kmMes=1500, pessoas=2,
+                       corp=["picape", "picapem"], orc=200000, parcMax=3500,
+                       renda=14000, cash=40000, idade=58), u("fiat-strada", 2016, 80000)),
+    ("paulo", False, p(comprador="cnpj", regime="presumido", cidade="Curitiba", uf="PR",
+                       kmMes=1100, corp=["suvm", "suv"], orc=240000, parcMax=5000,
+                       renda=30000, cash=80000, idade=47), u("jeep-compass", 2021, 50000)),
+    ("sonia", True, p(cidade="Belo Horizonte", uf="MG", uso="cidade", pessoas=1,
+                      corp=["suv", "sedan", "hatch"], pcd=True, orc=120000, parcMax=2500,
+                      renda=9000, cash=20000, idade=44), U_NONE),
+    ("rafael", True, p(cidade="São Paulo", uf="SP", uso="cidade", kmMes=1000, pessoas=1,
+                      corp=["hatch", "suv"], orc=120000, parcMax=2200, renda=9000,
+                      cash=20000, idade=30), U_NONE),
+    ("joao", True, p(cidade="Manaus", uf="AM", kmMes=2000, corp=["picape", "picapem"],
+                    orc=150000, parcMax=3000, renda=14000, cash=35000, idade=39),
+     u("tyt-hilux", 2018, 100000)),
+]
+
+SLUGS = [s for s, _, _, _ in PERSONAS]
+PROF = {s: prof for s, _, prof, _ in PERSONAS}
+TRADE = {s: trade for s, _, _, trade in PERSONAS}
+WITH_TRADE = [s for s in SLUGS if TRADE[s].get("tem")]
+
+# Live round-15 values (rodada15_raw/*.json + rodada-15.md). "eff" is the
+# POST-round-16 intended effective price: for Irene's Toro Endurance flex
+# that is the full R$ 167.490 (vd 0), not the live R$ 131.480 that applied
+# her 21,5% to a version with no documented range. "trade_live" and "parc48"
+# are live-only references (see the module docstring) — recorded, not asserted.
+# fmt: slug -> (live #1 id, intended eff price, live top-3 ids, live trade-in market, live 48x)
+EXPECTED = {
+    "camila": ("vw-tcross-sense", 119990.0,
+               ["vw-tcross-sense", "gm-tracker-base", "chery-tiggo5x-sport"], 65182, 854),
+    "lucas": ("hy-hb20-comfort", 96140.0,
+              ["hy-hb20-comfort", "vw-polo-track", "gm-onix-base"], 46053, 751),
+    "renata": ("chery-tiggo8-pro", 199990.0,
+               ["chery-tiggo8-pro", "gm-spin-premier", "gm-spin-ltz"], 72474, 3015),
+    "valdir": ("ford-ranger-xls", 230641.10,
+               ["ford-ranger-xls", "tyt-hilux-srv", "tyt-hilux-sr"], 151619, None),
+    "anderson": ("hy-hb20s-comfortplus", 128990.0,
+                 ["hy-hb20s-comfortplus", "hy-hb20-platinum", "vw-polo-sense"], 37957, 2674),
+    "fernanda": ("vw-tcross-sense", 119990.0,
+                 ["vw-tcross-sense", "honda-city-ex", "honda-city-exl"], 86470, 486),
+    "ricardo": ("tyt-ccross-xrx-hev", 199173.10,
+                ["tyt-ccross-xrx-hev", "tyt-corolla-altis-hev", "tyt-corolla-gli-hev"], 125063, None),
+    "marcos": ("byd-king-gl", 147990.0,
+               ["byd-king-gl", "tyt-yaris-cross-xre-hev", "byd-songpro-gl"], 104543, None),
+    "jose": ("honda-city-ex", 138400.0,
+             ["honda-city-ex", "honda-city-exl", "vw-tcross-sense"], 90256, None),
+    "bianca": ("vw-tcross-sense", 119990.0,
+               ["vw-tcross-sense", "gm-onix-turbo-at-eco", "vw-polo-sense"], 46053, 1918),
+    "josefa": ("hy-hb20-comfort", 96140.0,
+               ["hy-hb20-comfort", "citroen-c3-live", "rn-kwid-zen"], 40586, 1360),
+    "eduardo": ("vw-tcross-sense", 119990.0,
+                ["vw-tcross-sense", "gm-tracker-base", "chery-tiggo5x-sport"], 63580, 748),
+    "cicero": ("vw-saveiro-robust", 115090.0,
+               ["vw-saveiro-robust", "fiat-strada-endurance", "gm-montana-mt"], 44742, None),
+    # Irene: live #1 was the Toro Endurance flex at 21,5% (R$ 131.480) — the
+    # round-15 regression. Post-round-16 the flex is R$ 167.490 at vd 0 and
+    # the Volcano diesel (18% documented, R$ 180.802) is the #1.
+    "irene": ("fiat-toro-endurance", 167490.0,
+              ["fiat-toro-endurance", "gm-montana-premier", "fiat-toro-freedom"], 67685, None),
+    "paulo": ("vw-tcross-sense", 119990.0,
+              ["vw-tcross-sense", "ns-kicks-sense", "chery-tiggo7-sport"], 125088, None),
+    "sonia": ("gm-onix-turbo-at", 95750.70,
+              ["gm-onix-turbo-at", "gm-tracker-base", "nis-versa-sense"], None, 2238),
+    "rafael": ("gm-onix-turbo-at", 111990.0,
+               ["gm-onix-turbo-at", "hy-hb20-limited-tgdi", "fiat-argo-drive-cvt"], None, 2704),
+    "joao": ("ford-ranger-xls", 274900.0,
+             ["ford-ranger-xls", "gm-montana-lt", "gm-montana-premier"], 183707, 1967),
+}
+
+ECO_ID = "gm-onix-turbo-at-eco"
+
+# Round-16 item 1: with Irene's typed 21,5%, these versions have NO documented
+# range, so the typed % must not be applied to them at all (round-14 rule).
+IRENE_UNDOCUMENTED = ["fiat-toro-endurance", "fiat-toro-freedom", "gm-montana-lt",
+                      "gm-montana-premier", "ford-maverick-hybrid", "gwm-poer-p30"]
+# Documented control: the Toro Volcano diesel has 18% published (round 15).
+IRENE_DOCUMENTED = {"fiat-toro-volcano-diesel": 18.0, "fiat-toro-ultra-diesel": 18.0}
+
+# Round-16 item 11 (anchor): ("exact", car id) or ("prefix", id prefix).
+# Irene asked about the Toro diesel; João owns a Hilux; Cícero asked about
+# the Strada Endurance; Renata asked about the Spin. The version within the
+# family is the implementer's choice for João/Renata, hence the prefix match.
+# Eduardo is NOT here on purpose: his ficha lists four models (Creta, T-Cross,
+# Corolla Cross, Yaris Cross hybrid) and his payload has comb="indif" — no
+# single preference can be derived from the payload, so Breno's fallback rule
+# applies (no anchor) until the wizard asks which models/fuel he wants; see
+# test_eduardo_anchor_null_no_single_preference below.
+ANCHOR_EXPECTED = {
+    "irene": ("exact", "fiat-toro-volcano-diesel"),
+    "joao": ("prefix", "tyt-hilux"),
+    "cicero": ("exact", "fiat-strada-endurance"),
+    "renata": ("prefix", "gm-spin"),
+}
+ANCHOR_KEYS = ("anchor", "ancora", "carro_buscado", "preferred_car", "destaque")
+_MISSING = object()
+
+
+@pytest.fixture(scope="module")
+def responses():
+    """One simulate per persona (+ one no-preference probe) on the test DB."""
+    out = {}
+    with TestClient(app):
+        for slug, _new, prof, trade in PERSONAS:
+            out[slug] = simulate({"p": prof, "car": None, "u": trade, "f": F,
+                                  "c": C, "q": None, "comparar": []})
+        out["__no_preference__"] = simulate(
+            {"p": {"uf": "SP"}, "u": {"tem": False}, "f": {"prazo": 48},
+             "car": None, "c": C, "q": None, "comparar": []})
+    return out
+
+
+def _recs(resp):
+    return resp["recs"]
+
+
+def _by_id(resp):
+    return {r["id"]: r for r in resp["recs"]}
+
+
+def _is_sense(rec):
+    return "sense" in rec["id"].lower()
+
+
+# ---------- structural invariants: all 18 personas ----------
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_top10_scores_descending(responses, slug):
+    """The top 10 are in descending displayed-score order (true live in round 15)."""
+    scores = [r["score"] for r in _recs(responses[slug])[:10]]
+    assert scores == sorted(scores, reverse=True), (slug, scores)
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_finance_principal_matches_number_one_card(responses, slug):
+    """The financing principal is the #1 card's effective price (one price, not two)."""
+    r = responses[slug]
+    assert r["finance"]["P"] == pytest.approx(_recs(r)[0]["preco_efetivo"])
+    assert r["car"]["id"] == _recs(r)[0]["id"]  # car=None: the chosen car is the #1
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_live_number_one_car_effective_price(responses, slug):
+    """The live #1 car's effective price, wherever it ranks locally (±5%).
+
+    Rank-independent on purpose: the synthetic fixture reorders the ranking
+    for 6 personas (see the module docstring), but price x (1 - vd%) does not
+    depend on listings. Irene's expectation is the post-round-16 value
+    (R$ 167.490 at vd 0), so this FAILS on 18c6678 for Irene only.
+    """
+    live1, eff, _top3, _trade, _parc = EXPECTED[slug]
+    rec = _by_id(responses[slug]).get(live1)
+    assert rec is not None, f"{slug}: live #1 {live1} missing from local ranking"
+    assert rec["preco_efetivo"] == pytest.approx(eff, rel=0.05), slug
+
+
+@pytest.mark.parametrize("slug", WITH_TRADE)
+def test_tradein_values(responses, slug):
+    """Every trade-in values: market > 0 and the three channels present and sane.
+
+    Live medians (EXPECTED, e.g. Irene's Strada 2016 R$ 67.685) are live-only:
+    the synthetic regression-mode values differ by up to ~35%, so only
+    presence and channel sanity are asserted here.
+    """
+    used = responses[slug].get("used")
+    assert used is not None, f"{slug}: no trade-in valuation at all"
+    mv = used.get("market_value")
+    assert mv and mv > 0, f"{slug}: market_value={mv}"
+    ch = used.get("channels") or {}
+    assert {"private_sale", "dealer_tradein", "instant_buyer"} <= set(ch), (slug, ch.keys())
+    troca = (ch["dealer_tradein"] or {}).get("value")
+    instant = (ch["instant_buyer"] or {}).get("value")
+    assert troca and 0 < troca < mv, (slug, troca, mv)
+    assert instant and 0 < instant < mv, (slug, instant, mv)
+    assert troca > instant, (slug, troca, instant)  # trade-in beats instant sale
+
+
+# ---------- GUARD 1 (round-16 item 1): Irene's typed % ----------
+
+def test_irene_undocumented_models_get_zero_discount(responses):
+    """Irene typed 21,5%: models with no documented range must get vd 0.
+
+    Round 15 applied the typed % to every undocumented model (Toro Endurance
+    flex at R$ 131.480 — a price no dealer offers; "21,5" appeared 44 times
+    in the response). Round 16 item 1 restores the round-14 rule: typed %
+    only where a documented range exists, 0% otherwise. FAILS on 18c6678
+    (every model below shows 21,5%).
+    """
+    st = {"p": dict(PROF["irene"]), "f": dict(F), "_vd_all": True}
+    for cid in IRENE_UNDOCUMENTED:
+        car = pricing.car_by_id(cid)
+        assert pricing.vd_documented(car, st) is None, cid
+        assert pricing.vd_detail(car, st)["pct"] == 0, cid
+        assert pricing.vd_pct(car, st) == 0, cid
+    # the same, on the ranking cards of the simulate response
+    by_id = _by_id(responses["irene"])
+    for cid in IRENE_UNDOCUMENTED:
+        assert (by_id[cid].get("vd") or {}).get("pct") == 0, cid
+        assert by_id[cid]["preco_efetivo"] == pytest.approx(by_id[cid]["price"]), cid
+    # documented control: the Toro Volcano diesel keeps its published 18%
+    for cid, pct in IRENE_DOCUMENTED.items():
+        car = pricing.car_by_id(cid)
+        assert pricing.vd_detail(car, st)["pct"] == pytest.approx(pct), cid
+        assert (by_id[cid].get("vd") or {}).get("pct") == pytest.approx(pct), cid
+
+
+def test_irene_number_one_is_volcano_diesel(responses):
+    """Irene's #1 must be the Toro Volcano diesel she came for (round 14: #1).
+
+    With the flex at full price the diesel — the car of her diesel-vs-flex
+    question — leads again. FAILS on 18c6678 (#1 is the Toro Endurance flex).
+    """
+    assert _recs(responses["irene"])[0]["id"] == "fiat-toro-volcano-diesel"
+
+
+# ---------- GUARD 2 (round-16 item 2): Sense must not lead for retail PF ----------
+
+@pytest.mark.parametrize("slug", ["camila", "bianca", "eduardo"])
+def test_sense_never_leads_retail_pf(responses, slug):
+    """A Sense (fleet/PcD) version must not be #1 for a retail PF buyer.
+
+    Round 15: T-Cross Sense was #1 for Camila, Bianca and Eduardo with only
+    a warning on the card. FAILS on 18c6678.
+    """
+    recs = _recs(responses[slug])
+    assert not _is_sense(recs[0]), (slug, recs[0]["id"])
+    # the Sense version still exists in the catalogue — it is demoted, not deleted
+    assert any(_is_sense(r) for r in recs), slug
+
+
+def test_paulo_cnpj_sense_unchanged(responses):
+    """Dr. Paulo buys as CNPJ (Lucro Presumido) — a fleet version is legitimately
+    available to a company, so the Sense demotion (PF retail only) must NOT
+    touch him: his #1 stays the T-Cross Sense, scores unchanged. Round 15 had
+    him as the fourth Sense #1, but only the three PF buyers were the problem.
+    """
+    recs = _recs(responses["paulo"])
+    assert _is_sense(recs[0]), (recs[0]["id"], "Paulo is CNPJ: Sense must stay #1")
+    assert any(_is_sense(r) for r in recs), "paulo"
+
+
+# ---------- GUARD 3 (round-16 item 8): Onix ECO (ethanol-only) ----------
+
+@pytest.mark.parametrize("slug", ["lucas", "bianca"])
+def test_onix_eco_not_in_top5(responses, slug):
+    """The Onix ECO (só etanol) must not be in the top 5 for Lucas/Bianca.
+
+    Round 15: 5th for Lucas (first car), 2nd for Bianca, with no warning
+    that it only takes ethanol. FAILS on 18c6678 (3rd for both locally).
+    """
+    top5 = [r["id"] for r in _recs(responses[slug])[:5]]
+    assert ECO_ID not in top5, (slug, top5)
+
+
+# ---------- Sônia (PcD) and João (Norte) ----------
+
+def test_sonia_pcd_exemption_and_guide(responses):
+    """Sônia (PcD): exemption and process guide present; Versa Sense unchanged.
+
+    Live: Onix R$ 111.990 -> R$ 95.750,70 exempt; Versa Sense R$ 103.190,70;
+    pcd_guia mentions Sisen. (Her #1 is the Onix, not the Versa — the Versa
+    numbers, not its rank, are pinned here.)
+    """
+    r = responses["sonia"]
+    assert r["car"]["pcd"]["elegivel"] is True
+    by_id = _by_id(r)
+    assert by_id["gm-onix-turbo-at"]["preco_efetivo"] == pytest.approx(95750.70, rel=0.01)
+    versa = by_id["nis-versa-sense"]
+    assert versa["preco_efetivo"] == pytest.approx(103190.70, rel=0.01)
+    g = r.get("pcd_guia")
+    assert g is not None
+    text = " ".join(s["lead"] + " " + s["texto"] for s in g["passos"])
+    assert "Sisen" in text and "3 anos sem vender" in text and "120 mil" in text
+
+
+def test_joao_ranger_top10_hilux_top15_and_freight(responses):
+    """João (Manaus): Ranger near the top, Hilux in the top 15, freight present.
+
+    Live the Ranger is #1 and the Hilux 13th; locally the synthetic medians
+    put the Ranger 6th and the Hilux 13th, so the local bar is top 10 / top 15
+    (the live top 3 is live-only — see the module docstring). Freight is
+    asserted present and positive only: live R$ 6.800, local table R$ 6.400.
+    """
+    r = responses["joao"]
+    ids = [x["id"] for x in _recs(r)]
+    assert ids.index("ford-ranger-xls") < 10, ids[:10]
+    assert next(i for i, x in enumerate(ids) if x.startswith("tyt-hilux")) < 15
+    frete = r.get("frete") or {}
+    assert frete.get("valor") and frete["valor"] > 0, frete
+    cs = r.get("comprar_sp") or {}
+    assert cs.get("frete_sp") and cs["frete_sp"] > 0, cs
+
+
+# ---------- ANCHOR (round-16 item 11) ----------
+
+def _anchor_id(resp):
+    """The anchor car id from the response, _MISSING when the feature is absent.
+
+    The merged item-11 code names the field; accept the plausible names so
+    the test works whichever one it is. A present-but-null anchor returns None
+    (feature present, no anchor for this buyer) — that is a real answer, not a skip.
+    """
+    for key in ANCHOR_KEYS:
+        if key not in resp:
+            continue
+        v = resp[key]
+        if v is None:
+            return None
+        if isinstance(v, str):
+            return v
+        if isinstance(v, dict):
+            for ck in ("id", "car_id", "carro", "car"):
+                if v.get(ck):
+                    return v[ck]
+            return None
+        return None
+    # maybe the anchor rides on the #1 card itself
+    rec0 = (_recs(resp) or [{}])[0]
+    if rec0.get("anchor") or rec0.get("ancora"):
+        v = rec0.get("anchor") or rec0.get("ancora")
+        return v if isinstance(v, str) else v.get("id")
+    return _MISSING
+
+
+def _anchor_matches(anchor_id, kind, expected):
+    if anchor_id is None:
+        return False
+    return anchor_id == expected if kind == "exact" else anchor_id.startswith(expected)
+
+
+@pytest.mark.parametrize("slug", list(ANCHOR_EXPECTED))
+def test_anchor_is_the_car_the_buyer_came_for(responses, slug):
+    """Item 11: the preferred-product anchor is the car the buyer asked about.
+
+    SKIPS on 18c6678 (no anchor field anywhere in the response). If the field
+    exists, the anchor must be the expected car — Irene's Toro Volcano diesel,
+    João's Hilux, Cícero's Strada Endurance, Renata's Spin.
+    """
+    anchor = _anchor_id(responses[slug])
+    if anchor is _MISSING:
+        pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
+    kind, expected = ANCHOR_EXPECTED[slug]
+    assert _anchor_matches(anchor, kind, expected), (slug, anchor, expected)
+
+
+def test_eduardo_anchor_null_no_single_preference(responses):
+    """Item 11: Eduardo has no anchor — his ficha lists four models (Creta,
+    T-Cross, Corolla Cross, Yaris Cross hybrid) and his payload has comb="indif",
+    so no single preference can be derived; Breno's fallback rule applies.
+    Anchoring him needs the wizard to ask which models/fuel he wants first.
+    """
+    anchor = _anchor_id(responses["eduardo"])
+    if anchor is _MISSING:
+        pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
+    assert anchor is None, anchor
+
+
+def test_anchor_null_without_preference(responses):
+    """Item 11: with no identifiable preference there is no anchor (ranking as-is)."""
+    anchor = _anchor_id(responses["__no_preference__"])
+    if anchor is _MISSING:
+        pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
+    assert anchor is None, anchor

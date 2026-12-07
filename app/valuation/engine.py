@@ -188,6 +188,36 @@ def channel_ratios(family_id: str):
     return _channel_ratios(family_id, v)
 
 
+def year_sample(family_id: str, model_year: int):
+    """The ads of one family+year, as GET /api/used/market/{family} reports them in by_year:
+    n, avg_ask, avg_km. Same query shape as market_stats (every listing of the year, real or
+    bootstrap, no freshness window and no region filter), so the number on the trade-in screen
+    matches the market tab. Sub-families aggregate into the parent, like the valuation itself.
+    This is the sample basis the trade-in block shows — not a previous median (there is no
+    history table), just the current ads behind this year's number."""
+    with db.session() as con:
+        fams = [family_id] + subfamilies(family_id)
+        row = con.execute("""SELECT COUNT(*) n, AVG(asking_price) avg_ask, AVG(km) avg_km
+                             FROM listings WHERE family_id IN (%s) AND model_year=?
+                             AND (condition IS NULL OR condition <> 'new')""" % ",".join("?" * len(fams)),
+                          (*fams, model_year)).fetchone()
+    n = row["n"]
+    return {"n": n, "avg_km": round(row["avg_km"]) if row["avg_km"] is not None else None,
+            "avg_ask": round(row["avg_ask"]) if row["avg_ask"] is not None else None}
+
+
+def sample_text(sample):
+    """One line for the trade-in block, e.g. 'Avaliado com 72 anúncios, média de 147 mil km'.
+    None when there are no ads of that year at all."""
+    n = sample["n"]
+    if not n:
+        return None
+    avg_km = sample["avg_km"]
+    km = f"{round(avg_km / 1000)} mil km" if avg_km is not None and avg_km >= 1000 else f"{avg_km} km"
+    word = "anúncio" if n == 1 else "anúncios"
+    return f"Avaliado com {n} {word}, média de {km}"
+
+
 def value_used(family_id: str, model_year: int, km: int, uf: str, condition="bom", single_owner=False,
                dealer_service=False, history="nenhum", outstanding_loan=0.0, dealer_offer=0.0,
                private_sale_costs=450.0, debts=0.0, history_verified=False, version_level=None):
@@ -249,6 +279,10 @@ def value_used_regression(family_id: str, model_year: int, km: int, uf: str, con
     confidence = "alta" if level == "family" and n >= 150 and fit.sigma < 0.12 else \
                  "média" if level == "family" and n >= MIN_FAMILY_N else "baixa"
     dom = fit.dom_median
+    # Round 16, item 10 — the sample basis for the valued year (same by_year row the market
+    # tab reports), so the buyer sees why the number is what it is. In regression mode the
+    # fit itself is family-wide; the row still describes this year's ads.
+    amostra = year_sample(family_id, model_year)
     return {
         "family_id": family_id, "label": f"{fam['brand']} {fam['model']} {model_year}",
         "market_value": market, "asking_private": round(ask_private * adj_factor),
@@ -258,6 +292,7 @@ def value_used_regression(family_id: str, model_year: int, km: int, uf: str, con
         "days_to_sell_private": round(dom) if dom else None,
         "monthly_trend_pct": round(fit.monthly_trend * 100, 2),
         "retention_vs_new": round(market / ref, 3), "ref_new_price": ref,
+        "amostra_ano": amostra, "amostra_texto": sample_text(amostra),
         "model": {"level": level, "n_listings": n, "sigma": round(fit.sigma, 3), "confidence": confidence,
                   "as_of": fit.as_of.isoformat(), "synthetic_share": round(fit.synthetic_share, 2)},
         "priors_used": [("Estado de conservação é ajuste de referência (sem vistoria); o histórico foi verificado pela placa."

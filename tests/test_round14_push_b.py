@@ -137,11 +137,26 @@ def test_pcd_ethanol_only_car_is_penalized(client):
     eco = next(x for x in r["recs"] if x["id"] == "gm-onix-turbo-at-eco")
     assert any("só a etanol" in a["motivo"] for a in eco["explain"]["adjustments"])
     assert r["recs"].index(eco) >= 3  # not in the top 3 anymore
-    # control: the same buyer without PcD and with a trade-in (not a first car) gets no cut
+    # control: the same buyer without PcD and with a trade-in (not a first car) now
+    # also gets an ethanol cut (round 16, item 8: .75 for everyone who is not PcD/app),
+    # with the generic motivo — a smaller cut than Sônia's .6. Verify the factor
+    # itself, not the rank: the PcD exemption also makes the ECO cheaper for Sônia,
+    # so the two ranks are not comparable.
     ctrl = simulate({**_sonia(), "p": {**_sonia()["p"], "pcd": False},
                      "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 60000, "estado": "bom"}})
     eco2 = next(x for x in ctrl["recs"] if x["id"] == "gm-onix-turbo-at-eco")
-    assert not any("só a etanol" in a["motivo"] for a in eco2["explain"]["adjustments"])
-    assert r["recs"].index(eco) > ctrl["recs"].index(eco2)
+    adj2 = [a for a in eco2["explain"]["adjustments"] if "só a etanol" in a["motivo"]]
+    assert adj2 and "isenção PcD" not in adj2[0]["motivo"]
+
+    def _cut_factor(rec, needle):
+        cur = rec["explain"]["priority_score"]
+        for a in rec["explain"]["adjustments"]:
+            if needle in a["motivo"]:
+                return 1 + a["pontos"] / cur
+            cur += a["pontos"]
+        return None
+
+    assert _cut_factor(eco, "só a etanol") == pytest.approx(.6, abs=.03)
+    assert _cut_factor(eco2, "só a etanol") == pytest.approx(.75, abs=.03)
     # and the PcD path still works end-to-end for Sônia
     assert r["car"]["pcd"]["elegivel"] is True

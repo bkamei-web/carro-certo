@@ -439,9 +439,12 @@ def vd_detail(c, st):
     """The discount actually applied to this version, and why. The buyer's quoted % is
     capped at the documented max (never raised above what they were quoted); a blank %
     uses the documented midpoint (or exact value) instead of 0, so a documented discount
-    is never lost because the buyer left the field empty; a model with no documented
-    range keeps the quoted % and says so. Returns pct, the typed %, the documented
-    range, its source and a warning when the applied % differs from what was typed."""
+    is never lost because the buyer left the field empty. A model with NO documented
+    range gets 0% even when the buyer typed a % — the typed % is kept as 'digitado'
+    and shown only as information (round 16, item 1: the round-15 change that applied
+    the typed % to every undocumented model made Irene's #1 a flex Toro at a price
+    no dealer offers). Returns pct, the typed %, the documented range, its source and
+    a warning when the applied % differs from what was typed."""
     if not venda_direta(st):
         return {"pct": 0.0, "digitado": 0.0, "documentado_min": None, "documentado_max": None,
                 "fonte": None, "aviso": None}
@@ -463,9 +466,13 @@ def vd_detail(c, st):
                          "vale pedir uma segunda proposta.")
             return {"pct": pct, "digitado": quoted, "documentado_min": lo, "documentado_max": hi,
                     "fonte": fonte, "aviso": aviso}
-        return {"pct": quoted, "digitado": quoted, "documentado_min": None, "documentado_max": None,
+        # No documented range: the typed % is information only, never an applied
+        # discount — a quote for one model is not evidence for another (round 14 rule,
+        # restored in round 16, item 1).
+        return {"pct": 0.0, "digitado": quoted, "documentado_min": None, "documentado_max": None,
                 "fonte": None,
-                "aviso": "Não há faixa de desconto publicada para este modelo: o plano usa o % que você informou. Confirme com a concessionária."}
+                "aviso": (f"Você informou {fmt(quoted)}%: não há faixa de desconto publicada para este modelo, "
+                          "então o plano não aplica desconto — confirme o valor com a concessionária.")}
     if row and hi is not None:
         vals = [v for v in (lo, hi) if v is not None]
         pct = sum(vals) / len(vals)
@@ -479,7 +486,9 @@ def vd_detail(c, st):
 def vd_card(c, st):
     """The discount block for a ranking card: the % actually applied to this car
     (the one % of round 15, item 1 — vd_detail's pct, see vd_pct), the documented
-    range, and a warning. The warning shows on the card, not only in the CNPJ block:
+    range, and a warning. A model with no documented range shows 0% with the
+    'no published range' warning (round 16, item 1: the typed % is never applied
+    there). The warning shows on the card, not only in the CNPJ block:
     always on the chosen car's card, and on every card when the buyer typed a % (each
     card applies its own cap, so the buyer sees why their number changed). The
     blank-% note ("you didn't type a discount, the plan uses the midpoint") only
@@ -497,7 +506,9 @@ def vd_card(c, st):
 def vd_pct(c, st):
     """Direct-sale discount for this version — ONE % across the whole response (round 15,
     item 1): when the buyer leaves % blank, the midpoint of the documented range; when
-    the buyer types a %, min(typed, documented max). That single value (vd_detail's
+    the buyer types a %, min(typed, documented max) — and 0 when there is no documented
+    range at all (round 16, item 1 restores the round-14 rule: the typed % is never
+    applied to an undocumented model). That single value (vd_detail's
     pct) is used everywhere: the ranking card (vd_card / preco_efetivo), the financing
     (neg_price) and the CNPJ block (desconto_pct). The old split — midpoint in the
     ranking, capped typed % on the chosen car — showed two prices for the same
@@ -943,7 +954,7 @@ def fit_label(score):
 
 # Notes that cost points but do not break anything the buyer asked for
 SOFT_CUTS = {"apertar o orçamento", "não ter recarga em casa", "plug-in sem tomada", "ser automático", "parcela no limite", "categoria abaixo da sua",
-             "precisar de prazo maior"}  # a longer term that fits is a choice, not a broken limit
+             "precisar de prazo maior", "ser versão de frota/PcD"}  # a longer term that fits is a choice, not a broken limit
 BODY_RANK = {"hatch": 1, "sedan": 2, "suv": 2, "picape": 2, "suvm": 3, "picapem": 3, "minivan": 3, "suvg": 4}
 
 
@@ -1097,6 +1108,14 @@ def limite_preco(st, i=None):
     down = max(0.0, (p.get("cash") or 0) + (st.get("_trade_net") or 0))
     emplac = (st.get("c") or {}).get("emplac", 0) or 0
     return max(orc, down + _pv_parcela(parc_max, i) - emplac)
+
+
+def _is_fleet_version(c):
+    """Fleet/PcD trims — today the six 'Sense' versions (Polo, T-Cross, Virtus MT/AT,
+    Kicks, Versa Sense): sold mainly to PcD buyers and companies, so a retail PF
+    buyer may not be able to buy one at that price at all. One place to add a
+    future fleet trim."""
+    return bool(re.search(r"\bsense\b", c.get("version", "") or "", re.I))
 
 
 def recommend(st):
@@ -1377,16 +1396,29 @@ def recommend(st):
             cuts.append((.6, "Não é flex: o motor só aceita etanol" if c["flex"] else "Não é flex, como você prefere", "não ser flex"))
         if "só etanol" in c.get("version", "").lower() and p["comb"] != "flex":
             # an ethanol-only car is a bad first car, a bad PcD car and a bad work car
-            # for a driver — but a fine second car for a buyer who did not ask for flex.
+            # for a driver — and a worse-than-flex choice for anyone else too (round 16,
+            # item 8: Lucas and Bianca both have a trade-in, so the old "first car with
+            # no trade-in" branch never fired and the ECO sat 5th/2nd with no warning).
+            # The flex branch above already cut .6 when the buyer asked for flex, so
+            # this branch never double-counts with it.
             if p.get("pcd"):
                 cuts.append((.6, "Motor só a etanol: com a isenção PcD, um carro que só aceita etanol limita onde você abastece e revende pior; prefira um flex",
                              "ser só a etanol"))
             elif p.get("app"):
                 cuts.append((.6, "Motor só a etanol: rodando no aplicativo, você não pode escolher gasolina onde o etanol está caro ou não há posto",
                              "ser só a etanol"))
-            elif not (st.get("u") or {}).get("tem"):
-                cuts.append((.75, "Motor só a etanol: como primeiro carro, um flex dá mais escolha no posto e revende melhor",
+            else:
+                cuts.append((.75, "Motor só a etanol: um flex dá mais escolha no posto e revende melhor",
                              "ser só a etanol"))
+        if _is_fleet_version(c) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
+            # Round 16, item 2 — a fleet/PcD version must not lead for a retail PF
+            # buyer: the T-Cross Sense was #1 for Camila, Bianca and Eduardo, all PF
+            # without PcD, and the warning alone did not change the recommendation.
+            # The .90 cut (same order as "precisar de prazo maior") demotes without
+            # burying. PcD buyers (Sônia legitimately buys Sense) and CNPJ buyers
+            # (fleet versions are theirs to buy) are not demoted.
+            cuts.append((.90, "Versão de frota/PcD: perde pontos porque a loja pode não vendê-la no varejo para pessoa física",
+                         "ser versão de frota/PcD"))
         if p["comb"] == "diesel" and c["fuel"] != "diesel":
             cuts.append((.5, "Não é diesel, como você prefere", "não ser diesel"))
         if c["fuel"] == "ev" and not p["recarga"]:
@@ -1483,8 +1515,8 @@ def recommend(st):
             warn.append("Banco traseiro estreito: três adultos atrás vão apertados")
         if "só etanol" in c.get("version", "").lower():
             warn.append("Motor só a etanol: não aceita gasolina; em viagem, confira se há etanol no caminho")
-        if c["brand"] == "Volkswagen" and re.search(r"\bsense\b", c.get("version", ""), re.I) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
-            warn.append("Versão Sense: a VW costuma vendê-la a PcD e empresas; no varejo para pessoa física, confirme se a loja vende e por esse preço")
+        if _is_fleet_version(c) and p.get("comprador", "pf") == "pf" and not p.get("pcd"):
+            warn.append("Versão de frota/PcD: a loja pode não vender no varejo para pessoa física — confirme antes de contar com esse preço")
         from . import extras as _eqx
         eq = _eqx.equipment(c["id"])
         if eq and eq["aeb"] is False and pr.get("seguranca", 0) >= 4:

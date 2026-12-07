@@ -89,6 +89,58 @@ faixa calculada sobre os preços publicados:
   01/12/2026; Longitude R$ 164.990). Nenhum preço CNPJ/venda direta
   publicado foi encontrado para o Compass.
 
+## Rodada 16, fase 2: re-pesquisa (2026-12-07) — nenhuma faixa nova
+
+Pesquisa de 2026-12-07 refez as três lacunas da rodada 15 (Hilux SRV/SRX
+para produtor, Compass, Song Plus) em Mundo do Automóvel para PcD, UOL
+Carros, A Tarde, Quatro Rodas, imprensa automotiva e páginas de
+montadora/concessionária. **Nenhuma linha nova entrou no CSV** — os três
+modelos continuam sem faixa documentada, e o app mantém o comportamento
+honesto ("sem faixa"). Os quase-achados, e por que não contam:
+
+- **Hilux SRV/SRX para produtor rural — sem fonte publicada.** O artigo
+  do Mundo do Automóvel para PcD sobre a Hilux (25/11/2026, preços
+  consultados em 10/11/2026 na Toyolex, Natal-RN) é só CNPJ — SRV 9,6%
+  e SRX 9,6% já estão no CSV como `cnpj`, e o texto não traz preço de
+  produtor. A lista de Black Friday do UOL Carros (18/11/2026) cita a
+  SRV a R$ 269.990 (−14,2% sobre R$ 314.690), mas é **varejo à vista**,
+  sem restrição de venda direta — e a SRX nem aparece na lista. Uma
+  oferta de concessionária da SRX Plus a R$ 299.990 (dez/2026) também é
+  varejo. O Grupo Saga lista SRV/SRX como elegíveis para produtor, sem
+  preços. O Aegro cita "Hilux Cabine Dupla (5%)" para produtor sem
+  versão nem preço — vago demais para virar faixa. Usar o −14,2% do
+  varejo como faixa de venda direta seria desonesto: ele é maior que os
+  9,6% de CNPJ da mesma versão, o que mostra que são canais diferentes.
+  É o caso do Valdir (produtor, SRV): com a restauração da regra da
+  rodada 14 (item 1 da rodada 16), a SRV passa a receber 0% em vez dos
+  23% digitados — até que um preço de produtor seja publicado.
+- **Jeep Compass para CNPJ — sem fonte publicada.** A lista do UOL
+  Carros (18/11/2026) é definitiva: o Compass aparece só como varejo PF
+  (Sport R$ 137.990, −21,1%; Longitude R$ 164.990, −17,5%), táxi
+  (Longitude R$ 129.290, −35,4%) e PcD (Sport R$ 133.690, −23,6%) —
+  nenhuma linha CNPJ. Os preços PcD (Mundo do Automóvel para PcD,
+  nov/2026: Sport R$ 133.690, Longitude R$ 146.990) são isenção de
+  impostos, não desconto de venda direta, e **não** podem virar faixa
+  `cnpj`. Não existe artigo "Compass para CNPJ" no Mundo do Automóvel
+  para PcD nem na A Tarde. É o caso do Dr. Paulo (CNPJ Presumido, com
+  um Compass 2021 na troca): o Compass novo continua sem desconto
+  documentado.
+- **BYD Song Plus para CNPJ — sem fonte publicada.** Só apareceu a
+  campanha de varejo Song Friday (Song Plus 1.5T R$ 234.990, −6%),
+  que exclui expressamente a venda direta, e guias de assinatura PJ sem
+  preços. Nenhum preço CNPJ publicado foi encontrado.
+
+**Taos, 17% — verificado (não é faixa nova).** A linha `cnpj` 17% já
+estava no CSV desde a rodada 15, fase 3, mas nunca tinha sido verificada
+no ranking de ninguém. Nesta rodada, `vd_range` devolve a linha para o
+comprador CNPJ (e para MEI, via o fallback `cnpj`; para produtor rural
+devolve nada — a linha é só CNPJ) e uma sonda local com o perfil do
+Dr. Paulo (CNPJ Presumido; com o filtro de carroceria estreitado para SUV
+médio/grande, pois com o `corp` dele o Taos fica em 18º) confirma os 17%
+aplicados no cartão do Taos Highline (preço efetivo R$ 174.217 sobre
+R$ 209.900). Teste em `tests/test_round16_push_b.py`. A verificação ao
+vivo fica para depois do push.
+
 ## Frota: teto de break-even, sem preço publicado (rodada 15, fase 3)
 
 Nenhum preço publicado de locação de frota **por modelo** foi encontrado:

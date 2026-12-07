@@ -122,13 +122,17 @@ def test_vd_typed_above_max_is_capped_with_warning():
     assert d["aviso"] and "16,1%" in d["aviso"]
 
 
-def test_vd_typed_without_documented_range_keeps_quote_and_warns():
-    """Irene: typed 21,5% on a Montana, no documented range — the plan keeps her quote and says so."""
+def test_vd_typed_without_documented_range_applies_zero_and_warns(client):
+    """Irene (round 16, item 1 — the round-14 rule restored): typed 21,5% on a Montana,
+    no documented range — the plan applies 0% and says so; the typed % is kept only
+    as 'digitado', never as an applied discount."""
     st = {"p": {"comprador": "rural", "vd": 21.5}, "f": {"desc": 0}, "_vd_car": "gm-montana-premier"}
     car = _car("gm-montana-premier")
-    assert pricing.vd_pct(car, st) == pytest.approx(21.5)
+    assert pricing.vd_pct(car, st) == 0.0
     d = pricing.vd_detail(car, st)
-    assert d["documentado_max"] is None and d["aviso"] and "Não há faixa" in d["aviso"]
+    assert d["digitado"] == pytest.approx(21.5)
+    assert d["documentado_max"] is None and d["aviso"] and "não há faixa" in d["aviso"]
+    assert "não aplica desconto" in d["aviso"]
 
 
 def test_vd_applied_pct_visible_in_response(client):

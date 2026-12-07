@@ -24,7 +24,7 @@ from ..config import REGION, REF_YEAR, CONDITION_ADJ, HISTORY_ADJ
 from .. import db
 from .ingest import classify_version
 from ..pricing import KM_LOG_PER_10K
-from .engine import VERSION_ADJ, VERSION_LABEL, CHANNEL_LABEL, WINDOW_DAYS, subfamilies
+from .engine import VERSION_ADJ, VERSION_LABEL, CHANNEL_LABEL, WINDOW_DAYS, subfamilies, year_sample, sample_text
 
 MIN_ADS = 5  # overridden by CARROCERTO_VALUATION_MIN_ADS (config.VALUATION_MIN_ADS)
 TRADEIN_PRIOR = 0.82   # dealer trade-in appraisal as a share of the median asking price
@@ -141,6 +141,11 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
     if len(fams) > 1:
         priors.append("A avaliação soma os anúncios de " + " e ".join(sub_labels) +
                       ", que são a mesma família na tabela FIPE.")
+    # Round 16, item 10 — the sample basis for the valued year (same by_year row the market
+    # tab reports), so the buyer sees why the number is what it is. n_ads above is the
+    # median's own clean sample (fresh, regional, outliers dropped); amostra_ano is the
+    # year's ads as a whole — the number the round-15 report quoted (72 ads, 147 mil km).
+    amostra = year_sample(family_id, model_year)
     return {
         "family_id": family_id, "label": f"{fam['brand']} {fam['model']} {model_year}",
         "market_value": market, "asking_private": asking_private, "asking_dealer": asking_dealer,
@@ -150,6 +155,7 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
         "days_to_sell_private": round(float(np.median(dom))) if dom else None,
         "monthly_trend_pct": None,  # the median path does not estimate a trend; the screen shows "—"
         "retention_vs_new": round(market / ref, 3), "ref_new_price": ref,
+        "amostra_ano": amostra, "amostra_texto": sample_text(amostra),
         "model": {"level": "median", "n_listings": n, "sigma": round(sigma, 3), "confidence": confidence,
                   "as_of": collected_on, "synthetic_share": 0.0, "region": region_label,
                   "version_mixed": version_mixed, "valuation_source": "anuncios_reais",
@@ -174,8 +180,12 @@ def _offer_only(fam, model_year, offer, outstanding_loan, debts, fipe_reference)
                                    "costs": 0.0, "net": net, "from_dealer_offer": True},
                 "private_sale": {**na, "label": CHANNEL_LABEL["private_sale"]},
                 "instant_buyer": {**na, "label": CHANNEL_LABEL["instant_buyer"]}}
+    # The year's ads, for the record — but no sample line: no median was computed here,
+    # the plan uses the offer the buyer typed, so "avaliado com N anúncios" would mislead.
+    amostra = year_sample(fam["family_id"], model_year)
     return {"family_id": fam["family_id"], "label": f"{fam['brand']} {fam['model']} {model_year}",
             "market_value": round(offer), "asking_private": None, "asking_dealer": None, "adjustments": [],
+            "amostra_ano": amostra, "amostra_texto": None,
             "channels": channels, "recommended": "dealer_tradein", "gap_private_vs_dealer": 0,
             "debts_deducted": round(debts), "history_verified": False, "days_to_sell_private": None,
             "monthly_trend_pct": None, "retention_vs_new": round(offer / fam["ref_new_price"], 3) if fam["ref_new_price"] else None,

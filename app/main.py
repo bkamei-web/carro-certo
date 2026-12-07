@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from urllib.parse import quote
 from pydantic import BaseModel, Field
 from . import db, pricing, rates, rental, insights
-from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR, CONDITION_ADJ
+from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR, CONDITION_ADJ, DATA_DIR
 from .valuation import engine, ingest
 from . import buy, energy, orders, subscribe
 
@@ -432,6 +432,205 @@ def _clean(o):
     return {k: v for k, v in o.items() if not k.startswith("_") and k != "loan"}
 
 
+# Round 16, item 11 — the preferred-product anchor ("o carro que você veio buscar").
+# The ranking must stop fighting the buyer's declared preference: the anchor is the rec
+# that best matches what the buyer said they want, shown first with its full numbers,
+# with 2-3 rational alternatives below it ("vale olhar também"). The ranking itself
+# (recs) is never reordered or rescored here — this only reads the already-ranked
+# recs, so when there is no anchor the response is unchanged (ancora null,
+# alternativas [], recs byte-identical).
+#
+# Match points, from the simulate payload only (p, u, f, c) + rec fields:
+#   +40  same model as the trade-in (brand+model from data/used_families.csv) — but
+#        only when the trade-in's size class is the biggest the buyer marked: a buyer
+#        who also marked a bigger class than the car they own is trading up, so the
+#        same model is not the anchor (Irene: Strada -> Toro; the Strada itself is out).
+#   +40  the car the buyer explicitly named in the request (state["car"]).
+#   +25  fuel matches the declared preference (diesel -> diesel; flex -> flex
+#        combustion; eletrificado -> hev/phev/ev — the same mapping recommend() cuts on).
+#   +25  7 seats needed (p.sete_lugares) and the rec has 7+ seats.
+#   +20  a documented direct-sale discount exists for this version and buyer type
+#        (the rec's own vd block: documentado_min is not None). For a buyer with a
+#        quoted %, this is the car the quoted price actually holds for — the typed %
+#        alone is not a match, because round 15 applied it to every model with no
+#        published range.
+#   +10  body is one of the declared types (p.corp).
+#   +5   seats cover the household (seats >= p.pessoas).
+#   +5   effective price fits the declared budget (preco_efetivo <= p.orc).
+# An anchor needs a specific signal (chosen car, trade-in model, fuel, 7 seats or a
+# documented discount) worth >= 20 points and a total >= 30: a buyer who only marked
+# a body type, or nothing at all, gets no anchor — the ranking stays exactly as is
+# (Breno's fallback rule; never invent a preference). Ties on points are broken by the
+# ranking score, then by the lower monthly cost: two cars that match the declared
+# preference equally are ordered by the ranking itself.
+# p.uso is deliberately not scored: no rec field maps to it cleanly, and scoring it
+# (e.g. "terra implies diesel") would invent a preference the buyer did not declare.
+# Known gap, by design: a preference that lives only in the interview notes and never
+# reaches the payload cannot anchor anything — Eduardo's hybrid is the case (his
+# payload has comb "indif" and an Onix trade-in, so no anchor), until the wizard asks
+# about it. See docs/rodada16-ancora.md.
+_ANCHOR_SPECIFIC_MIN = 20
+_ANCHOR_TOTAL_MIN = 30
+_ANCHOR_TRADEIN = 40
+_ANCHOR_CHOSEN = 40
+_ANCHOR_FUEL = 25
+_ANCHOR_SEVEN = 25
+_ANCHOR_VD_DOCUMENTED = 20
+_ANCHOR_BODY = 10
+_ANCHOR_SEATS = 5
+_ANCHOR_BUDGET = 5
+
+
+def _tradein_family(st):
+    """(brand, model, body) of the trade-in, from data/used_families.csv — the same
+    source recommend() reads. None when there is no trade-in or no row."""
+    u = st.get("u") or {}
+    if not u.get("tem") or not u.get("family_id"):
+        return None
+    import csv as _csv
+    with open(DATA_DIR / "used_families.csv", encoding="utf-8") as fh:
+        for row in _csv.DictReader(fh):
+            if row["family_id"] == u["family_id"]:
+                return row["brand"], row["model"], row["body"]
+    return None
+
+
+def _anchor(recs, st, explicit_car=None):
+    """The preferred-product anchor, or None (fallback: no identifiable preference).
+    Returns a copy of the anchor rec with "motivo" (one line) and "motivos" (all the
+    fired reasons) added; recs are only read, never mutated or reordered."""
+    if not recs:
+        return None
+    p = st.get("p") or {}
+    corp = list(p.get("corp") or [])
+    tradein = _tradein_family(st)
+    # trading up: the same model only counts when the trade-in's class is the biggest
+    # the buyer marked (pricing.body_rank: hatch 1, sedan/suv/picape 2, suvm/picapem/
+    # minivan 3, suvg 4). João's Hilux is already a picapem; Irene's Strada is not.
+    tradein_counts = False
+    if tradein:
+        top_rank = max((pricing.body_rank(b, 0) for b in corp), default=0)
+        tradein_counts = pricing.body_rank(tradein[2], 0) >= top_rank
+    comb = p.get("comb") or "indif"
+    fuel_ok = {"diesel": lambda r: r.get("fuel") == "diesel",
+               "flex": lambda r: r.get("fuel") == "ice" and "flex" in (r.get("fuel_label") or "").lower()
+               and "só etanol" not in (r.get("version") or "").lower(),
+               "eletrificado": lambda r: r.get("fuel") in ("hev", "phev", "ev")}.get(comb)
+    need_seven = bool(p.get("sete_lugares"))
+    pessoas = p.get("pessoas") or 0
+    orc = p.get("orc") or 0
+    scored = []
+    for r in recs:
+        specific, total, motivos = 0, 0, []
+        if explicit_car and r["id"] == explicit_car:
+            specific += _ANCHOR_CHOSEN
+            total += _ANCHOR_CHOSEN
+            motivos.append("Você escolheu este carro.")
+        if tradein_counts and tradein and (r["brand"], r["model"]) == (tradein[0], tradein[1]):
+            specific += _ANCHOR_TRADEIN
+            total += _ANCHOR_TRADEIN
+            motivos.append(f"É o mesmo modelo do carro que você tem hoje ({tradein[0]} {tradein[1]}) — a troca natural dele.")
+        if fuel_ok and fuel_ok(r):
+            specific += _ANCHOR_FUEL
+            total += _ANCHOR_FUEL
+            motivos.append({"diesel": "É a diesel, como você pediu.",
+                            "flex": "É flex, como você pediu.",
+                            "eletrificado": "É híbrido ou elétrico, como você pediu."}[comb])
+        if need_seven and (r.get("seats") or 0) >= 7:
+            specific += _ANCHOR_SEVEN
+            total += _ANCHOR_SEVEN
+            motivos.append("Tem 7 lugares, como você precisa.")
+        vd = r.get("vd") or {}
+        if vd.get("documentado_min") is not None:
+            specific += _ANCHOR_VD_DOCUMENTED
+            total += _ANCHOR_VD_DOCUMENTED
+            _pct = vd.get("pct")
+            motivos.append(f"O desconto de venda direta dele é publicado"
+                           + (f" ({('%g' % _pct).replace('.', ',')}%)" if _pct else "")
+                           + " — o preço com desconto é um preço real, não só o % que você informou.")
+        if corp and r.get("body") in corp:
+            total += _ANCHOR_BODY
+        if pessoas and (r.get("seats") or 0) >= pessoas:
+            total += _ANCHOR_SEATS
+        if orc and (r.get("preco_efetivo") or 0) <= orc:
+            total += _ANCHOR_BUDGET
+            if (r.get("preco_efetivo") or 0) < (r.get("price") or 0):
+                motivos.append(f"Sai por {pricing._brl(r['preco_efetivo'])} com o desconto — dentro do seu teto de {pricing._brl(orc)}.")
+            else:
+                motivos.append(f"Custa {pricing._brl(r['preco_efetivo'])} — dentro do seu teto de {pricing._brl(orc)}.")
+        scored.append((total, specific, r["score"], -(r.get("own_month") or 0), r, motivos))
+    scored.sort(key=lambda t: (t[0], t[2], t[3]), reverse=True)
+    total, specific, _score, _own, best, motivos = scored[0]
+    if specific < _ANCHOR_SPECIFIC_MIN or total < _ANCHOR_TOTAL_MIN:
+        return None
+    anchor = dict(best)
+    anchor["motivo"] = motivos[0] if motivos else ""
+    anchor["motivos"] = motivos
+    return anchor
+
+
+def _anchor_alternatives(recs, anchor, st):
+    """2-3 rational alternatives to the anchor: the best-ranked rec of each other
+    model (the same best-per-model rule the compare list uses), each with the signed
+    R$/month difference vs the anchor's own_month and a short line on what it
+    loses/gains vs the anchor, built only from rec fields (seats, fuel, body,
+    trunk/bed). The anchor itself and other versions of its model are excluded.
+    Alternatives of a body type the buyer marked come first — a hatch is not a
+    rational alternative to the work pickup the buyer asked about; other bodies
+    only fill the list up to 3 when fewer marked-body alternatives exist."""
+    if not anchor:
+        return []
+    corp = list((st.get("p") or {}).get("corp") or [])
+    seen = {(anchor["brand"], anchor["model"])}
+    out = []
+    for pool in ([r for r in recs if not corp or r.get("body") in corp],
+                 [r for r in recs if corp and r.get("body") not in corp]):
+        for r in pool:
+            if len(out) >= 3:
+                break
+            if (r["brand"], r["model"]) in seen:
+                continue
+            seen.add((r["brand"], r["model"]))
+            out.append(_anchor_alternative(r, anchor))
+        if len(out) >= 3:
+            break
+    return out
+
+
+def _anchor_alternative(r, anchor):
+    """One alternative entry: the signed R$/month difference vs the anchor's
+    own_month and a short what-it-loses/gains line from rec fields only."""
+    diff = round((r.get("own_month") or 0) - (anchor.get("own_month") or 0))
+    if diff < -50:
+        head = f"Economiza {pricing._brl(-diff)}/mês para ter"
+    elif diff > 50:
+        head = f"Custa {pricing._brl(diff)}/mês a mais para ter"
+    else:
+        head = "Custa quase o mesmo por mês para ter"
+    diffs = []
+    if (r.get("seats") or 0) != (anchor.get("seats") or 0):
+        diffs.append(f"tem {r.get('seats')} lugares, contra {anchor.get('seats')} da âncora")
+    if (r.get("fuel_label") or "") != (anchor.get("fuel_label") or ""):
+        diffs.append(f"é {r.get('fuel_label')} em vez de {anchor.get('fuel_label')}")
+    if (r.get("body_label") or "") != (anchor.get("body_label") or ""):
+        diffs.append(f"é {r.get('body_label')} em vez de {anchor.get('body_label')}")
+    if r.get("body") in ("picape", "picapem") and anchor.get("body") in ("picape", "picapem"):
+        if r.get("carga_kg") is not None and anchor.get("carga_kg") is not None \
+                and r["carga_kg"] != anchor["carga_kg"]:
+            diffs.append(f"carrega {r['carga_kg']} kg, contra {anchor['carga_kg']} kg da âncora")
+    else:
+        t7 = (r.get("trunk7"), anchor.get("trunk7"))
+        if t7[0] is not None and t7[1] is not None and t7[0] != t7[1]:
+            diffs.append(f"com 7 lugares, porta-malas de {t7[0]} L, contra {t7[1]} L da âncora")
+        elif (r.get("trunk_l") or 0) != (anchor.get("trunk_l") or 0):
+            diffs.append(f"porta-malas de {r.get('trunk_l')} L, contra {anchor.get('trunk_l')} L da âncora")
+    texto = head + (" — " + "; ".join(diffs) + "." if diffs else ".")
+    return {"id": r["id"], "nome": f"{r['brand']} {r['model']}", "versao": r.get("version"),
+            "preco": r.get("price"), "preco_efetivo": r.get("preco_efetivo"),
+            "parc_est": r.get("parc_est"), "own_month": r.get("own_month"),
+            "diferenca_mes": diff, "economia_mes": -diff, "texto": texto}
+
+
 @app.post("/api/simulate")
 def simulate(state: dict):
     st = _merge(copy.deepcopy(DEFAULT_STATE), state)
@@ -579,9 +778,15 @@ def simulate(state: dict):
     _comfort_rec = next((r for r in recs if any("Aceito no Uber Comfort" in s for s in (r.get("selos") or []))), None)
     comfort = rental.comfort_gain(pricing.car_by_id(_comfort_rec["id"]), st) if _comfort_rec else None
     rede = _rede(st)
+    # Round 16, item 11 — the preferred-product anchor: read-only over the ranked
+    # recs (never reorders or rescores them). state["car"] is the car the buyer
+    # explicitly named in this request, if any (None in the persona runs).
+    ancora = _anchor(recs, st, state.get("car"))
+    alternativas = _anchor_alternatives(recs, ancora, st)
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
+        "ancora": ancora, "alternativas": alternativas,
         "prazo_primeiro": prazo_primeiro, "comfort": comfort,
         "frete": pricing.freight_estimate(car, st),
         "alternativa": pricing.cheaper_alike(recs, car["id"], (st.get("u") or {}).get("family_id") if (st.get("u") or {}).get("tem") else None),
