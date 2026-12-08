@@ -131,6 +131,25 @@ entrada (`p.cash`) vazia, a etapa Orçamento sugere uma entrada:
   passa com o código novo no ar (em produção, `car.id` ainda era o #1 do
   ranking, `byd-dolphinmini-gs`).
 
-## Verificação pós-deploy
+## Verificação pós-deploy (2026-12-08)
 
-PENDENTE.
+- Push: commit `03241fb` sobre `3884aab`; árvore remota com 195 entradas e
+  **0 `secrets.json`**.
+- `/api/health`: 200, 59.649 anúncios, `synthetic_share` 0.
+- Página servida contém `carrocerto.v6`, `payloadState`, `planoCar`,
+  exatamente 5× `data-view`, o span `/100`, a fiação de `entrada-sugerida`
+  e a linha de migração `S.planoCar=S.car`.
+- Probes com curl (payloads da investigação, `probe_kwid/`):
+  - **A** (sem `car`): idêntico à resposta pré-rodada-22 — plano e âncora
+    no Dolphin Mini GS pelo sinal de combustível, #1 e nota inalterados.
+  - **B** (`car: rn-kwid-techno`): âncora no Kwid com o motivo exato
+    "Você escolheu este carro." — o caminho deliberado não mudou.
+  - **C** (`planoCar: rn-kwid-techno`, sem `car`): o plano é detalhado
+    para o Kwid (`car.id` = Kwid), a âncora continua no Dolphin Mini GS
+    (nada de "você escolheu") e a nota do Kwid é a mesma com e sem
+    `planoCar` (10) — sem o +40 de escolhido.
+- `GET /api/entrada-sugerida?preco=200000&parcela=3000` →
+  `entrada` R$ 107.416,36, `prazo` 48, `taxa` 1,97 — exatamente
+  200.000 − 3.000 × ann_pv(1,97%, 48).
+- Suíte viva completa pós-deploy: **15/15** (os 14 das rodadas anteriores
+  + o novo do `planoCar`).
