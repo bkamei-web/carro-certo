@@ -356,6 +356,32 @@ def test_switch_block_respects_the_declared_gearbox():
     assert not out or all(t["model"] != "Strada" for t in out["troca"])
 
 
+def test_simulate_above_list_cluster_price_is_not_an_offer(client):
+    """A corroborated cluster priced ABOVE the model's cheapest list
+    (the ads price a dearer version) is data, not an offer: no badge,
+    no plan price block."""
+    now = datetime.now(timezone.utc)
+    db.init_db()
+    with db.session() as con:
+        _wipe(con)
+        _run_row(con, now.isoformat(timespec="seconds"))
+        started = (now.date() - timedelta(days=2)).isoformat()
+        for pg in ("Loja A", "Loja B", "Loja C"):
+            _ad(con, "Renault", "Boreal", pg, 215000.0, started=started)
+        qualify.qualify_all(con)
+    r = _sim(client, car=BOREAL_ID)
+    assert r["ofertas"] is None
+
+
+def test_bonus_below_500_is_a_parsing_artifact_not_displayed():
+    from app.main import _oferta_condicoes
+    e = {"taxa_zero_lojas": 0, "bonus_lojas": 3, "bonus_rs": 45.0,
+         "ipva_gratis_lojas": 0, "emplac_gratis_lojas": 0}
+    assert "bonus" not in _oferta_condicoes(e)
+    e["bonus_rs"] = 10000.0
+    assert _oferta_condicoes(e)["bonus"]["valor"] == 10000.0
+
+
 def test_admin_summary_carries_offers_and_quarantine(client, monkeypatch):
     monkeypatch.setattr("app.main.ADMIN_TOKEN", "test-token")
     _seed_live_registry()

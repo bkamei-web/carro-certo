@@ -1017,12 +1017,15 @@ def _cabe_no_bolso(recs, st):
 def _oferta_condicoes(e) -> dict:
     """The displayable conditions of one registry row: each condition
     needs its own >= 2 advertisers (A6/B5). Bonus is shown as the value
-    it is; IPVA/registration are perks, never converted into price."""
+    it is; IPVA/registration are perks, never converted into price. A
+    bonus under R$ 500 is a parsing artifact (a truncated "R$ 45 mil"),
+    never a real trade-in bonus — it stays in the registry for audit
+    and out of the display."""
     from .dealer_ads import qualify
     c = {}
     if (e["taxa_zero_lojas"] or 0) >= qualify.COND_MIN:
         c["taxa_zero"] = {"lojas": e["taxa_zero_lojas"]}
-    if (e["bonus_lojas"] or 0) >= qualify.COND_MIN and e["bonus_rs"]:
+    if (e["bonus_lojas"] or 0) >= qualify.COND_MIN and (e["bonus_rs"] or 0) >= 500:
         c["bonus"] = {"valor": e["bonus_rs"], "lojas": e["bonus_lojas"]}
     if (e["ipva_gratis_lojas"] or 0) >= qualify.COND_MIN:
         c["ipva_gratis"] = {"lojas": e["ipva_gratis_lojas"]}
@@ -1090,12 +1093,17 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
             "selo": (f"Anunciado a partir de {pricing._brl(e['preco_oferta'])} "
                      f"(−{pct}% da tabela) · {e['n_anunciantes']} concessionárias")}
 
-    # B2 — the plan car's offer detail (strengthen the choice).
+    # B2 — the plan car's offer detail (strengthen the choice). A
+    # registry price at or above the model's cheapest list price is not
+    # an offer (the cluster then prices a dearer version than the
+    # cheapest one): only a below-list price is displayed or compared;
+    # the conditions stand on their own either way.
     plano = None
     e = reg.get((car["brand"], car["model"]))
-    if e and (e["preco_oferta"] or _oferta_condicoes(e)):
-        plano = {"preco": e["preco_oferta"], "tabela": e["tabela_min"],
-                 "desconto_pct": e["desconto_pct"],
+    preco_ok = e["preco_oferta"] if e and (e["desconto_pct"] or 0) > 0 else None
+    if e and (preco_ok or _oferta_condicoes(e)):
+        plano = {"preco": preco_ok, "tabela": e["tabela_min"],
+                 "desconto_pct": e["desconto_pct"] if preco_ok else None,
                  "n_concessionarias": e["n_anunciantes"], "ufs": e["ufs"],
                  "condicoes": _oferta_condicoes(e),
                  "anuncio": {"url": e["anuncio_url"], "pagina": e["anuncio_pagina"],
@@ -1151,7 +1159,8 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
             if not e:
                 continue
             tz = "taxa_zero" in _oferta_condicoes(e)
-            if not e["preco_oferta"] and not tz:
+            preco_ok = e["preco_oferta"] if (e["desconto_pct"] or 0) > 0 else None
+            if not preco_ok and not tz:
                 continue
             rep = min(rs, key=lambda r: r["price"])
             if (rep.get("seats") or 0) < pessoas:
@@ -1170,7 +1179,7 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                 continue
             if not p.get("pcd") and pricing._is_fleet_version(pricing.car_by_id(rep["id"])):
                 continue
-            base = (e["preco_oferta"] or rep["price"]) + emp - E
+            base = (preco_ok or rep["price"]) + emp - E
             if base <= 0:
                 parc = 0.0
             else:
@@ -1183,8 +1192,8 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                 continue
             na_regiao = (p.get("uf") or "").upper() in (e["ufs"] or [])
             onde = (f"em {', '.join(e['ufs'])}" if e["ufs"] else "no país")
-            if e["preco_oferta"]:
-                texto = (f"Anunciado a partir de {pricing._brl(e['preco_oferta'])} "
+            if preco_ok:
+                texto = (f"Anunciado a partir de {pricing._brl(preco_ok)} "
                          f"({onde}); com a sua entrada em {n}x, a parcela cai de "
                          f"{pricing._brl(baseline)} para {pricing._brl(parc)}.")
             else:
@@ -1193,7 +1202,7 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                          f"{pricing._brl(baseline)} para {pricing._brl(parc)}.")
             items.append({
                 "id": rep["id"], "brand": brand, "model": model,
-                "version": rep["version"], "preco_oferta": e["preco_oferta"],
+                "version": rep["version"], "preco_oferta": preco_ok,
                 "taxa_zero": tz, "parcela_oferta": round(parc),
                 "parcela_atual": round(baseline), "economia_mes": round(economia),
                 "na_sua_regiao": na_regiao, "ufs": e["ufs"],
