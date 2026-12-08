@@ -24,6 +24,17 @@ o texto livre, sem nenhum campo de preço.
     ("concorra a um Kwid por R$ 4,99" — páginas de sorteio apareceram
     na base da varredura 1), acessório ou taxa, nunca o carro. Os
     valores abaixo do piso ficam em `valores_extraidos` para auditoria.
+  - **Endurecimento sobre a base real** (mesma leva, depois de ler os
+    anúncios de verdade): "entradas a partir de R$ X" não é preço;
+    "supervalorização de R$ X no seu usado" e "seu usado vale R$ X a
+    mais na troca" são bônus; o papel de um valor é por valor, não por
+    ocorrência — se o corpo diz "R$ 13.000 de desconto", o título com
+    "R$ 13.000 OFF" não vira preço.
+  - **`provavel_usado`**: a busca da Ad Library mistura seminovos e
+    leilões com os anúncios de 0km. Quem anuncia "seminovo", "leilão",
+    "lance", "repasse" ou um ano de carro até 2024 ganha a marca — o
+    preço é real, mas é de carro usado, e o relatório de divergências
+    o mantém fora da comparação com a tabela de 0km (seção própria).
   - **Guarda de ambiguidade (nunca chutar em silêncio):** mais de um
     preço à vista distinto sem resolução por de/por ou a-partir →
     `preco_anunciado` fica NULL, `preco_confianca="baixa"` e todos os

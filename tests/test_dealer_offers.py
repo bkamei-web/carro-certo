@@ -111,6 +111,61 @@ def test_sub_floor_a_partir_is_not_a_car_price():
     assert o["valores_extraidos"] == [250.0]
 
 
+def test_entradas_a_partir_de_is_a_down_payment():
+    # Real shape from the base: "Entradas a partir de R$ 10.000".
+    o = extract_offer("HONDA CIVIC EXS 2012. Entradas a partir de R$ 10.000,00 "
+                      "(mediante aprovação bancária). Nome limpo, sem CNH.")
+    assert o["preco_anunciado"] is None
+    assert o["provavel_usado"] is True  # 2012 in the text
+
+
+def test_supervalorizacao_is_a_tradein_bonus_not_a_price():
+    o = extract_offer("Na Disbrava, você conta com Taxa 0% ou supervalorização "
+                      "de até R$ 20.000 no seu usado! Carregador portátil grátis.",
+                      title="BYD Atto 8")
+    assert o["bonus_rs"] == 20000.0
+    assert o["preco_anunciado"] is None
+    assert o["taxa_zero"] is True
+    assert o["provavel_usado"] is False  # "seu usado" alone is not a used-car signal
+
+
+def test_usado_vale_na_troca_is_a_bonus():
+    o = extract_offer("Seu usado vale R$ 10.000 a mais na troca pelo Nissan Versa, "
+                      "ainda com taxa 0%.", title="Versa")
+    assert o["bonus_rs"] == 10000.0
+    assert o["preco_anunciado"] is None
+
+
+def test_discount_in_body_vetoes_same_value_in_title():
+    o = extract_offer("Aproveite: até R$ 13.000 de desconto no Taos Highline. "
+                      "Entrada facilitada e supervalorização do seu usado.",
+                      title="Taos Highline com Até R$ 13.000 OFF")
+    assert o["preco_anunciado"] is None
+    assert o["valores_extraidos"] == [13000.0]
+
+
+def test_used_car_price_extracted_but_flagged():
+    o = extract_offer("Fiat Strada Adventure ano 2009 por apenas R$ 12.500,00! "
+                      "Pagamento à vista.")
+    assert o["preco_anunciado"] == 12500.0
+    assert o["provavel_usado"] is True
+
+
+def test_auction_ad_is_flagged_used():
+    o = extract_offer("Veículo em leilão: lance mínimo de R$ 27.500,00. Consulte o edital.")
+    assert o["provavel_usado"] is True
+
+
+def test_new_car_ad_is_not_flagged_used():
+    o = extract_offer("Novo Onix 2026 a partir de R$ 89.990. Venha fazer um test drive!",
+                      title="Onix 2026")
+    assert o["provavel_usado"] is False
+    o = extract_offer("Peugeot 2008 Allure 2026 por R$ 149.990. Confira na loja!",
+                      title="Peugeot 2008")
+    assert o["provavel_usado"] is False  # 2008 is the model, not a year
+    assert o["preco_anunciado"] == 149990.0
+
+
 # ---------- extract_offer: installments ----------
 
 def test_parcela_only_ad_has_no_cash_price():

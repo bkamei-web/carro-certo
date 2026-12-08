@@ -15,10 +15,19 @@ What counts as what (Brazilian dealer-ad Portuguese):
   accessory or a fee, never the car.
 - Installment, NOT a price: "parcelas de R$ X", "Nx de R$ X" (the N is
   kept as prazo_parcelas), "R$ X/mês", "R$ X mensais".
-- Bônus: an R$ value next to the word "bônus" goes to bonus_rs.
+- Bônus: an R$ value next to "bônus" — or phrased as a trade-in
+  overvaluation ("supervalorização de R$ X no seu usado", "seu usado
+  vale R$ X a mais na troca") — goes to bonus_rs.
 - Entrada/desconto/brinde values are neither price nor installment —
   they are excluded from the cash candidates (but stay in
-  valores_extraidos for audit).
+  valores_extraidos for audit). Roles are per VALUE, not per occurrence:
+  if any occurrence of a value is a discount/entrada/bonus, no other
+  occurrence of it becomes a price (title says "R$ 13.000 OFF", body
+  says "R$ 13.000 de desconto" — a discount in both places).
+- provavel_usado flags ads that most likely sell a used car or an
+  auction lot (seminovo, leilão, lance, repasse, model year ≤ 2024):
+  their prices are real but are NOT new-car prices, and the divergence
+  report keeps them out of the list-price comparison.
 - Conditions: taxa_zero ("taxa zero", "taxa 0%", "0% a.m.", "juros
   zero", "sem juros"), ipva_gratis and emplac_gratis (the word IPVA /
   emplacamento near grátis, gratuito, isento, pago, por nossa conta...).
@@ -130,6 +139,7 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
         "emplac_gratis": _near_free(text, "emplac"),
         "preco_confianca": None,
         "valores_extraidos": [],
+        "provavel_usado": False,
     }
     if not text:
         return out
@@ -148,15 +158,23 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
         v = _parse_money(m.group(1))
         if v is None or v < _MIN_CASH:
             continue
+        # "Entradas a partir de R$ X" / "a partir de R$ X de entrada" is a
+        # down payment, not a price: the word gives it away on either side.
+        if "entrada" in text[max(0, m.start() - 22):m.start()] \
+                or re.match(r"\s*(de\s+)?entrada\b", text[m.end():m.end() + 16]):
+            continue
         span = (m.start(1), m.end(1))
         if any(span[0] >= s and span[0] < e for s, e in claimed):
             continue
         claimed[span] = ("a_partir", v)
         a_partir_values.append(v)
 
-    # Pass 2: classify every money value by its context.
-    cash: list[float] = []          # resolved cash-price candidates
-    cash_from_depor: float | None = None
+    # Pass 2: classify every money occurrence by its context. A value is
+    # a cash candidate only when NO occurrence of that same value carries
+    # a non-cash role — the Taos ad whose title says "R$ 13.000 OFF" and
+    # whose body says "R$ 13.000 de desconto" is a discount in both
+    # places, and the body occurrence vetoes the title one.
+    occurrences: list[tuple[float, str]] = []
     for m in _MONEY.finditer(text):
         v = _parse_money(m.group(1))
         if v is None:
@@ -164,23 +182,23 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
         out["valores_extraidos"].append(v)
         span = (m.start(1), m.end(1))
         if span in claimed:
-            role, cv = claimed[span]
-            if role == "por":
-                cash.append(cv)
-                cash_from_depor = cv
-            elif role == "a_partir":
-                cash.append(cv)
+            occurrences.append(claimed[span][::-1])  # (value, role)
             continue
         before = text[max(0, m.start() - 45):m.start()]
         after = text[m.end():m.end() + 30]
-        if "bonus" in before[-30:] or "bonus" in after[:18]:
-            if out["bonus_rs"] is None:
-                out["bonus_rs"] = v
+        if ("bonus" in before[-32:] or "bonus" in after[:18]
+                or "supervalorizacao" in before[-32:]
+                or "valorizacao" in before[-32:]
+                or ("vale" in before[-30:] and "troca" in after[:30])):
+            # "bônus de R$ X", "supervalorização de R$ X no seu usado",
+            # "seu usado vale R$ X a mais na troca": a trade-in bonus.
+            occurrences.append((v, "bonus"))
             continue
         nx = _NX_BEFORE.search(before)
         if (nx or "parcela" in before[-28:] or "mensais de" in before[-28:]
                 or "mensal de" in before[-28:]
                 or re.match(r"\s*(/\s*mes|por\s+mes|mensais|mensal\b)", after)):
+            occurrences.append((v, "parcela"))
             if out["parcela_anunciada"] is None:
                 out["parcela_anunciada"] = v
                 if nx:
@@ -193,13 +211,30 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
         if ("entrada" in before[-25:] or "desconto" in before[-25:]
                 or "brinde" in before[-20:]
                 or "desconto" in after[:20] or "entrada" in after[:14]):
-            continue  # down payment / discount / gift: not the car's price
-        if re.search(r"por\s+(?:apenas\s+)?$", before[-14:]) or "a vista" in after[:16]:
-            if v >= _MIN_CASH:
-                cash.append(v)
+            occurrences.append((v, "excluido"))  # entrada / desconto / brinde
             continue
-        if v >= _MIN_CASH:
+        if re.search(r"por\s+(?:apenas\s+)?$", before[-14:]) or "a vista" in after[:16]:
+            occurrences.append((v, "cash" if v >= _MIN_CASH else "outro"))
+            continue
+        occurrences.append((v, "cash" if v >= _MIN_CASH else "outro"))
+
+    vetoed = {v for v, role in occurrences if role in ("bonus", "excluido")}
+    for v, role in occurrences:
+        if role == "bonus" and out["bonus_rs"] is None:
+            out["bonus_rs"] = v
+    cash: list[float] = []          # resolved cash-price candidates
+    cash_from_depor: float | None = None
+    for v, role in occurrences:
+        if v in vetoed:
+            continue
+        if role == "por":
             cash.append(v)
+            cash_from_depor = v
+        elif role in ("a_partir", "cash"):
+            cash.append(v)
+    if cash_from_depor is None and out["preco_de"] is not None \
+            and not any(role == "por" and v not in vetoed for v, role in occurrences):
+        out["preco_de"] = None  # the de/por pair itself was vetoed
 
     if out["parcela_anunciada"] is not None and out["prazo_parcelas"] is None:
         em = (_EM_ATE_NX.search(text)
@@ -223,7 +258,29 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
     if out["preco_anunciado"] is not None and not attribution_ok:
         out["preco_confianca"] = "baixa"
     out["valores_extraidos"] = sorted(set(out["valores_extraidos"]))
+    out["provavel_usado"] = _provavel_usado(text)
     return out
+
+
+_USED_SIGNALS = ("seminovo", "leilao", "repasse", "unico dono",
+                 "km rodados", "periciado")
+_OLD_YEAR = re.compile(r"\b(199\d|20[01]\d|202[0-4])\b")
+
+
+def _provavel_usado(text: str) -> bool:
+    """True when the ad most likely sells a USED car (or an auction lot),
+    not the 0km car the app prices: 'seminovo', 'leilão', 'lance',
+    'repasse', or a model year up to 2024 in the text. The price in such
+    an ad is real, but it is not a new-car price and must not be compared
+    with the catalog's list prices. 'Peugeot 2008' is a model name, not
+    a year — it is masked before the year scan. A plain 'seu usado'
+    (trade-in talk in new-car ads) is NOT a signal."""
+    if any(w in text for w in _USED_SIGNALS):
+        return True
+    if re.search(r"\blance\b", text) or "carro usado" in text \
+            or "veiculo usado" in text:
+        return True
+    return bool(_OLD_YEAR.search(text.replace("peugeot 2008", "peugeot")))
 
 
 # ---------- location inference (local_inferido) ----------

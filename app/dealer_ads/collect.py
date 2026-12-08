@@ -129,7 +129,7 @@ def attribute_row(row: dict, brand: str, model: str,
 _OFFER_COLUMNS = ("preco_anunciado", "preco_de", "parcela_anunciada",
                   "prazo_parcelas", "taxa_zero", "bonus_rs", "ipva_gratis",
                   "emplac_gratis", "preco_confianca", "valores_extraidos",
-                  "local_inferido")
+                  "local_inferido", "provavel_usado")
 
 
 def _attribution_confirmed(row: dict, brand: str, model: str,
@@ -169,6 +169,7 @@ def annotate_offer(row: dict, brand: str, model: str,
         # or the ad text — see offers.infer_local.
         "local_inferido": offers_mod.infer_local(
             row.get("page_name"), row.get("ad_text"), row.get("title")),
+        "provavel_usado": 1 if o["provavel_usado"] else 0,
     }
 
 
@@ -190,7 +191,7 @@ def reextract_all(con) -> dict:
             """UPDATE dealer_ads SET preco_anunciado=?, preco_de=?, parcela_anunciada=?,
                  prazo_parcelas=?, taxa_zero=?, bonus_rs=?, ipva_gratis=?,
                  emplac_gratis=?, preco_confianca=?, valores_extraidos=?,
-                 local_inferido=?
+                 local_inferido=?, provavel_usado=?
                WHERE source=? AND ad_archive_id=? AND query=?""",
             (*_offer_values(offer), r["source"], r["ad_archive_id"], r["query"]))
         if offer["preco_anunciado"] is not None:
@@ -227,8 +228,8 @@ def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
                  first_seen, last_seen, raw_json,
                  preco_anunciado, preco_de, parcela_anunciada, prazo_parcelas,
                  taxa_zero, bonus_rs, ipva_gratis, emplac_gratis,
-                 preco_confianca, valores_extraidos, local_inferido)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 preco_confianca, valores_extraidos, local_inferido, provavel_usado)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(source, ad_archive_id, query) DO UPDATE SET
                  platform=excluded.platform, page_name=excluded.page_name,
                  page_id=excluded.page_id, ad_text=excluded.ad_text, title=excluded.title,
@@ -244,7 +245,8 @@ def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
                  emplac_gratis=excluded.emplac_gratis,
                  preco_confianca=excluded.preco_confianca,
                  valores_extraidos=excluded.valores_extraidos,
-                 local_inferido=excluded.local_inferido""",
+                 local_inferido=excluded.local_inferido,
+                 provavel_usado=excluded.provavel_usado""",
             (r["source"], r["ad_archive_id"], query, brand, model, r["platform"],
              r["page_name"], r["page_id"], r["ad_text"], r["title"], r["cta_text"],
              r["link_url"], r["ad_library_url"], r["creative_type"], r["media_urls"],
@@ -384,7 +386,8 @@ def summary(con, brand: str | None = None, model: str | None = None,
                started_on, is_active, first_seen, last_seen,
                preco_anunciado, preco_de, parcela_anunciada, prazo_parcelas,
                taxa_zero, bonus_rs, ipva_gratis, emplac_gratis,
-               preco_confianca, valores_extraidos, local_inferido FROM dealer_ads {clause}
+               preco_confianca, valores_extraidos, local_inferido,
+               provavel_usado FROM dealer_ads {clause}
                ORDER BY last_seen DESC, started_on DESC LIMIT ?""", [*args, limit])]
     last_run = con.execute(
         "SELECT id, started_at, finished_at, ads_seen, ads_new, queries, status, error "

@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS dealer_ads (
   preco_anunciado REAL, preco_de REAL, parcela_anunciada REAL,
   prazo_parcelas INTEGER, taxa_zero INTEGER, bonus_rs REAL,
   ipva_gratis INTEGER, emplac_gratis INTEGER, preco_confianca TEXT,
-  valores_extraidos TEXT, local_inferido TEXT,
+  valores_extraidos TEXT, local_inferido TEXT, provavel_usado INTEGER,
   PRIMARY KEY (source, ad_archive_id, query));
 CREATE INDEX IF NOT EXISTS ix_dealer_ads_brand_model ON dealer_ads(brand, model, last_seen);
 -- Write counter for the valuation caches (round 23, F4): bumped by every
@@ -166,7 +166,7 @@ def init_db():
                           ("taxa_zero", "INTEGER"), ("bonus_rs", "REAL"),
                           ("ipva_gratis", "INTEGER"), ("emplac_gratis", "INTEGER"),
                           ("preco_confianca", "TEXT"), ("valores_extraidos", "TEXT"),
-                          ("local_inferido", "TEXT")]:
+                          ("local_inferido", "TEXT"), ("provavel_usado", "INTEGER")]:
             if dcols and col not in dcols:
                 con.execute(f"ALTER TABLE dealer_ads ADD COLUMN {col} {decl}")
         load_reference_data(con)
