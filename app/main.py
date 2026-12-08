@@ -964,14 +964,25 @@ def _cabe_no_bolso(recs, st):
         s = dict(r)
         s["cabe_texto"] = ("Com a sua entrada, ele sai à vista — sem parcela." if r["prazo_cabe"] == 0
                            else f"Cabe no seu limite: {r['prazo_cabe']}x de {pricing._brl(r.get('parc_prazo_cabe'))}.")
+        # Round 21, item B — the card must display the fit the ADMISSION
+        # used. Admission waives the body-type cut (_fit_sem_tipo >= 50)
+        # because being of another type is this section's premise; the card,
+        # though, displayed the raw score WITH that cut (Rafael's Onix Plus
+        # LT: 35, "Pouco indicado para você") while the section said the car
+        # combines with his profile — the two contradicted each other on the
+        # same screen. Display-only fields: the rec's score, fit_label,
+        # admission and the ranking are untouched.
+        s["nota_exibida"] = _fit_sem_tipo(r)
+        s["fit_exibido"] = pricing.fit_label(s["nota_exibida"])
         sugs.append(s)
         if len(sugs) == 3:
             break
     if not sugs:
         return None
     return {"texto": (f"Poucos carros do tipo que você pediu cabem na sua parcela de {pricing._brl(parc_max)}. "
-                      f"Estes são de outros tipos, mas cabem no seu bolso — a nota deles conta o tipo "
-                      f"diferente do que você pediu; no resto, combinam com o seu perfil:"),
+                      f"Estes são de outros tipos, mas cabem no seu bolso — a nota deles já desconsidera "
+                      f"o tipo diferente do que você pediu (é por isso que estão aqui); no resto, "
+                      f"combinam com o seu perfil:"),
             "sugestoes": sugs}
 
 

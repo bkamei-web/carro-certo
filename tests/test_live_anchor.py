@@ -62,6 +62,17 @@ def _simulate_live(slug, car=_DEFAULT_CAR, sem_preferencia=False):
     return json.loads(cp.stdout)
 
 
+def _post_live(state):
+    """POST one raw state to production with curl; return the parsed JSON."""
+    cp = subprocess.run(
+        ["curl", "-s", "-m", "180", "--retry", "2", "-X", "POST",
+         PROD_URL + "/api/simulate", "-H", "Content-Type: application/json",
+         "--data", json.dumps(state)],
+        capture_output=True, text=True, timeout=200)
+    assert cp.returncode == 0, (cp.returncode, cp.stderr[:500])
+    return json.loads(cp.stdout)
+
+
 def test_live_joao_anchor_is_entry_hilux_sr():
     """Round 18, item 2: João's live anchor is the Hilux SR (the entry
     version he would buy), not the SRV that scores 1 point higher.
@@ -232,3 +243,46 @@ def test_live_chevrolet_mais_proxima_so_via_google():
     if not mp["sem_dados"]:
         assert mp["fonte"] == "Google", mp
         assert mp["distancia_km"] is not None and mp["loja"], mp
+
+
+def test_live_preferencia_dolphin_mini_sem_recarga_em_casa():
+    """Round 21, preference reinforcement — Breno's own online test: he
+    declared the Dolphin Mini GS as his preference (p.preferencia) with NO
+    home charging (recarga=false) and no fuel demand (comb="indif"). The car
+    eats the −14 no-charging cut and lands deep in the ranking (#48 in the
+    2026-12-07 production probe), yet the anchor must still be the Dolphin
+    Mini GS: a declared preference comes via the preference, not via the
+    ranking. In Breno's session the preference never reached the payload —
+    his pre-round-19 saved state (carrocerto.v5); the page now starts blank
+    on carrocerto.v6, the preference survives every state path, and pickTop
+    force-includes it among the visible cards (page behaviour, covered
+    locally in tests/test_preference_state.py — this suite is API-level).
+    The payload mirrors what the current client sends (backend-defaulted
+    finance/cost keys omitted, exactly like payloadState())."""
+    state = {
+        "p": {"comprador": "pf", "regime": "simples", "vd": None,
+              "cidade": "Nova Lima", "uf": "MG", "reg": "capital", "uso": "misto",
+              "kmMes": 1200, "pessoas": 4, "sete_lugares": False, "pcd": False,
+              "corp": ["suv", "hatch"], "cambio": "auto", "comb": "indif",
+              "recarga": False,
+              "pr": {"economia": 4, "seguranca": 4, "espaco": 3, "tecnologia": 2,
+                     "desempenho": 1, "revenda": 3, "avaliacoes": 3},
+              "orc": 250000, "parcMax": 5000, "renda": 15000, "cash": 30000,
+              "idade": 38, "garagem": True, "app": False, "bonus": None,
+              "bom_motorista_anos": None, "nfg_notas": None,
+              "preferencia": "byd-dolphinmini-gs"},
+        "car": None,
+        "u": {"tem": False, "saldo": None, "oferta": None, "debitos": 0},
+        "f": {"desc": None},
+        "c": {},
+        "q": None, "comparar": []}
+    r = _post_live(state)
+    a = r["ancora"]
+    assert a is not None and a["id"] == "byd-dolphinmini-gs", a and a.get("id")
+    assert "declarou no seu perfil" in a["motivo"], a["motivo"]
+    ids = [x["id"] for x in r["recs"]]
+    pos = ids.index("byd-dolphinmini-gs")
+    assert pos >= 10, pos  # deep in the ranking: the anchor fired anyway
+    rec = r["recs"][pos]
+    adjs = (rec.get("explain") or {}).get("adjustments") or []
+    assert any(x["pontos"] == -14 and "tomada" in (x["motivo"] or "") for x in adjs), adjs

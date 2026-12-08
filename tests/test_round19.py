@@ -72,6 +72,28 @@ def test_cabe_dispara_para_rafael_com_sugestoes_que_cabem():
         assert "Cabe no seu limite" in s["cabe_texto"]
 
 
+def test_cabe_sugestao_exibe_a_nota_da_admissao():
+    """Round 21, item B — Rafael's live Onix Plus LT scored 35 WITH the
+    body-type cut and was admitted at 58 WITHOUT it (the round-20 floor),
+    yet its card showed 35 / "Pouco indicado para você" — the label the
+    floor exists to keep out of this section. The suggestion now carries
+    display-only fields on the admission basis; the rec's own score and
+    fit_label do not move."""
+    recs = _rafael_recs()
+    sug = recs[3]  # gm-onixplus-lt, the sedan suggestion
+    sug["score"] = 35
+    sug["fit_label"] = "Pouco indicado para você"
+    sug["explain"] = {"adjustments": [
+        {"pontos": -23, "motivo": "É sedã, fora dos tipos que você pediu (hatch, SUV compacto)"},
+        {"pontos": -5, "motivo": "outro corte qualquer"}]}
+    cb = _cabe_no_bolso(recs, st())
+    assert cb
+    s = next(x for x in cb["sugestoes"] if x["id"] == "gm-onixplus-lt")
+    assert s["nota_exibida"] == 58 and s["fit_exibido"] == "Combina em parte"
+    assert s["score"] == 35 and s["fit_label"] == "Pouco indicado para você"  # untouched
+    assert "já desconsidera" in cb["texto"]  # the section text matches the card
+
+
 def test_cabe_nao_dispara_quando_o_podio_cabe():
     recs = _rafael_recs()
     recs[1] = rec("gm-tracker-base", "Chevrolet", "Tracker", "suv", 60)  # now 3 of 3 fit
