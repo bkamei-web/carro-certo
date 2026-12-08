@@ -25,9 +25,15 @@ What counts as what (Brazilian dealer-ad Portuguese):
   occurrence of it becomes a price (title says "R$ 13.000 OFF", body
   says "R$ 13.000 de desconto" — a discount in both places).
 - provavel_usado flags ads that most likely sell a used car or an
-  auction lot (seminovo, leilão, lance, repasse, model year ≤ 2024):
-  their prices are real but are NOT new-car prices, and the divergence
-  report keeps them out of the list-price comparison.
+  auction lot (seminovo, leilão, lance, repasse, model year well behind
+  the current one, "única unidade", an odometer reading, "abaixo da
+  FIPE", "consórcio contemplado"): their prices are real but are NOT
+  new-car prices, and the divergence report keeps them out of the
+  list-price comparison.
+- canal_direto flags the direct-sale channel (venda direta, frotista,
+  produtor rural, CNPJ conditions, a PcD price announced as THE price):
+  a legitimate channel, but not a retail-PF offer — round 24 stores it
+  and keeps it out of the PF offer display.
 - Conditions: taxa_zero ("taxa zero", "taxa 0%", "0% a.m.", "juros
   zero", "sem juros"), ipva_gratis and emplac_gratis (the word IPVA /
   emplacamento near grátis, gratuito, isento, pago, por nossa conta...).
@@ -140,6 +146,7 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
         "preco_confianca": None,
         "valores_extraidos": [],
         "provavel_usado": False,
+        "canal_direto": False,
     }
     if not text:
         return out
@@ -264,28 +271,69 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
         out["preco_confianca"] = "baixa"
     out["valores_extraidos"] = sorted(set(out["valores_extraidos"]))
     out["provavel_usado"] = _provavel_usado(text)
+    out["canal_direto"] = _canal_direto(text)
     return out
 
 
 _USED_SIGNALS = ("seminovo", "leilao", "repasse", "unico dono",
-                 "km rodados", "periciado")
-_OLD_YEAR = re.compile(r"\b(199\d|20[01]\d|202[0-4])\b")
+                 "km rodados", "km rodado", "periciado", "unica unidade",
+                 "abaixo da fipe", "consorcio contemplado")
+# An odometer reading in dealer-ad shape: thousands-grouped ("12.000 km")
+# or spelled out ("45 mil km"). A bare "450 km" is an EV's range, not an
+# odometer, and "0 km"/"zero km" is the new-car claim itself — neither
+# matches these patterns.
+_KM_READING = re.compile(r"\b\d{1,3}\.\d{3}\s*km\b|\b\d+\s*mil\s*km\b")
 
 
 def _provavel_usado(text: str) -> bool:
     """True when the ad most likely sells a USED car (or an auction lot),
     not the 0km car the app prices: 'seminovo', 'leilão', 'lance',
-    'repasse', or a model year up to 2024 in the text. The price in such
-    an ad is real, but it is not a new-car price and must not be compared
-    with the catalog's list prices. 'Peugeot 2008' is a model name, not
-    a year — it is masked before the year scan. A plain 'seu usado'
-    (trade-in talk in new-car ads) is NOT a signal."""
+    'repasse', 'única unidade', an odometer reading, 'abaixo da FIPE',
+    'consórcio contemplado', or a stale model year in the text. The
+    price in such an ad is real, but it is not a new-car price and must
+    not be compared with the catalog's list prices. 'Peugeot 2008' is a
+    model name, not a year — it is masked before the year scan. A plain
+    'seu usado' (trade-in talk in new-car ads) is NOT a signal."""
     if any(w in text for w in _USED_SIGNALS):
         return True
     if re.search(r"\blance\b", text) or "carro usado" in text \
             or "veiculo usado" in text:
         return True
-    return bool(_OLD_YEAR.search(text.replace("peugeot 2008", "peugeot")))
+    if _KM_READING.search(text):
+        return True
+    # Stale model year: at least two behind the current one. The cutoff
+    # is current-2, not current-1 (round 24, A4): in December a dealer
+    # legitimately advertises last-model-year 0km stock ("2025 0km"),
+    # so a -1 cutoff would flag the year-end stock the app itself
+    # prices; a year two or more behind in a "new car" ad is a used car.
+    from datetime import date
+    year_max = date.today().year - 2
+    masked = text.replace("peugeot 2008", "peugeot")
+    return any(int(y) <= year_max
+               for y in re.findall(r"\b(19\d{2}|20\d{2})\b", masked))
+
+
+# ---------- direct-sale channel (canal_direto) ----------
+#
+# Venda direta is a legitimate channel with its own (lower) prices —
+# frotista, produtor rural, CNPJ conditions, PcD prices. Those prices
+# are not retail-PF offers: a PF buyer walking into the store does not
+# get them, so round 24 tags the ad and the qualification keeps it out
+# of the PF display. A plain "temos condições PcD" mention does NOT
+# flag: only a PcD price announced as the price ("preço PcD", "com
+# isenção de IPI") does — the retail price next to it stays retail.
+
+_DIRETO_SIGNALS = ("venda direta", "frotista", "produtor rural", "cnpj")
+_DIRETO_PCD = ("preco pcd", "valor pcd", "com isencao de ipi",
+               "isencao de ipi e icms", "pcd a partir de")
+
+
+def _canal_direto(text: str) -> bool:
+    """True when the ad sells through the direct-sale channel (see the
+    note above), not retail PF."""
+    if any(w in text for w in _DIRETO_SIGNALS):
+        return True
+    return any(w in text for w in _DIRETO_PCD)
 
 
 # ---------- location inference (local_inferido) ----------

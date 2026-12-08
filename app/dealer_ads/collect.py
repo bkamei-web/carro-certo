@@ -129,7 +129,7 @@ def attribute_row(row: dict, brand: str, model: str,
 _OFFER_COLUMNS = ("preco_anunciado", "preco_de", "parcela_anunciada",
                   "prazo_parcelas", "taxa_zero", "bonus_rs", "ipva_gratis",
                   "emplac_gratis", "preco_confianca", "valores_extraidos",
-                  "local_inferido", "provavel_usado")
+                  "local_inferido", "provavel_usado", "canal_direto")
 
 
 def _attribution_confirmed(row: dict, brand: str, model: str,
@@ -170,6 +170,7 @@ def annotate_offer(row: dict, brand: str, model: str,
         "local_inferido": offers_mod.infer_local(
             row.get("page_name"), row.get("ad_text"), row.get("title")),
         "provavel_usado": 1 if o["provavel_usado"] else 0,
+        "canal_direto": 1 if o["canal_direto"] else 0,
     }
 
 
@@ -191,7 +192,7 @@ def reextract_all(con) -> dict:
             """UPDATE dealer_ads SET preco_anunciado=?, preco_de=?, parcela_anunciada=?,
                  prazo_parcelas=?, taxa_zero=?, bonus_rs=?, ipva_gratis=?,
                  emplac_gratis=?, preco_confianca=?, valores_extraidos=?,
-                 local_inferido=?, provavel_usado=?
+                 local_inferido=?, provavel_usado=?, canal_direto=?
                WHERE source=? AND ad_archive_id=? AND query=?""",
             (*_offer_values(offer), r["source"], r["ad_archive_id"], r["query"]))
         if offer["preco_anunciado"] is not None:
@@ -201,8 +202,14 @@ def reextract_all(con) -> dict:
         if offer["taxa_zero"] or offer["bonus_rs"] is not None \
                 or offer["ipva_gratis"] or offer["emplac_gratis"]:
             com_condicoes += 1
-    return {"processed": len(rows), "com_preco": com_preco,
-            "com_parcela": com_parcela, "com_condicoes": com_condicoes}
+    out = {"processed": len(rows), "com_preco": com_preco,
+           "com_parcela": com_parcela, "com_condicoes": com_condicoes}
+    # Round 24 (C1): the qualified-offers registry is recomputed from the
+    # fresh extraction, so the admin backfill refreshes what /api/simulate
+    # displays without waiting for the next sweep.
+    from . import qualify as qualify_mod
+    out["qualificacao"] = qualify_mod.qualify_all(con)
+    return out
 
 
 def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
@@ -228,8 +235,9 @@ def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
                  first_seen, last_seen, raw_json,
                  preco_anunciado, preco_de, parcela_anunciada, prazo_parcelas,
                  taxa_zero, bonus_rs, ipva_gratis, emplac_gratis,
-                 preco_confianca, valores_extraidos, local_inferido, provavel_usado)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 preco_confianca, valores_extraidos, local_inferido, provavel_usado,
+                 canal_direto)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(source, ad_archive_id, query) DO UPDATE SET
                  platform=excluded.platform, page_name=excluded.page_name,
                  page_id=excluded.page_id, ad_text=excluded.ad_text, title=excluded.title,
@@ -246,7 +254,8 @@ def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
                  preco_confianca=excluded.preco_confianca,
                  valores_extraidos=excluded.valores_extraidos,
                  local_inferido=excluded.local_inferido,
-                 provavel_usado=excluded.provavel_usado""",
+                 provavel_usado=excluded.provavel_usado,
+                 canal_direto=excluded.canal_direto""",
             (r["source"], r["ad_archive_id"], query, brand, model, r["platform"],
              r["page_name"], r["page_id"], r["ad_text"], r["title"], r["cta_text"],
              r["link_url"], r["ad_library_url"], r["creative_type"], r["media_urls"],
@@ -357,6 +366,16 @@ def collect_once(queries: list[dict] | None = None, max_ads: int | None = None,
         if run_id is not None:
             with db.session() as con:
                 _update_run(con, run_id, stats, status, error, finished=True)
+    if not dry_run and stats["queries"]:
+        # Round 24 (C1): every finished sweep recomputes the qualified
+        # offers registry from the fresh base. A qualification failure
+        # must not fail the sweep — the ads are already stored.
+        try:
+            from . import qualify as qualify_mod
+            with db.session() as con:
+                qualify_mod.qualify_all(con)
+        except Exception:
+            log.exception("dealer ads: offer qualification failed")
     out = {"run_id": run_id, "status": status, **stats}
     if failed:
         out["failed_queries"] = failed
@@ -387,10 +406,19 @@ def summary(con, brand: str | None = None, model: str | None = None,
                preco_anunciado, preco_de, parcela_anunciada, prazo_parcelas,
                taxa_zero, bonus_rs, ipva_gratis, emplac_gratis,
                preco_confianca, valores_extraidos, local_inferido,
-               provavel_usado FROM dealer_ads {clause}
+               provavel_usado, canal_direto FROM dealer_ads {clause}
                ORDER BY last_seen DESC, started_on DESC LIMIT ?""", [*args, limit])]
     last_run = con.execute(
         "SELECT id, started_at, finished_at, ads_seen, ads_new, queries, status, error "
         "FROM dealer_ad_runs ORDER BY id DESC LIMIT 1").fetchone()
-    return {"by_model": by_model, "ads": recent,
-            "last_run": dict(last_run) if last_run else None}
+    out = {"by_model": by_model, "ads": recent,
+           "last_run": dict(last_run) if last_run else None}
+    # Round 24 (C2): the qualified offers registry + the quarantine counts
+    # by reason, so what was excluded — and why — is auditable here.
+    from . import qualify as qualify_mod
+    out["ofertas"] = qualify_mod.registry_rows(con)
+    out["quarentena"] = qualify_mod.quarantine_counts(con)
+    fresh, sweep_at = qualify_mod.sweep_freshness(con)
+    out["ofertas_frescas"] = fresh
+    out["varredura_em"] = sweep_at
+    return out

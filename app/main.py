@@ -1003,6 +1003,211 @@ def _cabe_no_bolso(recs, st):
             "sugestoes": sugs}
 
 
+# ---------- round 24: qualified dealer offers (display only) ----------
+#
+# The offers block reads the precomputed registry (app/dealer_ads/
+# qualify.py) and renders it three ways: a badge per car (B1), the plan
+# car's offer detail (B2) and the "pode te fazer mudar" suggestions
+# (B3). INTEGRITY RULE (Breno's spec): an advertised price is publicity,
+# not a guaranteed price — this block is computed AFTER the ranking,
+# the anchor and the plan, reads none of their inputs back, and changes
+# no score, order, anchor or valuation. When the newest sweep is older
+# than 21 days (C3) or nothing qualified, the block is None.
+
+def _oferta_condicoes(e) -> dict:
+    """The displayable conditions of one registry row: each condition
+    needs its own >= 2 advertisers (A6/B5). Bonus is shown as the value
+    it is; IPVA/registration are perks, never converted into price."""
+    from .dealer_ads import qualify
+    c = {}
+    if (e["taxa_zero_lojas"] or 0) >= qualify.COND_MIN:
+        c["taxa_zero"] = {"lojas": e["taxa_zero_lojas"]}
+    if (e["bonus_lojas"] or 0) >= qualify.COND_MIN and e["bonus_rs"]:
+        c["bonus"] = {"valor": e["bonus_rs"], "lojas": e["bonus_lojas"]}
+    if (e["ipva_gratis_lojas"] or 0) >= qualify.COND_MIN:
+        c["ipva_gratis"] = {"lojas": e["ipva_gratis_lojas"]}
+    if (e["emplac_gratis_lojas"] or 0) >= qualify.COND_MIN:
+        c["emplac_gratis"] = {"lojas": e["emplac_gratis_lojas"]}
+    return c
+
+
+def _anunciante_proxima(e, st):
+    """The closest announcing advertiser of the plan car's model, when
+    its inferred city supports the distance math (B2): both the buyer's
+    city and the advertiser's inferred 'Cidade/UF' must geocode in
+    data/municipios_coord.csv (the nearest-dealership base). Otherwise
+    None and the block shows only the UFs — an inferred location is
+    never stretched into a distance it cannot support."""
+    from . import extras
+    p = st["p"]
+    cidade, uf = p.get("cidade"), (p.get("uf") or "").upper()
+    if not cidade or not uf:
+        return None
+    coords = extras._municipios_coord()
+    origin = coords.get((uf, extras._plain(cidade)))
+    if not origin:
+        return None
+    best = None
+    for a in e["anunciantes"]:
+        local = a.get("local") or ""
+        if "/" not in local:
+            continue
+        city, auf = local.rsplit("/", 1)
+        dest = coords.get((auf.strip().upper(), extras._plain(city)))
+        if not dest:
+            continue
+        km = extras._km(origin, dest)
+        if best is None or km < best["km"]:
+            best = {"pagina": a.get("pagina"), "local": local, "km": round(km)}
+    return best
+
+
+def _ofertas_display(recs, ancora, car, st, fo, chosen):
+    from .dealer_ads import qualify
+    try:
+        with db.session() as con:
+            fresh, sweep_iso = qualify.sweep_freshness(con)
+            reg = qualify.load_registry(con) if fresh else {}
+    except Exception:
+        return None
+    if not reg:
+        return None
+    p = st["p"]
+    coletado = (sweep_iso or "")[:10]
+
+    # B1 — badge data per car id (ranking cards + anchor card), only for
+    # a qualified price BELOW the model's cheapest list price.
+    por_carro = {}
+    for r in list(recs) + ([ancora] if ancora else []):
+        e = reg.get((r["brand"], r["model"]))
+        if not e or not e["preco_oferta"] or not (e["desconto_pct"] or 0) > 0:
+            continue
+        pct = f"{e['desconto_pct']:g}".replace(".", ",")
+        por_carro[r["id"]] = {
+            "preco": e["preco_oferta"], "tabela": e["tabela_min"],
+            "desconto_pct": e["desconto_pct"],
+            "n_concessionarias": e["n_anunciantes"],
+            "selo": (f"Anunciado a partir de {pricing._brl(e['preco_oferta'])} "
+                     f"(−{pct}% da tabela) · {e['n_anunciantes']} concessionárias")}
+
+    # B2 — the plan car's offer detail (strengthen the choice).
+    plano = None
+    e = reg.get((car["brand"], car["model"]))
+    if e and (e["preco_oferta"] or _oferta_condicoes(e)):
+        plano = {"preco": e["preco_oferta"], "tabela": e["tabela_min"],
+                 "desconto_pct": e["desconto_pct"],
+                 "n_concessionarias": e["n_anunciantes"], "ufs": e["ufs"],
+                 "condicoes": _oferta_condicoes(e),
+                 "anuncio": {"url": e["anuncio_url"], "pagina": e["anuncio_pagina"],
+                             "local": e["anuncio_local"]},
+                 "coletado_em": coletado}
+        if "taxa_zero" in plano["condicoes"]:
+            # The plan car's own CDC loan, repriced at 0%: same financed
+            # base, same term, same fees — only the rate changes.
+            cdc = next((o for o in fo["options"] if o["id"] == "cdc" and o.get("loan")), None)
+            if cdc:
+                l0 = pricing.loan(cdc["loan"]["base"], 0.0, cdc["loan"]["n"],
+                                  st["f"]["tarifas"])
+                if l0 and l0["parc"] < cdc["parc"] - 1:
+                    plano["parcela_taxa_zero"] = {
+                        "de": round(cdc["parc"]), "para": round(l0["parc"]),
+                        "prazo": cdc["loan"]["n"],
+                        "lojas": plano["condicoes"]["taxa_zero"]["lojas"]}
+        prox = _anunciante_proxima(e, st)
+        if prox:
+            plano["anunciante_proxima"] = prox
+
+    # B3 — "Oferta que pode te fazer mudar": at most 2 cars already in
+    # the buyer's result set whose qualified offer (price, or taxa zero)
+    # cuts the installment by >= R$ 150/month or >= 8% vs the plan car's
+    # current installment. Hard requirements are the buyer's own, held
+    # exactly as in _cabe_no_bolso (seats, 7 seats, fuel, PcD, gearbox,
+    # work-pickup, no fleet versions for retail) — checked on the
+    # cheapest version of each model, the one the "a partir de" price
+    # buys. The representative is display data; ranking is untouched.
+    troca = []
+    baseline = chosen["parc"] if chosen.get("n") else 0
+    if baseline > 0:
+        f = st["f"]
+        n = int(f["prazo"] or 48)
+        taxa = (f["taxa"] or 0) / 100
+        E, emp, fees = fo["E"], fo["emplacamento"], f["tarifas"]
+        comb = p.get("comb") or "indif"
+        fuel_ok = {"diesel": lambda r: r.get("fuel") == "diesel",
+                   "flex": lambda r: r.get("fuel") == "ice" and "flex" in (r.get("fuel_label") or "").lower()
+                   and "só etanol" not in (r.get("version") or "").lower(),
+                   "eletrificado": lambda r: r.get("fuel") in ("hev", "phev", "ev")}.get(comb)
+        pessoas = p.get("pessoas") or 0
+        work_pickup = (pricing.venda_direta(st) or p.get("uso") == "terra") \
+            and any(b in ("picape", "picapem") for b in (p.get("corp") or []))
+        by_model: dict[tuple[str, str], list] = {}
+        for r in recs:
+            by_model.setdefault((r["brand"], r["model"]), []).append(r)
+        items = []
+        for (brand, model), rs in by_model.items():
+            if (brand, model) == (car["brand"], car["model"]):
+                continue
+            e = reg.get((brand, model))
+            if not e:
+                continue
+            tz = "taxa_zero" in _oferta_condicoes(e)
+            if not e["preco_oferta"] and not tz:
+                continue
+            rep = min(rs, key=lambda r: r["price"])
+            if (rep.get("seats") or 0) < pessoas:
+                continue
+            if p.get("sete_lugares") and (rep.get("seats") or 0) < 7:
+                continue
+            if fuel_ok and not fuel_ok(rep):
+                continue
+            if p.get("pcd") and not (rep.get("pcd") or {}).get("elegivel"):
+                continue
+            if p.get("cambio") == "auto" and rep.get("trans") == "manual":
+                continue
+            if p.get("cambio") == "manual" and rep.get("trans") == "auto":
+                continue
+            if work_pickup and rep["body"] not in ("picape", "picapem"):
+                continue
+            if not p.get("pcd") and pricing._is_fleet_version(pricing.car_by_id(rep["id"])):
+                continue
+            base = (e["preco_oferta"] or rep["price"]) + emp - E
+            if base <= 0:
+                parc = 0.0
+            else:
+                l = pricing.loan(base, 0.0 if tz else taxa, n, fees)
+                if not l:
+                    continue
+                parc = l["parc"]
+            economia = baseline - parc
+            if not (economia >= 150 or (parc > 0 and parc <= baseline * 0.92)):
+                continue
+            na_regiao = (p.get("uf") or "").upper() in (e["ufs"] or [])
+            onde = (f"em {', '.join(e['ufs'])}" if e["ufs"] else "no país")
+            if e["preco_oferta"]:
+                texto = (f"Anunciado a partir de {pricing._brl(e['preco_oferta'])} "
+                         f"({onde}); com a sua entrada em {n}x, a parcela cai de "
+                         f"{pricing._brl(baseline)} para {pricing._brl(parc)}.")
+            else:
+                texto = (f"Taxa zero anunciada em {e['taxa_zero_lojas']} lojas "
+                         f"({onde}); com a sua entrada em {n}x, a parcela cai de "
+                         f"{pricing._brl(baseline)} para {pricing._brl(parc)}.")
+            items.append({
+                "id": rep["id"], "brand": brand, "model": model,
+                "version": rep["version"], "preco_oferta": e["preco_oferta"],
+                "taxa_zero": tz, "parcela_oferta": round(parc),
+                "parcela_atual": round(baseline), "economia_mes": round(economia),
+                "na_sua_regiao": na_regiao, "ufs": e["ufs"],
+                "n_concessionarias": e["n_anunciantes"],
+                "anuncio_url": e["anuncio_url"], "texto": texto})
+        items.sort(key=lambda t: (not t["na_sua_regiao"], -t["economia_mes"]))
+        troca = items[:2]
+
+    if not por_carro and plano is None and not troca:
+        return None
+    return {"coletado_em": coletado, "por_carro": por_carro,
+            "plano": plano, "troca": troca}
+
+
 # Round 23 (F1): /api/simulate validated only the "u" block (via
 # _used_from_state); p/f/c were merged raw, so a numeric string ("15000"),
 # an explicit null in a defaulted field, an off-catalog body type or a
@@ -1260,10 +1465,14 @@ def simulate(state: dict):
     if ancora:
         _places_brands.add(ancora["brand"])
     rede = _rede(st, _places_brands)
+    # Round 24 — qualified dealer offers: computed last, from the
+    # precomputed registry only; display data that changes nothing above.
+    ofertas = _ofertas_display(recs, ancora, car, st, fo, chosen)
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
         "ancora": ancora, "alternativas": alternativas,
+        "ofertas": ofertas,
         "faixa_orcamento": faixa_orcamento, "cabe_no_bolso": cabe_no_bolso,
         "prazo_primeiro": prazo_primeiro, "comfort": comfort,
         "frete": pricing.freight_estimate(car, st),

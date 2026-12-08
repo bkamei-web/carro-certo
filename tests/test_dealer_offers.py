@@ -355,7 +355,12 @@ def test_reextract_all_backfills_and_is_idempotent():
                     "preco_confianca=NULL, valores_extraidos=NULL")
     with db.session() as con:
         counts = dealer_collect.reextract_all(con)
-    assert counts == {"processed": 3, "com_preco": 1, "com_parcela": 0, "com_condicoes": 1}
+    # Round 24 (C1): the backfill also recomputes the qualified-offers
+    # registry, reported under "qualificacao"; the extraction counts
+    # themselves are unchanged.
+    assert {k: counts[k] for k in ("processed", "com_preco", "com_parcela", "com_condicoes")} == \
+        {"processed": 3, "com_preco": 1, "com_parcela": 0, "com_condicoes": 1}
+    assert "qualificacao" in counts
     with db.session() as con:
         counts2 = dealer_collect.reextract_all(con)
         r = dict(con.execute(
@@ -375,7 +380,10 @@ def test_extract_endpoint_backfills_and_requires_auth(client, monkeypatch):
         con.execute("UPDATE dealer_ads SET preco_anunciado=NULL, preco_confianca=NULL")
     r = client.post("/api/admin/dealer-ads/extract", headers={"X-Admin-Token": "test-token"})
     assert r.status_code == 200
-    assert r.json() == {"processed": 1, "com_preco": 1, "com_parcela": 0, "com_condicoes": 0}
+    # Round 24 (C1): the response also carries the qualification summary.
+    assert {k: r.json()[k] for k in ("processed", "com_preco", "com_parcela", "com_condicoes")} == \
+        {"processed": 1, "com_preco": 1, "com_parcela": 0, "com_condicoes": 0}
+    assert "qualificacao" in r.json()
     with db.session() as con:
         got = con.execute("SELECT preco_anunciado FROM dealer_ads "
                           "WHERE ad_archive_id='e1'").fetchone()[0]

@@ -263,9 +263,10 @@ if (EXEMPLO.car !== null || EXEMPLO.planoCar !== null) throw new Error('EXEMPLO 
 
 def test_page_buttons_and_score_scale():
     # only the two deliberate "Escolher" templates keep data-pick; every
-    # "Ver" button is data-view now
+    # "Ver" button is data-view now (round 24's "pode te fazer mudar"
+    # block added a sixth data-view; data-pick stays exactly 2)
     assert PAGE.count('data-pick=') == 2
-    assert PAGE.count('data-view=') == 5
+    assert PAGE.count('data-view=') == 6
     assert 'data-pick="${o.id}">Ver' not in PAGE
     assert 'data-pick="${alt.id}">Ver' not in PAGE
     assert 'data-pick="${d.carro.id}">Ver' not in PAGE

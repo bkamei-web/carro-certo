@@ -52,8 +52,30 @@ CREATE TABLE IF NOT EXISTS dealer_ads (
   prazo_parcelas INTEGER, taxa_zero INTEGER, bonus_rs REAL,
   ipva_gratis INTEGER, emplac_gratis INTEGER, preco_confianca TEXT,
   valores_extraidos TEXT, local_inferido TEXT, provavel_usado INTEGER,
+  canal_direto INTEGER,
   PRIMARY KEY (source, ad_archive_id, query));
 CREATE INDEX IF NOT EXISTS ix_dealer_ads_brand_model ON dealer_ads(brand, model, last_seen);
+-- Qualified dealer offers (round 24): one row per model whose announced
+-- prices/conditions passed the qualification (cluster of >= 3 advertisers
+-- within +-5%, sanity ceiling vs the model's cheapest list price, P25
+-- cross-check against the app's own 0km listings, 30-day recency, no
+-- probable-used / direct-sale ads). Precomputed at sweep end and by the
+-- admin extract endpoint; /api/simulate only READS this registry and
+-- never lets it touch score, order or anchor.
+CREATE TABLE IF NOT EXISTS dealer_offers (
+  brand TEXT NOT NULL, model TEXT NOT NULL,
+  preco_oferta REAL, n_anunciantes INTEGER DEFAULT 0, n_anuncios INTEGER DEFAULT 0,
+  tabela_min REAL, desconto_pct REAL, abaixo_p25 INTEGER DEFAULT 0,
+  ufs TEXT, anunciantes TEXT, anuncio_url TEXT, anuncio_pagina TEXT, anuncio_local TEXT,
+  taxa_zero_lojas INTEGER DEFAULT 0, bonus_rs REAL, bonus_lojas INTEGER DEFAULT 0,
+  ipva_gratis_lojas INTEGER DEFAULT 0, emplac_gratis_lojas INTEGER DEFAULT 0,
+  parcela_min REAL, varredura_em TEXT, calculado_em TEXT,
+  PRIMARY KEY (brand, model));
+-- Price-bearing ads excluded from the qualified registry, counted by
+-- reason (round 24, C2): usado, canal_direto, recencia, confianca_baixa,
+-- teto_sanidade, cruzamento_p25, sem_cluster, sem_tabela.
+CREATE TABLE IF NOT EXISTS dealer_offer_quarantine (
+  motivo TEXT PRIMARY KEY, anuncios INTEGER NOT NULL);
 -- Write counter for the valuation caches (round 23, F4): bumped by every
 -- write path that can change what the fitted/ratio/depreciation caches see
 -- (INSERT via ingest, DELETE via purge_synthetic, UPDATE via re-attribution),
@@ -166,7 +188,8 @@ def init_db():
                           ("taxa_zero", "INTEGER"), ("bonus_rs", "REAL"),
                           ("ipva_gratis", "INTEGER"), ("emplac_gratis", "INTEGER"),
                           ("preco_confianca", "TEXT"), ("valores_extraidos", "TEXT"),
-                          ("local_inferido", "TEXT"), ("provavel_usado", "INTEGER")]:
+                          ("local_inferido", "TEXT"), ("provavel_usado", "INTEGER"),
+                          ("canal_direto", "INTEGER")]:
             if dcols and col not in dcols:
                 con.execute(f"ALTER TABLE dealer_ads ADD COLUMN {col} {decl}")
         load_reference_data(con)
