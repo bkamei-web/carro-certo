@@ -722,6 +722,29 @@ def ann_pv(r, n):
     return n if r == 0 else (1 - (1 + r) ** -n) / r
 
 
+def entrada_sugerida(preco, parcela, n, taxa_pct):
+    """Round 22, item 4 — the down payment that makes `parcela` the monthly
+    installment for a car at `preco` over `n` months at `taxa_pct` %/month:
+    the price minus the present value of the installment stream, with the
+    same ann_pv factor fin_options uses to price a plan. It is the input-time
+    counterpart of destravar's extra-entrada math (same rate conventions:
+    rates.base_rate's reference rate, the buyer's term or the standard 48).
+    An estimate ("em torno de"), not a quote: the plan itself re-prices with
+    IOF, tarifas and the car's own captive/campaign rate. Returns None when
+    any input is missing or not positive; a negative result means the
+    installment alone more than covers the price (no down payment needed);
+    the result never exceeds the price itself."""
+    if not preco or not parcela or not n or taxa_pct is None:
+        return None
+    try:
+        preco, parcela, n, i = float(preco), float(parcela), int(n), float(taxa_pct) / 100
+    except (TypeError, ValueError):
+        return None
+    if preco <= 0 or parcela <= 0 or n <= 0 or i < 0:
+        return None
+    return min(preco, preco - parcela * ann_pv(i, n))
+
+
 def cdi_tax(st):
     """Tax on the return of money kept invested. A company in Lucro Real or Presumido pays IRPJ/CSLL (34%) on it, after
     PIS/Cofins on financial income (4.65%); an individual, MEI or Simples company pays the 15% income tax of long investments."""

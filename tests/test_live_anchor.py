@@ -286,3 +286,28 @@ def test_live_preferencia_dolphin_mini_sem_recarga_em_casa():
     rec = r["recs"][pos]
     adjs = (rec.get("explain") or {}).get("adjustments") or []
     assert any(x["pontos"] == -14 and "tomada" in (x["motivo"] or "") for x in adjs), adjs
+
+
+def test_live_plano_car_nao_ancora_mas_o_escolhido_sim():
+    """Round 22 — Breno's Kwid: on a blank form, an intermediate simulation
+    crowned the Kwid as "chosen" and the result opened with "Você escolheu
+    este carro." over a car he never picked. The fix splits the payload's
+    car (deliberate choice — the only anchor source) from planoCar (the car
+    whose plan is being viewed). Live: planoCar alone must detail the plan
+    for the Kwid WITHOUT the chosen anchor (Breno's own probe payload: the
+    anchor is the Dolphin Mini GS via the fuel signal), while the same
+    payload with car=kwid keeps the deliberate path byte-identical."""
+    prof = {"uf": "MG", "cidade": "Belo Horizonte", "orc": 200000, "pessoas": 4,
+            "comb": "eletrificado",
+            "pr": {"economia": 0, "seguranca": 4, "espaco": 0, "tecnologia": 0,
+                   "desempenho": 0, "revenda": 0, "avaliacoes": 0}}
+    base = {"p": prof, "u": {"tem": False}, "f": {}, "c": {}, "q": None, "comparar": []}
+    r = _post_live({**base, "car": None, "planoCar": "rn-kwid-techno"})
+    assert r["car"]["id"] == "rn-kwid-techno", r["car"]["id"]
+    assert r["state"]["car"] == "rn-kwid-techno"
+    anc = r.get("ancora") or {}
+    assert not (anc.get("id") == "rn-kwid-techno"
+                and any("Você escolheu" in m for m in anc.get("motivos") or [])), anc
+    r2 = _post_live({**base, "car": "rn-kwid-techno"})
+    assert r2["ancora"]["id"] == "rn-kwid-techno"
+    assert "Você escolheu este carro." in r2["ancora"]["motivos"]

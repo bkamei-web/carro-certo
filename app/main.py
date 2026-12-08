@@ -25,6 +25,10 @@ DEFAULT_STATE = {
           "orc": 150000, "parcMax": 3000, "renda": 15000, "cash": 30000, "idade": 38, "garagem": True, "app": False, "bonus": None,
           "bom_motorista_anos": None, "nfg_notas": None, "preferencia": None},
     "car": None,
+    # Round 22: the car whose plan the buyer is LOOKING at, without having
+    # chosen it. "Ver o X" sends planoCar; only the top-level "car" (a
+    # deliberate "Escolher" tap) feeds _anchor's "Você escolheu este carro.".
+    "planoCar": None,
     "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 65000, "estado": "bom", "dono": False, "rev": False,
           "hist": "nenhum", "saldo": 0, "oferta": 0, "canal": None},
     # None = use live data (Banco Central averages, active automaker campaign or captive bank rate); see rates.py
@@ -1021,7 +1025,13 @@ def simulate(state: dict):
     # the chosen car, the finance block and every note treat the promoted car
     # as #1 consistently. It fires only on a large tier gap (see _tier_promote).
     faixa_orcamento = _tier_promote(recs, st, state)
-    car = pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
+    # Round 22: the plan is detailed for the car the buyer is viewing
+    # (planoCar, set by "Ver o X") when there is one, else the deliberately
+    # chosen car ("car"), else the ranking's #1. Only "car" anchors (see
+    # _anchor below, which reads the raw request): viewing a car must never
+    # present it as chosen. With no planoCar in the request this line is
+    # exactly the pre-round-22 behavior.
+    car = pricing.car_by_id(st.get("planoCar")) or pricing.car_by_id(st["car"]) or pricing.car_by_id(recs[0]["id"])
     st["car"] = car["id"]
     st["_vd_car"] = car["id"]  # a direct-sale discount the company was quoted applies to this version only, never to the ranking
     f_user = copy.deepcopy(st["f"])
@@ -1416,6 +1426,23 @@ def _tco_for(c, st, f_user, trade_net):
     rates.apply_effective(s, c)
     return {"id": c["id"], "name": f"{c['brand']} {c['model']}", "version": c["version"], **pricing.tco(c, s, trade_net),
             "custo_ter_mes": pricing.own_cost_month(c, s), "preco": pricing.neg_price(c, s)}
+
+
+@app.get("/api/entrada-sugerida")
+def entrada_sugerida(preco: float | None = None, parcela: float | None = None,
+                     prazo: int | None = None):
+    """Round 22, item 4 — input-time down-payment suggestion for the wizard's
+    Orçamento step: the buyer typed the monthly amount (parcela máxima) but
+    not the entrada. The rate is the app's reference financing rate — the
+    same chain base_rate follows without a session (published 0 km retail
+    reference, else the Banco Central market average) — and the term is the
+    buyer's picked term or the standard 48. entrada is null when there is
+    no reference price or no monthly amount to work from: the page shows
+    no suggestion rather than inventing one."""
+    n = prazo if prazo and prazo > 0 else 48
+    taxa = rates.base_rate({"f": {}})
+    ent = pricing.entrada_sugerida(preco, parcela, n, taxa)
+    return {"entrada": ent, "preco": preco, "parcela": parcela, "prazo": n, "taxa": taxa}
 
 
 @app.get("/api/rates")
