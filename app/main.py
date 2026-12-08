@@ -1738,6 +1738,18 @@ def admin_dealer_ads(brand: str | None = None, model: str | None = None,
         return dealer_collect.summary(con, brand=brand, model=model, limit=limit)
 
 
+@app.post("/api/admin/dealer-ads/extract")
+def admin_dealer_ads_extract(x_admin_token: str = Header("")):
+    """(Re)runs the offer extraction (price + conditions read from each
+    ad's text, app/dealer_ads/offers.py) over every stored dealer ad and
+    returns the counts. Idempotent; this is the backfill that gives the
+    pre-extraction sweeps their offer fields. Needs CARROCERTO_ADMIN_TOKEN."""
+    _auth(x_admin_token)
+    from .dealer_ads import collect as dealer_collect
+    with db.session() as con:
+        return dealer_collect.reextract_all(con)
+
+
 @app.post("/api/admin/dealer-ads/collect")
 def admin_dealer_ads_collect(x_admin_token: str = Header("")):
     """Starts an Instagram dealer-ads sweep in the background (same job the

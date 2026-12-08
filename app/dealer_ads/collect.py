@@ -13,12 +13,14 @@ Needs APIFY_TOKEN in the environment (free Apify account).
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 
 from app import config, db
 from app.valuation.ingest import norm
 from . import apify as apify_mod
+from . import offers as offers_mod
 from .apify import ApifyClient, is_instagram, normalize_ad
 from .queries import DEFAULT_QUERIES
 
@@ -113,6 +115,95 @@ def attribute_row(row: dict, brand: str, model: str,
     return {**row, "brand": brand, "model": primary}
 
 
+# ---------- offer extraction (2026-12-08): price + conditions per ad ----------
+#
+# Every stored row also carries the offer read out of its own text by
+# offers.extract_offer: cash price, installment, taxa zero, bonus, free
+# IPVA / registration. The extraction only trusts a price at full
+# confidence when the ad's text confirms the model attribution — the
+# same primary-mention test attribute_row uses. An ad filed under
+# "Zeekr X" whose text sells the 7X (not a watchlist model) mentions
+# neither "X" as primary nor any sibling, so its R$ 378 mil is stored
+# flagged "baixa" instead of being read as the X's price.
+
+_OFFER_COLUMNS = ("preco_anunciado", "preco_de", "parcela_anunciada",
+                  "prazo_parcelas", "taxa_zero", "bonus_rs", "ipva_gratis",
+                  "emplac_gratis", "preco_confianca", "valores_extraidos",
+                  "local_inferido")
+
+
+def _attribution_confirmed(row: dict, brand: str, model: str,
+                           sibs: dict | None = None) -> bool:
+    """True when the ad's own text primarily mentions the attributed
+    model (title first, then body — same test as attribute_row)."""
+    rel = (sibs if sibs is not None else _SIBLINGS).get((brand, model), [])
+    text = " ".join(x for x in (row.get("title"), row.get("ad_text")) if x)
+    tokens = norm(text).split()
+    if not tokens:
+        return False
+    found = _first_mentions(tokens, [(model, _model_tokens(model))] + rel)
+    if not found:
+        return False
+    return min(found, key=lambda m: (found[m], -len(m))) == model
+
+
+def annotate_offer(row: dict, brand: str, model: str,
+                   sibs: dict | None = None) -> dict:
+    """The offer dict for one row, in DB shape (bools as 0/1, the raw
+    values list as JSON text)."""
+    o = offers_mod.extract_offer(
+        row.get("ad_text"), row.get("title"), row.get("cta_text"),
+        attribution_ok=_attribution_confirmed(row, brand, model, sibs))
+    return {
+        "preco_anunciado": o["preco_anunciado"],
+        "preco_de": o["preco_de"],
+        "parcela_anunciada": o["parcela_anunciada"],
+        "prazo_parcelas": o["prazo_parcelas"],
+        "taxa_zero": 1 if o["taxa_zero"] else 0,
+        "bonus_rs": o["bonus_rs"],
+        "ipva_gratis": 1 if o["ipva_gratis"] else 0,
+        "emplac_gratis": 1 if o["emplac_gratis"] else 0,
+        "preco_confianca": o["preco_confianca"],
+        "valores_extraidos": json.dumps(o["valores_extraidos"], ensure_ascii=False),
+        # Inferred (never verified) dealer location, from the page name
+        # or the ad text — see offers.infer_local.
+        "local_inferido": offers_mod.infer_local(
+            row.get("page_name"), row.get("ad_text"), row.get("title")),
+    }
+
+
+def _offer_values(offer: dict) -> tuple:
+    return tuple(offer[c] for c in _OFFER_COLUMNS)
+
+
+def reextract_all(con) -> dict:
+    """(Re)run the offer extraction over every stored ad. Idempotent:
+    the same text always produces the same fields. Returns the counts
+    the admin endpoint reports."""
+    rows = [dict(r) for r in con.execute(
+        "SELECT source, ad_archive_id, query, brand, model, ad_text, title, cta_text, "
+        "page_name FROM dealer_ads")]
+    com_preco = com_condicoes = com_parcela = 0
+    for r in rows:
+        offer = annotate_offer(r, r["brand"], r["model"])
+        con.execute(
+            """UPDATE dealer_ads SET preco_anunciado=?, preco_de=?, parcela_anunciada=?,
+                 prazo_parcelas=?, taxa_zero=?, bonus_rs=?, ipva_gratis=?,
+                 emplac_gratis=?, preco_confianca=?, valores_extraidos=?,
+                 local_inferido=?
+               WHERE source=? AND ad_archive_id=? AND query=?""",
+            (*_offer_values(offer), r["source"], r["ad_archive_id"], r["query"]))
+        if offer["preco_anunciado"] is not None:
+            com_preco += 1
+        if offer["parcela_anunciada"] is not None:
+            com_parcela += 1
+        if offer["taxa_zero"] or offer["bonus_rs"] is not None \
+                or offer["ipva_gratis"] or offer["emplac_gratis"]:
+            com_condicoes += 1
+    return {"processed": len(rows), "com_preco": com_preco,
+            "com_parcela": com_parcela, "com_condicoes": com_condicoes}
+
+
 def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
               now: str | None = None) -> tuple[int, int]:
     """Upsert normalized rows. Returns (new, updated).
@@ -128,12 +219,16 @@ def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
             "SELECT 1 FROM dealer_ads WHERE source=? AND ad_archive_id=? AND query=?",
             (r["source"], r["ad_archive_id"], query),
         ).fetchone()
+        offer = annotate_offer(r, brand, model)
         con.execute(
             """INSERT INTO dealer_ads (source, ad_archive_id, query, brand, model, platform,
                  page_name, page_id, ad_text, title, cta_text, link_url, ad_library_url,
                  creative_type, media_urls, started_on, ended_on, is_active,
-                 first_seen, last_seen, raw_json)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 first_seen, last_seen, raw_json,
+                 preco_anunciado, preco_de, parcela_anunciada, prazo_parcelas,
+                 taxa_zero, bonus_rs, ipva_gratis, emplac_gratis,
+                 preco_confianca, valores_extraidos, local_inferido)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(source, ad_archive_id, query) DO UPDATE SET
                  platform=excluded.platform, page_name=excluded.page_name,
                  page_id=excluded.page_id, ad_text=excluded.ad_text, title=excluded.title,
@@ -141,11 +236,20 @@ def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
                  ad_library_url=excluded.ad_library_url, creative_type=excluded.creative_type,
                  media_urls=excluded.media_urls, started_on=excluded.started_on,
                  ended_on=excluded.ended_on, is_active=excluded.is_active,
-                 last_seen=excluded.last_seen, raw_json=excluded.raw_json""",
+                 last_seen=excluded.last_seen, raw_json=excluded.raw_json,
+                 preco_anunciado=excluded.preco_anunciado, preco_de=excluded.preco_de,
+                 parcela_anunciada=excluded.parcela_anunciada,
+                 prazo_parcelas=excluded.prazo_parcelas, taxa_zero=excluded.taxa_zero,
+                 bonus_rs=excluded.bonus_rs, ipva_gratis=excluded.ipva_gratis,
+                 emplac_gratis=excluded.emplac_gratis,
+                 preco_confianca=excluded.preco_confianca,
+                 valores_extraidos=excluded.valores_extraidos,
+                 local_inferido=excluded.local_inferido""",
             (r["source"], r["ad_archive_id"], query, brand, model, r["platform"],
              r["page_name"], r["page_id"], r["ad_text"], r["title"], r["cta_text"],
              r["link_url"], r["ad_library_url"], r["creative_type"], r["media_urls"],
-             r["started_on"], r["ended_on"], r["is_active"], now, now, r["raw_json"]),
+             r["started_on"], r["ended_on"], r["is_active"], now, now, r["raw_json"],
+             *_offer_values(offer)),
         )
         if cur:
             updated += 1
@@ -277,7 +381,10 @@ def summary(con, brand: str | None = None, model: str | None = None,
     recent = [dict(r) for r in con.execute(
         f"""SELECT ad_archive_id, query, brand, model, platform, page_name, page_id,
                ad_text, title, cta_text, link_url, ad_library_url, creative_type,
-               started_on, is_active, first_seen, last_seen FROM dealer_ads {clause}
+               started_on, is_active, first_seen, last_seen,
+               preco_anunciado, preco_de, parcela_anunciada, prazo_parcelas,
+               taxa_zero, bonus_rs, ipva_gratis, emplac_gratis,
+               preco_confianca, valores_extraidos, local_inferido FROM dealer_ads {clause}
                ORDER BY last_seen DESC, started_on DESC LIMIT ?""", [*args, limit])]
     last_run = con.execute(
         "SELECT id, started_at, finished_at, ads_seen, ads_new, queries, status, error "

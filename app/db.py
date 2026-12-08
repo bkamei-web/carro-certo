@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS dealer_ads (
   link_url TEXT, ad_library_url TEXT, creative_type TEXT, media_urls TEXT,
   started_on TEXT, ended_on TEXT, is_active INTEGER DEFAULT 1,
   first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, raw_json TEXT,
+  preco_anunciado REAL, preco_de REAL, parcela_anunciada REAL,
+  prazo_parcelas INTEGER, taxa_zero INTEGER, bonus_rs REAL,
+  ipva_gratis INTEGER, emplac_gratis INTEGER, preco_confianca TEXT,
+  valores_extraidos TEXT, local_inferido TEXT,
   PRIMARY KEY (source, ad_archive_id, query));
 CREATE INDEX IF NOT EXISTS ix_dealer_ads_brand_model ON dealer_ads(brand, model, last_seen);
 -- Write counter for the valuation caches (round 23, F4): bumped by every
@@ -152,6 +156,19 @@ def init_db():
         lcols = [r[1] for r in con.execute("PRAGMA table_info(listings)")]
         if lcols and "condition" not in lcols:
             con.execute("ALTER TABLE listings ADD COLUMN condition TEXT")
+        # Offer extraction columns on dealer_ads (2026-12-08): the price /
+        # conditions read out of each ad's text by app/dealer_ads/offers.py.
+        # Additive and nullable: rows collected before the extraction keep
+        # NULLs until the backfill endpoint fills them.
+        dcols = [r[1] for r in con.execute("PRAGMA table_info(dealer_ads)")]
+        for col, decl in [("preco_anunciado", "REAL"), ("preco_de", "REAL"),
+                          ("parcela_anunciada", "REAL"), ("prazo_parcelas", "INTEGER"),
+                          ("taxa_zero", "INTEGER"), ("bonus_rs", "REAL"),
+                          ("ipva_gratis", "INTEGER"), ("emplac_gratis", "INTEGER"),
+                          ("preco_confianca", "TEXT"), ("valores_extraidos", "TEXT"),
+                          ("local_inferido", "TEXT")]:
+            if dcols and col not in dcols:
+                con.execute(f"ALTER TABLE dealer_ads ADD COLUMN {col} {decl}")
         load_reference_data(con)
         add_missing_families(con)
         n = con.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
