@@ -184,7 +184,7 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
         if span in claimed:
             occurrences.append(claimed[span][::-1])  # (value, role)
             continue
-        before = text[max(0, m.start() - 45):m.start()]
+        before = text[max(0, m.start() - 60):m.start()]
         after = text[m.end():m.end() + 30]
         if ("bonus" in before[-32:] or "bonus" in after[:18]
                 or "supervalorizacao" in before[-32:]
@@ -210,8 +210,13 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
             continue
         if ("entrada" in before[-25:] or "desconto" in before[-25:]
                 or "brinde" in before[-20:]
-                or "desconto" in after[:20] or "entrada" in after[:14]):
-            occurrences.append((v, "excluido"))  # entrada / desconto / brinde
+                or "desconto" in after[:20] or "entrada" in after[:14]
+                or re.match(r"\s*,?\s*off\b", after)
+                or ("motor" in before[-60:] and "peca" in text)):
+            # entrada / desconto / brinde; "R$ X OFF" is a discount amount
+            # (lead-gen teasers); a "motor" price in a parts ad ("garanta
+            # uma peça original") is an engine's price, not the car's.
+            occurrences.append((v, "excluido"))
             continue
         if re.search(r"por\s+(?:apenas\s+)?$", before[-14:]) or "a vista" in after[:16]:
             occurrences.append((v, "cash" if v >= _MIN_CASH else "outro"))

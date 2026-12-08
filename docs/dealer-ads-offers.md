@@ -35,6 +35,11 @@ o texto livre, sem nenhum campo de preço.
     "lance", "repasse" ou um ano de carro até 2024 ganha a marca — o
     preço é real, mas é de carro usado, e o relatório de divergências
     o mantém fora da comparação com a tabela de 0km (seção própria).
+  - E os dois últimos ruídos da base real: "R$ X OFF" de páginas de
+    captação de leads é valor de desconto, não preço; e preço de
+    **peça** ("Motor Firefly por R$ 11.990 — garanta uma peça
+    original", anúncio da área de peças de uma concessionária) não é
+    preço do carro.
   - **Guarda de ambiguidade (nunca chutar em silêncio):** mais de um
     preço à vista distinto sem resolução por de/por ou a-partir →
     `preco_anunciado` fica NULL, `preco_confianca="baixa"` e todos os

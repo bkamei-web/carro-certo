@@ -166,6 +166,26 @@ def test_new_car_ad_is_not_flagged_used():
     assert o["preco_anunciado"] == 149990.0
 
 
+def test_value_followed_by_off_is_a_discount_amount():
+    # Lead-gen teaser shape from the base: "com R$ 33.000,00 OFF".
+    o = extract_offer("Você quer ter acesso a essa oferta INCRÍVEL de Renault Boreal "
+                      "Evolution com R$ 33.000,00 OFF? Clique e cadastre-se!")
+    assert o["preco_anunciado"] is None
+    assert o["valores_extraidos"] == [33000.0]
+
+
+def test_engine_price_in_parts_ad_is_not_a_car_price():
+    o = extract_offer("Seu C3 precisa de um motor novo? Garanta uma peça original! "
+                      "Motor Firefly 3 Cilindros por R$ 11.990,00, com garantia de fábrica.")
+    assert o["preco_anunciado"] is None
+
+
+def test_engine_mention_in_car_ad_keeps_the_price():
+    o = extract_offer("Motor 1.0 Turbo e câmbio automático: seu Onix por apenas "
+                      "R$ 89.990. Venha conferir!")
+    assert o["preco_anunciado"] == 89990.0
+
+
 # ---------- extract_offer: installments ----------
 
 def test_parcela_only_ad_has_no_cash_price():
