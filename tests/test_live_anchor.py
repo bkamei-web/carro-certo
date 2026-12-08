@@ -383,3 +383,56 @@ def test_live_r23_valuation_validates_uf():
     status, _ = _curl_status("POST", "/api/used/valuation",
                              {"family_id": "gm-onix", "model_year": 2021, "km": 60000, "uf": "XX"})
     assert status == 422, status
+
+
+# ---------------------------------------------------------------------------
+# Round 24 — qualified dealer offers, live against the production
+# registry (recomputed from sweep run 2, 2026-12-08: 47 models, 25
+# with a corroborated price). Display-only: score/order/anchor
+# integrity against the pre-round baseline is proven by the deep-diff
+# gate in docs/rodada24.md; these tests pin the offer surface itself.
+# Numbers follow the current registry and move with the next sweep —
+# refresh them from GET /api/admin/dealer-ads when that lands.
+# ---------------------------------------------------------------------------
+
+BOREAL_GO = {"p": {"uf": "GO", "cidade": "Goiânia", "pessoas": 4, "cash": 20000},
+             "car": "rn-boreal-techno", "u": {"tem": False},
+             "f": {"prazo": 48}, "c": {}, "q": None, "comparar": []}
+
+
+def test_live_r24_offer_badge_and_plan_block_boreal():
+    d = _post_live(BOREAL_GO)
+    of = d["ofertas"]
+    assert of is not None
+    badge = of["por_carro"]["rn-boreal-techno"]
+    assert badge["preco"] == 149990.0 and badge["n_concessionarias"] == 9
+    assert badge["selo"].startswith("Anunciado a partir de R$ 149.990")
+    plano = of["plano"]
+    assert plano["preco"] == 149990.0 and plano["desconto_pct"] == 25.7
+    assert plano["n_concessionarias"] == 9
+    assert plano["anuncio"]["url"].startswith("https://www.facebook.com/ads/library/")
+    tz = plano["parcela_taxa_zero"]  # Boreal: taxa zero at 10 advertisers
+    assert tz["para"] < tz["de"] and tz["prazo"] == 48
+
+
+def test_live_r24_offer_switch_block_fires_duster():
+    d = _post_live(BOREAL_GO)
+    troca = d["ofertas"]["troca"]
+    assert troca, "the Duster cluster must suggest a switch from a Boreal plan"
+    top = troca[0]
+    assert top["model"] == "Duster" and top["preco_oferta"] == 103990.0
+    assert top["economia_mes"] >= 150
+    assert top["na_sua_regiao"] is True  # GO is one of the Duster UFs
+    assert all(t["model"] != "Boreal" for t in troca)
+
+
+def test_live_r24_offer_switch_block_silent_when_nothing_beats_the_plan():
+    """A Duster plan paid almost in cash leaves a ~zero parcela: no
+    candidate can be R$ 150/month cheaper, so the block stays empty —
+    while the Duster's own plan offer still displays."""
+    d = _post_live({"p": {"uf": "GO", "cidade": "Goiânia", "pessoas": 4, "cash": 200000},
+                    "car": "rn-duster-iconic", "u": {"tem": False},
+                    "f": {"prazo": 48}, "c": {}, "q": None, "comparar": []})
+    of = d["ofertas"]
+    assert of is not None and of["plano"]["preco"] == 103990.0
+    assert of["troca"] == []

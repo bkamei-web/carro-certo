@@ -34,9 +34,13 @@ Registro por modelo em `dealer_offers`, recalculado ao fim de cada varredura e p
 
 ## Produção (2026-12-08)
 
-- Varredura de referência: run 2, concluída hoje (9.327 anúncios vistos, 1.879 novos; base de 11.046 anúncios).
-- Qualificação sobre a base real: **<MODELOS_COM_OFERTA>** modelos com oferta qualificada (**<COM_PRECO>** com preço, **<COM_COND>** com condições) e **<TOTAL_QUARENTENA>** anúncios com preço em quarentena — por motivo: <QUARENTENA>.
-- Suíte local: <TESTES> testes verdes (incl. 20 novos da rodada em `tests/test_round24.py` e os ajustes de contrato em `test_dealer_offers.py`/`test_round22.py`). Suíte viva: <LIVE>.
+- Varredura de referência: run 2, concluída hoje (9.327 anúncios vistos, 1.879 novos; base de 11.046 anúncios). Reextração pós-deploy idempotente (1.802 com preço, 402 com parcela, 1.034 com condições — idêntico à rodada 23.5).
+- Qualificação sobre a base real: **47 modelos com oferta qualificada — 25 com preço corroborado, 43 com condições** (22 só com condições). Com preço, os maiores descontos corroborados: Duster −41,2% (6 anunciantes — acima do teto, valeu a exceção de cluster ≥5), Triton −29,9%, Boreal −25,7% (9 anunciantes), Kardian −23,4%, Kait −22,5%, Spark EUV −10,4% (14 anunciantes). Titano não qualificou preço nesta varredura (os anúncios abaixo da tabela não formaram cluster de 3 na mesma faixa) — fica fora até corroborar.
+- Quarentena: **1.551 anúncios com preço** fora dos clusters vencedores (251 anúncios estão dentro deles) — usado 977, recência 209, sem cluster 126, cruzamento P25 100, confiança baixa 71, canal direto 58, teto de sanidade 10.
+- Ajuste de exibição pós-qualificação (commit 8a28f0a): cluster corroborado **acima** da menor tabela do modelo (Leapmotor B10, GWM Poer P30 — os anúncios precificam versão mais cara) não é exibido como oferta de preço; e bônus anunciado abaixo de R$ 500 (artefato de leitura, ex. "R$ 45") não entra na exibição — ambos seguem no registro para auditoria.
+- Verificação ao vivo: simulate com Boreal escolhido (Goiânia/GO) devolve selo "Anunciado a partir de R$ 149.990 (−25,7% da tabela) · 9 concessionárias", bloco do plano com parcela a taxa zero de R$ 6.160 → R$ 3.956 (48x) e bloco de troca disparando com o Duster (parcela R$ 1.851 vs R$ 5.094, na região do comprador).
+- Suíte local: **770 testes verdes** (+22 novos da rodada) e suíte viva **22/22** (19 anteriores + 3 novos de ofertas).
+- **Gate de integridade: PASSOU.** Diff profundo das 18 personas + 5 sondas contra a baseline pré-deploy (`rodada24_pre/` × `rodada24_raw/`): diferenças apenas na chave nova `ofertas` e em `car.updated_at` — nota, ordem, âncora, avaliações e parcelas byte a byte idênticos.
 
 ## Fora desta rodada
 
