@@ -436,3 +436,52 @@ def test_live_r24_offer_switch_block_silent_when_nothing_beats_the_plan():
     of = d["ofertas"]
     assert of is not None and of["plano"]["preco"] == 103990.0
     assert of["troca"] == []
+
+
+# ---------------------------------------------------------------------------
+# Round 25 — the four display fixes from the round-24 review: a pickup
+# buyer gets pickups only in the switch block; any other cross-category
+# firing carries the "outra categoria" notice; a zero financed base
+# reads as "cabe à vista", never "parcela cai para R$ 0"; badges need
+# >= 2% off; the nearest-advertiser framing stops at 300 km.
+# ---------------------------------------------------------------------------
+
+def _troca_e_bodies(d):
+    bodies = {r["id"]: r["body"] for r in d["recs"]}
+    return (d["ofertas"] or {}).get("troca") or [], bodies
+
+
+def test_live_r25_joao_switch_block_pickups_only():
+    d = _simulate_live("joao")
+    troca, bodies = _troca_e_bodies(d)
+    for t in troca:
+        assert bodies[t["id"]] in ("picape", "picapem"), t
+    # the round-24 offenders (Geely EX5, Haval H6 — both SUVs) are gone
+    assert all(t["model"] not in ("EX5", "H6") for t in troca)
+
+
+def test_live_r25_anderson_cross_category_notice():
+    d = _simulate_live("anderson")
+    troca, bodies = _troca_e_bodies(d)
+    corp = PROF["anderson"]["corp"]
+    assert troca  # the Kardian/Kait clusters fired in round 24 and remain
+    for t in troca:
+        if bodies[t["id"]] in corp:
+            assert not t["aviso_categoria"]
+        else:
+            assert t["aviso_categoria"] and "outra categoria" in t["aviso_categoria"]
+
+
+def test_live_r25_display_invariants():
+    for slug in ("camila", "fernanda", "anderson", "joao", "eduardo"):
+        d = _simulate_live(slug)
+        of = d["ofertas"] or {}
+        for t in of.get("troca") or []:
+            assert "para R$ 0" not in t["texto"], (slug, t["texto"])
+            if t["parcela_oferta"] == 0:
+                assert t["a_vista"] and "cabe à vista" in t["texto"], (slug, t)
+        for badge in (of.get("por_carro") or {}).values():
+            assert badge["desconto_pct"] >= 2, (slug, badge)
+        plano = of.get("plano") or {}
+        if plano.get("anunciante_proxima"):
+            assert plano["anunciante_proxima"]["km"] <= 300, slug

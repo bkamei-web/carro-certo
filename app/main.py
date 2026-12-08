@@ -1079,11 +1079,15 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
     coletado = (sweep_iso or "")[:10]
 
     # B1 — badge data per car id (ranking cards + anchor card), only for
-    # a qualified price BELOW the model's cheapest list price.
+    # a qualified price at least 2% BELOW the model's cheapest list
+    # price. Round 25: a token discount is not an offer worth a badge
+    # (the review's Basalt case: -0,6%, R$ 600, badged) — the plan
+    # block below still shows a sub-2% qualified price as the chosen
+    # car's own detail; only the badge has the floor.
     por_carro = {}
     for r in list(recs) + ([ancora] if ancora else []):
         e = reg.get((r["brand"], r["model"]))
-        if not e or not e["preco_oferta"] or not (e["desconto_pct"] or 0) > 0:
+        if not e or not e["preco_oferta"] or (e["desconto_pct"] or 0) < 2:
             continue
         pct = f"{e['desconto_pct']:g}".replace(".", ",")
         por_carro[r["id"]] = {
@@ -1122,7 +1126,12 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                         "prazo": cdc["loan"]["n"],
                         "lojas": plano["condicoes"]["taxa_zero"]["lojas"]}
         prox = _anunciante_proxima(e, st)
-        if prox:
+        # Round 25: an advertiser hundreds of km away is not "a
+        # anunciante mais perto de você" in any useful sense (the
+        # review found 1.591 km and 1.253 km cases). Past 300 km the
+        # field stays out and the block shows only the announced UFs,
+        # the same fallback used when no inferred city geocodes.
+        if prox and prox["km"] <= 300:
             plano["anunciante_proxima"] = prox
 
     # B3 — "Oferta que pode te fazer mudar": at most 2 cars already in
@@ -1133,6 +1142,10 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
     # work-pickup, no fleet versions for retail) — checked on the
     # cheapest version of each model, the one the "a partir de" price
     # buys. The representative is display data; ranking is untouched.
+    # Round 25 adds the body-type discipline on top: pickups declared
+    # => pickups only (hard), any other cross-category firing carries
+    # an explicit "outra categoria" notice, and a zero financed base
+    # reads as "cabe à vista com a sua entrada", never "parcela R$ 0".
     troca = []
     baseline = chosen["parc"] if chosen.get("n") else 0
     if baseline > 0:
@@ -1148,6 +1161,21 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
         pessoas = p.get("pessoas") or 0
         work_pickup = (pricing.venda_direta(st) or p.get("uso") == "terra") \
             and any(b in ("picape", "picapem") for b in (p.get("corp") or []))
+        # Round 25, fix 1 — body-type discipline. (a) A buyer who
+        # declared pickup(s) gets pickups only: for them body type is
+        # a HARD requirement, work use or not (the review's João case:
+        # compact+midsize pickups declared, an electric SUV and a
+        # hybrid SUV suggested). (b) Any other cross-category firing
+        # must SAY it is another category — the honesty "Cabe no bolso"
+        # has in its section text — via aviso_categoria; same-category
+        # firings carry no notice, and a buyer who declared no body
+        # type is under neither rule.
+        corp = p.get("corp") or []
+        pickup_declared = any(b in ("picape", "picapem") for b in corp)
+        _CAT_LABEL = {"hatch": "hatch", "sedan": "sedã", "suv": "SUV compacto",
+                      "suvm": "SUV médio", "suvg": "SUV grande",
+                      "picape": "picape compacta", "picapem": "picape média",
+                      "minivan": "minivan"}
         by_model: dict[tuple[str, str], list] = {}
         for r in recs:
             by_model.setdefault((r["brand"], r["model"]), []).append(r)
@@ -1177,10 +1205,23 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                 continue
             if work_pickup and rep["body"] not in ("picape", "picapem"):
                 continue
+            if pickup_declared and rep["body"] not in ("picape", "picapem"):
+                continue
+            aviso_categoria = None
+            if corp and rep["body"] not in corp:
+                declarados = "/".join(_CAT_LABEL.get(b, b) for b in corp)
+                aviso_categoria = (f"É de outra categoria — você declarou "
+                                   f"{declarados}.")
             if not p.get("pcd") and pricing._is_fleet_version(pricing.car_by_id(rep["id"])):
                 continue
             base = (preco_ok or rep["price"]) + emp - E
-            if base <= 0:
+            # Round 25, fix 2 — a financed base of zero means the down
+            # payment already covers the price: the truthful display
+            # is "cabe à vista com a sua entrada", never a parcela that
+            # "cai para R$ 0" (the review's Camila/Fernanda cases).
+            # Math unchanged — text only, driven by base <= 0.
+            a_vista = base <= 0
+            if a_vista:
                 parc = 0.0
             else:
                 l = pricing.loan(base, 0.0 if tz else taxa, n, fees)
@@ -1192,7 +1233,15 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                 continue
             na_regiao = (p.get("uf") or "").upper() in (e["ufs"] or [])
             onde = (f"em {', '.join(e['ufs'])}" if e["ufs"] else "no país")
-            if preco_ok:
+            if a_vista and preco_ok:
+                texto = (f"Anunciado a partir de {pricing._brl(preco_ok)} "
+                         f"({onde}); a sua entrada de {pricing._brl(E)} cobre "
+                         f"esse preço — ele cabe à vista, sem parcela.")
+            elif a_vista:
+                texto = (f"Taxa zero anunciada em {e['taxa_zero_lojas']} lojas "
+                         f"({onde}); e a sua entrada de {pricing._brl(E)} já cobre "
+                         f"o preço dele — cabe à vista, sem parcela.")
+            elif preco_ok:
                 texto = (f"Anunciado a partir de {pricing._brl(preco_ok)} "
                          f"({onde}); com a sua entrada em {n}x, a parcela cai de "
                          f"{pricing._brl(baseline)} para {pricing._brl(parc)}.")
@@ -1207,6 +1256,7 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                 "parcela_atual": round(baseline), "economia_mes": round(economia),
                 "na_sua_regiao": na_regiao, "ufs": e["ufs"],
                 "n_concessionarias": e["n_anunciantes"],
+                "a_vista": a_vista, "aviso_categoria": aviso_categoria,
                 "anuncio_url": e["anuncio_url"], "texto": texto})
         items.sort(key=lambda t: (not t["na_sua_regiao"], -t["economia_mes"]))
         troca = items[:2]
