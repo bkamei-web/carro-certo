@@ -10,7 +10,9 @@ What counts as what (Brazilian dealer-ad Portuguese):
 
 - Cash price: "de R$ A por R$ B" (price is B, A is kept as preco_de),
   "a partir de R$ X", "por (apenas) R$ X", "R$ X à vista", or a bare
-  R$ value of at least R$ 10.000 that no other rule claims.
+  R$ value that no other rule claims — always at or above the R$ 10 mil
+  floor (_MIN_CASH): below it, the value is a raffle ticket, an
+  accessory or a fee, never the car.
 - Installment, NOT a price: "parcelas de R$ X", "Nx de R$ X" (the N is
   kept as prazo_parcelas), "R$ X/mês", "R$ X mensais".
 - Bônus: an R$ value next to the word "bônus" goes to bonus_rs.
@@ -48,10 +50,12 @@ _A_PARTIR = re.compile(r"a\s+partir\s+de\s+r\$\s*(\d[\d.]*(?:,\d{1,2})?)")
 _NX_BEFORE = re.compile(r"(\d{1,2})\s*x\s*(?:de\s*)?$")
 _EM_ATE_NX = re.compile(r"em\s+ate\s+(\d{1,2})\s*x\b")
 _ANY_NX = re.compile(r"\b(\d{1,2})\s*x\b")
-# A bare R$ value below this is not read as a car's cash price (it is an
-# installment, a fee, a "brinde"...). Pattern-resolved values (de/por,
-# a partir) are explicit claims and are accepted at any size.
-_MIN_BARE_CASH = 10_000.0
+# No car in this market is sold for less: a cash-price claim below this
+# floor — in ANY pattern, de/por and a partir included — is a raffle
+# ticket ("concorra por R$ 4"), an accessory, a fee, never the car.
+# (Run-1 evidence: pages like "Doação da sorte" announcing a Kwid at
+# "R$ 4".) Sub-floor values stay in valores_extraidos for audit.
+_MIN_CASH = 10_000.0
 
 _TAXA_ZERO = [
     re.compile(p) for p in (
@@ -134,7 +138,7 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
     claimed: dict[tuple[int, int], tuple[str, float]] = {}
     for m in _DE_POR.finditer(text):
         a, b = _parse_money(m.group(1)), _parse_money(m.group(2))
-        if a is None or b is None:
+        if a is None or b is None or b < _MIN_CASH:
             continue
         claimed[(m.start(1), m.end(1))] = ("de", a)
         claimed[(m.start(2), m.end(2))] = ("por", b)
@@ -142,7 +146,7 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
     a_partir_values: list[float] = []
     for m in _A_PARTIR.finditer(text):
         v = _parse_money(m.group(1))
-        if v is None:
+        if v is None or v < _MIN_CASH:
             continue
         span = (m.start(1), m.end(1))
         if any(span[0] >= s and span[0] < e for s, e in claimed):
@@ -191,9 +195,10 @@ def extract_offer(ad_text, title=None, cta_text=None, *, attribution_ok: bool = 
                 or "desconto" in after[:20] or "entrada" in after[:14]):
             continue  # down payment / discount / gift: not the car's price
         if re.search(r"por\s+(?:apenas\s+)?$", before[-14:]) or "a vista" in after[:16]:
-            cash.append(v)
+            if v >= _MIN_CASH:
+                cash.append(v)
             continue
-        if v >= _MIN_BARE_CASH:
+        if v >= _MIN_CASH:
             cash.append(v)
 
     if out["parcela_anunciada"] is not None and out["prazo_parcelas"] is None:

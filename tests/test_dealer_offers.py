@@ -96,6 +96,21 @@ def test_entrada_is_not_a_price_nor_an_installment():
     assert o["parcela_anunciada"] == 999.0
 
 
+def test_raffle_price_is_not_a_car_price():
+    # Raffle/giveaway pages announce "por apenas R$ 4,99" for a car: the
+    # pattern resolves, but no car costs that — the floor rejects it.
+    o = extract_offer("Concorra a um Kwid 0km por apenas R$ 4,99. Participe já!")
+    assert o["preco_anunciado"] is None
+    assert o["preco_confianca"] is None
+    assert o["valores_extraidos"] == [4.99]
+
+
+def test_sub_floor_a_partir_is_not_a_car_price():
+    o = extract_offer("Kit GNV a partir de R$ 250 para o seu Spin. Instale hoje!")
+    assert o["preco_anunciado"] is None
+    assert o["valores_extraidos"] == [250.0]
+
+
 # ---------- extract_offer: installments ----------
 
 def test_parcela_only_ad_has_no_cash_price():

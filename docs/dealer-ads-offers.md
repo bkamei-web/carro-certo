@@ -19,6 +19,11 @@ o texto livre, sem nenhum campo de preço.
     zero", "sem juros" — "taxa 0,99%" **não** casa), `bonus_rs` (valor
     junto de "bônus"), `ipva_gratis`, `emplac_gratis`.
   - Valores de entrada/desconto/brinde não viram preço nem parcela.
+  - **Piso de R$ 10 mil para preço à vista** (em qualquer padrão,
+    de/por e a-partir incluídos): abaixo disso o valor é rifa
+    ("concorra a um Kwid por R$ 4,99" — páginas de sorteio apareceram
+    na base da varredura 1), acessório ou taxa, nunca o carro. Os
+    valores abaixo do piso ficam em `valores_extraidos` para auditoria.
   - **Guarda de ambiguidade (nunca chutar em silêncio):** mais de um
     preço à vista distinto sem resolução por de/por ou a-partir →
     `preco_anunciado` fica NULL, `preco_confianca="baixa"` e todos os
