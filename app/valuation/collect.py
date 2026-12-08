@@ -113,6 +113,11 @@ def reattribute_listings(con) -> dict:
                 continue
             con.execute("UPDATE listings SET family_id=? WHERE id=?", (target, r["id"]))
             moved[target] = moved.get(target, 0) + 1
+    if moved:
+        # an UPDATE must move the cache version too (round 23, F4): the
+        # MAX(id)-based version stood still and the fitted caches kept
+        # serving the pre-move families.
+        db.bump_data_epoch(con)
     return {"examined": examined, "moved": moved,
             "moved_total": sum(moved.values()), "untouched": untouched}
 

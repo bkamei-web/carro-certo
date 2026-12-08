@@ -50,6 +50,12 @@ CREATE TABLE IF NOT EXISTS dealer_ads (
   first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, raw_json TEXT,
   PRIMARY KEY (source, ad_archive_id, query));
 CREATE INDEX IF NOT EXISTS ix_dealer_ads_brand_model ON dealer_ads(brand, model, last_seen);
+-- Write counter for the valuation caches (round 23, F4): bumped by every
+-- write path that can change what the fitted/ratio/depreciation caches see
+-- (INSERT via ingest, DELETE via purge_synthetic, UPDATE via re-attribution),
+-- because a MAX(id) version does not move on UPDATE/DELETE.
+CREATE TABLE IF NOT EXISTS data_epoch (
+  id INTEGER PRIMARY KEY, v INTEGER NOT NULL);
 -- One row per sweep of the dealer-ads watchlist (scripts/collect_dealer_ads.py).
 CREATE TABLE IF NOT EXISTS dealer_ad_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, started_at TEXT NOT NULL,
@@ -76,6 +82,16 @@ def session():
         con.commit()
     finally:
         con.close()
+
+
+def bump_data_epoch(con) -> None:
+    """Advance the write counter the valuation cache version folds in
+    (app/valuation/engine.py data_version). Called by the listings/
+    transactions write paths whenever they actually change a row; the table
+    is created lazily so databases that predate the counter keep working."""
+    con.execute("CREATE TABLE IF NOT EXISTS data_epoch (id INTEGER PRIMARY KEY, v INTEGER NOT NULL)")
+    con.execute("INSERT INTO data_epoch (id, v) VALUES (1, 1) "
+                "ON CONFLICT(id) DO UPDATE SET v = v + 1")
 
 
 def _num(v):

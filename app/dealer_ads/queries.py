@@ -50,7 +50,14 @@ def load_catalog_queries(catalog_path: str | Path | None = None) -> list[dict]:
             if (brand, model) in seen:
                 continue
             seen.add((brand, model))
-            queries.append({"brand": brand, "model": model, "terms": [f"{brand} {model}"]})
+            # Round 23 (F7): a few catalog models already carry the brand
+            # ("Omoda 5" under brand Omoda, "Jaecoo 7" under Jaecoo) — the
+            # naive f"{brand} {model}" searched the Ad Library for the
+            # doubled "Omoda Omoda 5", which matches almost nothing. The
+            # brand must match as a whole word: Ram's "Rampage" merely
+            # starts with the letters R-a-m and keeps its "Ram Rampage".
+            term = model if model.lower().startswith(brand.lower() + " ") else f"{brand} {model}"
+            queries.append({"brand": brand, "model": model, "terms": [term]})
     queries.sort(key=lambda q: (q["brand"], q["model"]))
     return queries
 

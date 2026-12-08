@@ -310,7 +310,12 @@ def test_catalog_watchlist_covers_the_full_catalog():
     assert len(DEFAULT_QUERIES) == 98
     pairs = [(q["brand"], q["model"]) for q in DEFAULT_QUERIES]
     assert len(set(pairs)) == len(pairs)  # no duplicate (brand, model)
-    assert all(q["terms"] == [f"{q['brand']} {q['model']}"] for q in DEFAULT_QUERIES)
+    # Round 23 (F7): the term is "Brand Model", except when the model
+    # already starts with the brand as a whole word ("Omoda 5", "Jaecoo 7")
+    # — the doubled "Omoda Omoda 5" matched almost nothing. Ram's "Rampage"
+    # only starts with the letters R-a-m and keeps "Ram Rampage".
+    assert all(q["terms"] == [q["model"] if q["model"].lower().startswith(q["brand"].lower() + " ")
+                              else f"{q['brand']} {q['model']}"] for q in DEFAULT_QUERIES)
     models = {q["model"] for q in DEFAULT_QUERIES}
     for wanted in ("Titano", "Toro", "Strada", "Montana", "Hilux", "Ranger", "S10",
                    "Onix", "HB20", "Dolphin", "Corolla", "Kicks"):

@@ -139,9 +139,21 @@ def _fit_cached(family_id: str, data_version: int) -> Fit | None:
 
 
 def data_version(con) -> int:
+    """Cache key for the fitted/ratio/depreciation caches. Round 23 (F4): the
+    old MAX(id) formula only moved on INSERT, so a re-attribution UPDATE or a
+    purge DELETE left the caches serving fits computed over the old data
+    until some unrelated insert happened. The version now folds in the
+    data_epoch write counter, which every mutating path bumps
+    (db.bump_data_epoch). A database that predates the counter reads as
+    epoch 0 and behaves exactly as before until its first write."""
     a = con.execute("SELECT COALESCE(MAX(id),0) FROM listings").fetchone()[0]
     b = con.execute("SELECT COALESCE(MAX(id),0) FROM transactions").fetchone()[0]
-    return a * 1_000_003 + b
+    try:
+        row = con.execute("SELECT v FROM data_epoch WHERE id=1").fetchone()
+        epoch = row[0] if row else 0
+    except Exception:
+        epoch = 0
+    return epoch * 10**13 + a * 1_000_003 + b
 
 
 def get_fit(family_id: str) -> Fit | None:

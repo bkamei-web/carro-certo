@@ -311,3 +311,75 @@ def test_live_plano_car_nao_ancora_mas_o_escolhido_sim():
     r2 = _post_live({**base, "car": "rn-kwid-techno"})
     assert r2["ancora"]["id"] == "rn-kwid-techno"
     assert "Você escolheu este carro." in r2["ancora"]["motivos"]
+
+
+# ---------------- round 23: the verification fixes, live ----------------
+
+def _curl_status(method, path, body=None, params=None):
+    """One curl call against production; returns (HTTP status, parsed JSON
+    or None). The round-23 checks are about STATUS CODES (422/200 where a
+    500 used to be), which the JSON-only helpers above cannot see."""
+    url = PROD_URL + path
+    if params:
+        url += "?" + "&".join(f"{k}={v}" for k, v in params.items())
+    cmd = ["curl", "-s", "-m", "180", "--retry", "2", "-o", "-", "-w", "\n%{http_code}",
+           "-X", method, url]
+    if body is not None:
+        cmd += ["-H", "Content-Type: application/json", "--data", json.dumps(body)]
+    cp = subprocess.run(cmd, capture_output=True, text=True, timeout=200)
+    assert cp.returncode == 0, (cp.returncode, cp.stderr[:500])
+    text, _, status = cp.stdout.rpartition("\n")
+    try:
+        return int(status), json.loads(text)
+    except ValueError:
+        return int(status), None
+
+
+def test_live_r23_simulate_type_validation():
+    """F1: the verification's adversarial payloads return 422 naming the
+    field on production (they were 500s); a normal payload still returns
+    200."""
+    base = {"p": {"uf": "SP", "cidade": "São Paulo"}, "u": {"tem": False}, "f": {}, "c": {}}
+    status, _ = _curl_status("POST", "/api/simulate", base)
+    assert status == 200, status
+    for over in ({"p": {"uf": "SP", "kmMes": "abc"}},
+                 {"p": {"uf": "SP", "renda": "15000"}},
+                 {"p": {"uf": "SP"}, "f": {"prazo": None}},
+                 {"p": {"uf": "SP"}, "c": {"anos": None}},
+                 {"p": {"uf": "SP", "corp": ["asa-delta"]}}):
+        body = {**base, **over}
+        status, j = _curl_status("POST", "/api/simulate", body)
+        assert status == 422, (over, status)
+        assert "inválid" in (j or {}).get("detail", ""), (over, j)
+
+
+def test_live_r23_zero_fuel_price_is_not_informed():
+    """F2 (the one user-reachable finding): c.gas=0 used to 500 on the
+    eta/gas division; it now computes with the state default price."""
+    body = {"p": {"uf": "SP", "cidade": "São Paulo"}, "u": {"tem": False},
+            "f": {}, "c": {"gas": 0, "eta": 0, "die": 0}}
+    status, j = _curl_status("POST", "/api/simulate", body)
+    assert status == 200, status
+    assert j and j["recs"]
+
+
+def test_live_r23_entrada_sugerida_guards():
+    """F8: a non-finite parcela returns a null entrada with 200 (was a
+    500); an absurd prazo is bounded at the endpoint (422)."""
+    status, j = _curl_status("GET", "/api/entrada-sugerida",
+                             params={"preco": 200000, "parcela": "inf"})
+    assert status == 200 and j["entrada"] is None, (status, j)
+    status, _ = _curl_status("GET", "/api/entrada-sugerida",
+                             params={"preco": 200000, "parcela": 3000, "prazo": 999999999})
+    assert status == 422, status
+    status, j = _curl_status("GET", "/api/entrada-sugerida",
+                             params={"preco": 200000, "parcela": 3000})
+    assert status == 200 and j["entrada"] and j["entrada"] > 0, (status, j)
+
+
+def test_live_r23_valuation_validates_uf():
+    """F11: an invalid UF on /api/used/valuation is a 422 (was a silent
+    200 priced from the Southeast fallback)."""
+    status, _ = _curl_status("POST", "/api/used/valuation",
+                             {"family_id": "gm-onix", "model_year": 2021, "km": 60000, "uf": "XX"})
+    assert status == 422, status

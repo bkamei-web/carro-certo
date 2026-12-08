@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import json
 import copy
+import math
 import os
 import threading
 from contextlib import asynccontextmanager
@@ -11,7 +12,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, Form
 from fastapi.responses import FileResponse, RedirectResponse
 from urllib.parse import quote
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from . import db, pricing, rates, rental, insights
 from .config import ROOT, AS_OF, IPVA, ADMIN_TOKEN, DEFAULT_PRICES, REF_YEAR, CONDITION_ADJ, DATA_DIR
 from .valuation import engine, ingest
@@ -246,6 +247,18 @@ class UsedIn(BaseModel):
     model_year: int = Field(ge=1990, le=REF_YEAR + 1)
     km: int = Field(ge=0, le=600000)
     uf: str = "SP"
+
+    @field_validator("uf")
+    @classmethod
+    def _uf_valida(cls, v: str) -> str:
+        # Round 23 (F11): an unknown UF used to fall back silently to the
+        # Southeast (REGION.get(uf, "SE") in the median engine) and return a
+        # 200 priced from the wrong region, while /api/simulate 422s and
+        # /api/municipios 404s on the same input. Validate like simulate.
+        u = str(v).upper()
+        if u not in IPVA:
+            raise ValueError("UF inválida")
+        return u
     condition: Literal["excelente", "bom", "regular", "ruim"] = "bom"
     single_owner: bool = False
     dealer_service: bool = False
@@ -990,8 +1003,79 @@ def _cabe_no_bolso(recs, st):
             "sugestoes": sugs}
 
 
+# Round 23 (F1): /api/simulate validated only the "u" block (via
+# _used_from_state); p/f/c were merged raw, so a numeric string ("15000"),
+# an explicit null in a defaulted field, an off-catalog body type or a
+# malformed block reached the pricing code and surfaced as a 500. The
+# checks below mirror exactly what the page sends (web/index.html
+# payloadState): a field the API defaults is ABSENT when unanswered, so an
+# explicit null there is an error (422 naming the field), while the fields
+# that are null BY DESIGN (live-rate fields, "not informed" fuel prices,
+# the insurance bonus...) keep accepting null. Unknown extra keys are
+# ignored, as before.
+_P_NUM = ("kmMes", "pessoas", "orc", "parcMax", "renda", "cash", "idade", "vd",
+          "bonus", "bom_motorista_anos", "nfg_notas")
+_P_STR = ("comprador", "regime", "cidade", "uf", "reg", "uso", "cambio", "comb", "preferencia")
+_P_BOOL = ("sete_lugares", "pcd", "recarga", "garagem", "app")
+_F_NUM = ("prazo", "tarifas", "descVista")
+_F_NUM_NULL = ("desc", "taxa", "promo", "promoPrazo", "promoEnt", "cdi")
+_C_NUM = ("kwh", "kwh_pub", "emplac", "anos", "seg", "assinatura")
+_C_NUM_NULL = ("gas", "eta", "die", "ipva")
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _check_num(block: dict, field: str, keys, allow_null: bool) -> None:
+    for k in keys:
+        if k not in block:
+            continue
+        v = block[k]
+        if v is None and allow_null:
+            continue
+        if not _is_number(v):
+            raise HTTPException(422, f"Campo inválido: {field}.{k} — esperado um número")
+
+
+def _validate_simulate_state(state: dict) -> None:
+    for block_name in ("p", "f", "c"):
+        if block_name in state and not isinstance(state[block_name], dict):
+            raise HTTPException(422, f"Campo inválido: {block_name} — esperado um objeto")
+    p = state.get("p") or {}
+    _check_num(p, "p", _P_NUM, allow_null=True)
+    for k in _P_STR:
+        if k in p and p[k] is not None and not isinstance(p[k], str):
+            raise HTTPException(422, f"Campo inválido: p.{k} — esperado um texto")
+    for k in _P_BOOL:
+        if k in p and p[k] is not None and not isinstance(p[k], bool) and p[k] not in (0, 1):
+            raise HTTPException(422, f"Campo inválido: p.{k} — esperado verdadeiro ou falso")
+    if "pr" in p and p["pr"] is not None:
+        if not isinstance(p["pr"], dict):
+            raise HTTPException(422, "Campo inválido: p.pr — esperado um objeto")
+        _check_num(p["pr"], "p.pr", tuple(p["pr"]), allow_null=True)
+    if "corp" in p and p["corp"] is not None:
+        if not isinstance(p["corp"], list) or any(not isinstance(x, str) or x not in pricing.BODY for x in p["corp"]):
+            raise HTTPException(422, "Campo inválido: p.corp — tipos de carroceria fora do catálogo")
+    f = state.get("f") or {}
+    _check_num(f, "f", _F_NUM, allow_null=False)
+    _check_num(f, "f", _F_NUM_NULL, allow_null=True)
+    if "escolha" in f and f["escolha"] is not None and not isinstance(f["escolha"], str):
+        raise HTTPException(422, "Campo inválido: f.escolha — esperado um texto")
+    c = state.get("c") or {}
+    _check_num(c, "c", _C_NUM, allow_null=False)
+    _check_num(c, "c", _C_NUM_NULL, allow_null=True)
+
+
+def _fuel_informed(v) -> bool:
+    """A fuel price counts as informed only when it is a positive number;
+    zero or less is the buyer not answering (round 23, F2)."""
+    return _is_number(v) and v > 0
+
+
 @app.post("/api/simulate")
 def simulate(state: dict):
+    _validate_simulate_state(state)
     st = _merge(copy.deepcopy(DEFAULT_STATE), state)
     p = st["p"]
     # Empty means "not answered yet": use the neutral default for computation only.
@@ -1007,12 +1091,15 @@ def simulate(state: dict):
     precos_uf = None
     if fuel_uf:  # fuel prices the buyer did not change follow the state's ANP weekly average
         for k in ("gas", "eta", "die"):
-            if st["c"].get(k) is None or st["c"][k] in (DEFAULT_PRICES[k], OLD_FUEL_DEFAULTS[k]):
+            # Round 23 (F2): a price of zero or less counts as "not
+            # informed", exactly like an empty field — a typed 0 used to
+            # survive this far and divide by zero in pricing.fuel_cost.
+            if not _fuel_informed(st["c"].get(k)) or st["c"][k] in (DEFAULT_PRICES[k], OLD_FUEL_DEFAULTS[k]):
                 st["c"][k] = fuel_uf[k]
                 ini, fim = fuel_uf["semana"].split(" a ")
                 precos_uf = f"ANP, semana de {ini[8:10]}/{ini[5:7]} a {fim[8:10]}/{fim[5:7]}/{fim[:4]}"
     for k in ("gas", "eta", "die"):
-        if st["c"].get(k) is None:
+        if not _fuel_informed(st["c"].get(k)):
             st["c"][k] = DEFAULT_PRICES[k]
     if st["p"].get("bonus") is None:  # no insurance history given: someone trading a car in usually has one, a first buyer does not;
         # a policy in a company's name starts without bonus: insurers seldom move an individual's bonus to a CNPJ
@@ -1430,7 +1517,7 @@ def _tco_for(c, st, f_user, trade_net):
 
 @app.get("/api/entrada-sugerida")
 def entrada_sugerida(preco: float | None = None, parcela: float | None = None,
-                     prazo: int | None = None):
+                     prazo: int | None = Query(None, ge=1, le=96)):
     """Round 22, item 4 — input-time down-payment suggestion for the wizard's
     Orçamento step: the buyer typed the monthly amount (parcela máxima) but
     not the entrada. The rate is the app's reference financing rate — the
@@ -1442,6 +1529,12 @@ def entrada_sugerida(preco: float | None = None, parcela: float | None = None,
     n = prazo if prazo and prazo > 0 else 48
     taxa = rates.base_rate({"f": {}})
     ent = pricing.entrada_sugerida(preco, parcela, n, taxa)
+    if ent is None:
+        # Round 23 (F8): a non-finite preco/parcela (inf/nan in the query
+        # string) yields no suggestion — and must not be echoed back either,
+        # or the non-finite value breaks the JSON response itself.
+        preco = preco if preco is not None and math.isfinite(preco) else None
+        parcela = parcela if parcela is not None and math.isfinite(parcela) else None
     return {"entrada": ent, "preco": preco, "parcela": parcela, "prazo": n, "taxa": taxa}
 
 

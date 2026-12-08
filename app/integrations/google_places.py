@@ -27,22 +27,33 @@ FIELDS = "places.id,places.displayName,places.formattedAddress,places.rating,pla
 _NOT_DEALER_TYPES = {"auto_parts_store", "car_repair", "car_wash", "car_rental", "gas_station"}
 _NOT_DEALER_NAME = re.compile(
     r"autope|peças|pecas|acessórios|acessorios|oficina|funilaria|pneus|autocenter|auto center|baterias", re.I)
+# Round 23 (F12): the one name that still beats a car_dealer type — a trade
+# name that STARTS with "Autopeças"/"Auto Peças" is a parts store however
+# Places typed it. A parts-like word elsewhere in the name does not beat the
+# type: dealerships run parts counters and service centres under the same
+# name ("X Peças e Veículos" typed car_dealer is a dealership).
+_PARTS_NAME_START = re.compile(r"^\s*auto\s*pe[çc]as", re.I)
 
 
 def _is_dealer(p: dict, name: str) -> bool:
-    """True when the place looks like an actual car dealership. A name that
-    says parts/workshop loses even against a dealer type (a listing calling
-    itself "Autopeças" is a parts store); a car_dealer type wins over the
-    blocklist (dealerships with service centres are often typed car_repair
-    too); results typed as parts/workshop/rental without car_dealer fail;
-    results with no useful type evidence are judged by the name alone."""
-    if _NOT_DEALER_NAME.search(name or ""):
-        return False
+    """True when the place looks like an actual car dealership. When the
+    Places types include car_dealer, the type wins over the name filter
+    (round 23, F12) — except an unmistakable parts name (the trade name
+    starts with "Autopeças"); without a dealer type, results typed as
+    parts/workshop/rental fail, and results with no useful type evidence
+    are judged by the name alone. Every discard is logged for review."""
     types = set(p.get("types") or [])
     primary = p.get("primaryType") or ""
     if "car_dealer" in types or primary == "car_dealer":
+        if _PARTS_NAME_START.search(name or ""):
+            log.warning("places: descartado apesar do tipo car_dealer (nome de autopeças): %s", name)
+            return False
         return True
+    if _NOT_DEALER_NAME.search(name or ""):
+        log.warning("places: descartado pelo nome (peças/oficina): %s", name)
+        return False
     if primary in _NOT_DEALER_TYPES or types & _NOT_DEALER_TYPES:
+        log.warning("places: descartado pelo tipo (%s): %s", primary or sorted(types & _NOT_DEALER_TYPES), name)
         return False
     return True
 TTL = timedelta(hours=24)

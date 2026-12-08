@@ -8,7 +8,7 @@ from functools import lru_cache
 from statistics import median
 from datetime import date
 from . import db
-from .config import IPVA, IPVA_TIERS, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR, DEFAULT_FINANCE, DATA_DIR
+from .config import IPVA, IPVA_TIERS, INS_UF, IOF_FIXED, IOF_DAILY, REF_YEAR, DEFAULT_FINANCE, DATA_DIR, DEFAULT_PRICES
 
 NEWCOMERS = {"Leapmotor", "GAC", "Zeekr", "Geely", "Omoda", "Jaecoo", "JAC"}
 BODY = {"hatch": "Hatch", "sedan": "Sedã", "suv": "SUV compacto", "suvm": "SUV médio", "suvg": "SUV grande / 7 lugares",
@@ -175,6 +175,13 @@ def fuel_label(c):
 
 # ---------------- running costs ----------------
 def fuel_cost(c, p, prices):
+    # Round 23 (F2): the flex branch divides eta by gas; a gasoline price of
+    # zero (or less, or missing) from any caller means "not informed" and
+    # falls back to the reference price instead of dividing by zero.
+    # /api/simulate already resolves this against the state's ANP average;
+    # this guard keeps the function total for every other caller.
+    if not (isinstance(prices.get("gas"), (int, float)) and prices["gas"] > 0):
+        prices = {**prices, "gas": DEFAULT_PRICES["gas"]}
     w = {"cidade": .8, "misto": .5, "estrada": .2, "terra": .5}[p["uso"]]
     kml = 1 / (w / c["kml_city"] + (1 - w) / c["kml_hwy"]) if c["kml_city"] else 0
     if c["fuel"] == "ev":
@@ -738,7 +745,12 @@ def entrada_sugerida(preco, parcela, n, taxa_pct):
         return None
     try:
         preco, parcela, n, i = float(preco), float(parcela), int(n), float(taxa_pct) / 100
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return None
+    # Round 23 (F8): inf/nan convert fine and used to flow into the result,
+    # which then broke JSON serialization at the endpoint (a 500). A
+    # non-finite input is no input: no suggestion.
+    if not all(map(math.isfinite, (preco, parcela, i))):
         return None
     if preco <= 0 or parcela <= 0 or n <= 0 or i < 0:
         return None

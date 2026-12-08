@@ -365,7 +365,7 @@ const ANO=2026;
    (form half-filled) crowned its #1 as the buyer's "chosen car" and the final
    result presented it as one — Breno's Kwid. A stored S.car cannot be told apart
    from that accident, so on load it is demoted to planoCar (see below). */
-const DEF={step:0,
+const DEF={v:2,step:0,
   p:{comprador:'',regime:'',vd:null,cidade:'',uf:'',reg:'',uso:'',kmMes:null,pessoas:null,sete_lugares:false,pcd:false,corp:[],cambio:'',comb:'',recarga:false,
      pr:{economia:0,seguranca:0,espaco:0,tecnologia:0,desempenho:0,revenda:0,avaliacoes:0},orc:null,parcMax:null,renda:null,cash:null,idade:null,garagem:false,app:false,bonus:null,bom_motorista_anos:null,nfg_notas:null,preferencia:''},
   car:null, planoCar:null,
@@ -376,7 +376,7 @@ const DEF={step:0,
   ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:false,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false,bolso:false}};
 /* Ready-made example profile: the values the form used to open with. Loaded only when the user
    picks "Ver um exemplo pronto" on the landing page. */
-const EXEMPLO={step:0,
+const EXEMPLO={v:2,step:0,
   p:{comprador:'pf',regime:'simples',vd:0,cidade:'',uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,sete_lugares:false,pcd:false,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3,avaliacoes:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:null,bom_motorista_anos:null,nfg_notas:null,preferencia:''},
   car:null, planoCar:null,
@@ -392,12 +392,18 @@ let S=clone(DEF),R=null,FAM=[],CATALOGO=[],busy=null,ERR='';
 try{const s=localStorage.getItem('carrocerto.v6');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
 {const old={gas:6.25,eta:4.19,die:6.05};for(const k in old)if(S.c[k]===old[k])S.c[k]=null;}
 const save=()=>{try{localStorage.setItem('carrocerto.v6',JSON.stringify(S));}catch(e){}};
-/* Round 22 migration: a state saved by a pre-round-22 page may carry a sticky
-   S.car that nobody chose (the old simulate() copied the plan car into it after
-   every run). It cannot be told apart from a deliberate choice, so it is demoted
-   to the plan car and the choice starts empty; only an "Escolher" tap in this
-   session sets S.car again. */
-if(S.car){S.planoCar=S.car;S.car=null;save();}
+/* Round 22 migration, made one-shot in round 23 (F9): a state saved by a
+   pre-round-22 page may carry a sticky S.car that nobody chose (the old
+   simulate() copied the plan car into it after every run). It cannot be told
+   apart from a deliberate choice, so it is demoted to the plan car and the
+   choice starts empty. Round 22 ran this demotion on EVERY load, so a
+   deliberate choice never survived a reload. Now it runs once: states this
+   page saves carry the v:2 marker (DEF/EXEMPLO include it), and only a
+   state WITHOUT the marker can be a pre-round-22 leftover. The demotion
+   also never overwrites the car on screen: a state that already has a
+   planoCar came from a page where S.car is only ever a deliberate choice,
+   so both are left exactly as saved. */
+if(!S.v){if(S.car&&!S.planoCar){S.planoCar=S.car;S.car=null;}S.v=2;save();}
 const get=k=>k.split('.').reduce((o,x)=>o==null?o:o[x],S);
 function set(k,v){const a=k.split('.');let o=S;for(let i=0;i<a.length-1;i++)o=o[a[i]];o[a[a.length-1]]=v;}
 const $=s=>document.querySelector(s);
@@ -596,18 +602,31 @@ function pickTop(){const seen=new Set(),uniq=[];for(const x of R.recs){const k=x
  const weakKey=x=>(x.explain.attributes||[]).some(at=>at.peso>=4&&at.nivel==='fraco');
  if(marked.length>1&&first.length===3){for(const b of marked){if(!first.some(x=>x.body===b)){const alt=uniq.find(x=>x.body===b&&x.dentro_do_perfil&&!first.includes(x)&&!weakKey(x)&&!(x.explain.adjustments||[]).some(a=>/categoria abaixo/i.test(a.motivo)));if(alt&&alt.score>=first[2].score-4)first[2]=alt;}}}
  for(let i=0;i<first.length;i++){const x=first[i];if(x.dentro_do_perfil)continue;const alt=uniq.find(y=>y.dentro_do_perfil&&!first.includes(y)&&!weakKey(y)&&y.score>=x.score-8&&(!marked.length||marked.includes(y.body)));if(alt)first[i]=alt;}
- const forceIn=id=>{const x=R.recs.find(y=>y.id===id);if(!x||first.includes(x))return;const same=first.findIndex(y=>y.brand===x.brand&&y.model===x.model);if(same>=0)first[same]=x;else if(first.length===3)first[2]=x;else first.push(x);};
+ /* Round 23 (F10): the forced cars take DISTINCT slots, in priority order —
+    the deliberate choice, then the declared preference, then the car on
+    screen. A forced car that is already visible (or swaps in for another
+    version of the same model) HOLDS its slot, so a lower-priority forced
+    car can only displace a car nobody forced. Before, every forceIn
+    overwrote first[2]: with choice, preference and viewed car all distinct,
+    each force-in evicted the previous one and only the last survived. */
+ const held=new Set();
+ const forceIn=id=>{const x=R.recs.find(y=>y.id===id);if(!x)return;
+  if(first.includes(x)){held.add(x.id);return;}
+  const same=first.findIndex(y=>y.brand===x.brand&&y.model===x.model&&!held.has(y.id));
+  if(same>=0){first[same]=x;held.add(x.id);return;}
+  if(first.length<3){first.push(x);held.add(x.id);return;}
+  for(let i=first.length-1;i>=0;i--){if(!held.has(first[i].id)){first[i]=x;held.add(x.id);return;}}};
  /* Round 22: the deliberate choice (S.car) and the plan car (S.planoCar) are
     different fields now; both stay visible — the choice because it anchors,
     the plan car because it is what the buyer is looking at. */
  if(S.car)forceIn(S.car);
- forceIn(S.planoCar||(R.car&&R.car.id));
  /* The declared preference (round 19's p.preferencia) gets the same safety net as the
     chosen car: the anchor card shows it on top, but the car itself must also be among
     the visible cards even when the ranking buries it — Breno's Dolphin Mini sat at #48
     under the no-home-charging cut and never appeared in the list he was reading.
     Display inclusion only: ranking order, scores and the anchor logic are untouched. */
  if(S.p.preferencia)forceIn(S.p.preferencia);
+ forceIn(S.planoCar||(R.car&&R.car.id));
  first.sort((a,b)=>R.recs.indexOf(a)-R.recs.indexOf(b));return{first,uniq};}
 function parcWarn(c){const me=R.recs.find(y=>y.id===c.id),F=R.finance,o=F&&F.options.find(x=>x.id===F.chosen);if(!me||!o||!o.n||!S.p.parcMax||o.parc<=S.p.parcMax+1)return'';const w=(me.warn||[]).find(x=>/^Parcela estimada/.test(x));const t=w&&(w.match(/em (\d+)x fica (R\$ [\d.]+)( e cabe)?/)||[]);return`A parcela de ${brl(o.parc)} passa ${brl(o.parc-S.p.parcMax)} do seu limite de ${brl(S.p.parcMax)}.${t&&t[3]?` Em ${t[1]}x fica ${t[2]} e cabe: mude o prazo no passo Como pagar.`:''}`;}
 function segCall(c){const me=R.recs.find(y=>y.id===c.id);if(!me)return'';const at=k=>(k.explain.attributes||[]).find(a=>a.nome==='Segurança');const sa=at(me);const med=sa&&sa.peso>=5&&sa.nivel==='médio';if(!sa||sa.peso<4||(sa.nivel!=='fraco'&&!med))return'';

@@ -49,19 +49,58 @@ _VERSION_TOP = ("volcano", "ultra", "ranch", "limited", "srx", "highline", "pro-
                 "high country", "ltz", "srv", "xlt", "wildtrak", "platinum", "titanium", "aventure",
                 "cross", "premier", "hype", "iconic", "audace", "tech", "gt")
 _VERSION_MID = ("freedom", "comfort", "lt", "xls", "lxs", "ex", "exl", "advance", "intense",
-                "zen", "attraction")
+                "zen", "attraction",
+                # Full trim names the old substring matcher reached only by
+                # prefix accident ("comfort" inside "comfortline", "advance"
+                # inside "advanced", "ex" inside "exclusive"): with whole-
+                # token matching (F5) they are listed deliberately, in the
+                # same level the accident produced. "techno" is here on
+                # purpose too: it used to read topo via "tech", but Renault's
+                # Techno is a mid trim (Kwid/Kardian), never the top one.
+                "comfortline", "advanced", "exclusive", "techno")
 _VERSION_ENTRY = ("endurance", "like", "drive", "work", "wt", "sr", "pro",
                   "attractive", "easy", "life", "standard", "base", "express", "cargo")
 
 
+def _phrase_in(tokens: list[str], phrase: str) -> bool:
+    """True when a normalized keyword phrase appears as whole tokens, in
+    order: "pro 4x" inside "frontier pro 4x", never "cross" inside
+    "crossover" or "tech" inside "techno"."""
+    parts = phrase.split()
+    n = len(parts)
+    return any(tokens[i:i + n] == parts for i in range(len(tokens) - n + 1))
+
+
 def classify_version(version_text: str | None) -> str | None:
-    """'entrada' | 'intermediaria' | 'topo' | None, from the trim text of one ad."""
-    v = f" {norm(version_text or '')} "
-    if any(f" {k} " in v or v.startswith(f" {k} ") or f" {k}" in v for k in _VERSION_TOP):
+    """'entrada' | 'intermediaria' | 'topo' | None, from the trim text of one ad.
+
+    Round 23 (F5): the keywords are normalized like the input and matched as
+    whole-token phrases, with word boundaries on both sides. The old
+    substring checks misclassified in both directions: "pro-4x" could never
+    match (norm() turns "-" into a space, so the keyword itself never
+    appeared in the normalized text and the entry keyword "pro" won —
+    Frontier Pro-4X read as entry level), while the suffix check with no
+    right boundary made "GT Line" topo via "gt", "1.5 Crossover" topo via
+    "cross" and "Kwid Techno" topo via "tech". "GT Line" is a cosmetic trim
+    line, not the GT trim, so the token pair is joined before matching; a
+    bare "GT" still classifies topo.
+    """
+    tokens = norm(version_text or "").split()
+    joined: list[str] = []
+    i = 0
+    while i < len(tokens):
+        if tokens[i:i + 2] == ["gt", "line"]:
+            joined.append("gtline")
+            i += 2
+        else:
+            joined.append(tokens[i])
+            i += 1
+    tokens = joined
+    if any(_phrase_in(tokens, norm(k)) for k in _VERSION_TOP):
         return "topo"
-    if any(f" {k} " in v or f" {k}" in v for k in _VERSION_MID):
+    if any(_phrase_in(tokens, norm(k)) for k in _VERSION_MID):
         return "intermediaria"
-    if any(f" {k} " in v or f" {k}" in v for k in _VERSION_ENTRY):
+    if any(_phrase_in(tokens, norm(k)) for k in _VERSION_ENTRY):
         return "entrada"
     return None
 
@@ -88,7 +127,10 @@ def purge_synthetic(con, table: str, families: set) -> int:
     if not families:
         return 0
     q = ",".join("?" * len(families))
-    return con.execute(f"DELETE FROM {table} WHERE synthetic = 1 AND family_id IN ({q})", sorted(families)).rowcount
+    removed = con.execute(f"DELETE FROM {table} WHERE synthetic = 1 AND family_id IN ({q})", sorted(families)).rowcount
+    if removed:
+        db.bump_data_epoch(con)  # a DELETE must move the cache version too (F4)
+    return removed
 
 
 def ingest_listings(rows: Iterable[dict], synthetic=False, replace_synthetic=False) -> dict:
@@ -126,6 +168,8 @@ def ingest_listings(rows: Iterable[dict], synthetic=False, replace_synthetic=Fal
         if replace_synthetic and not synthetic:
             stats["simulated_removed"] = purge_synthetic(con, "listings", covered)
             stats["families"] = len(covered)
+        if stats["inserted"]:
+            db.bump_data_epoch(con)
     return stats
 
 
@@ -156,6 +200,8 @@ def ingest_transactions(rows: Iterable[dict], synthetic=False, replace_synthetic
         if replace_synthetic and not synthetic:
             stats["simulated_removed"] = purge_synthetic(con, "transactions", covered)
             stats["families"] = len(covered)
+        if stats["inserted"]:
+            db.bump_data_epoch(con)
     return stats
 
 

@@ -17,6 +17,7 @@ import logging
 from datetime import datetime, timezone
 
 from app import config, db
+from app.valuation.ingest import norm
 from . import apify as apify_mod
 from .apify import ApifyClient, is_instagram, normalize_ad
 from .queries import DEFAULT_QUERIES
@@ -26,6 +27,90 @@ log = logging.getLogger("carrocerto.dealer_ads")
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# ---------- round 23 (F6): attribute each ad by its own text ----------
+#
+# normalize_ad used to stamp every returned row with the QUERY's brand and
+# model, but the Ad Library keyword search matches loosely: a "Corolla"
+# sweep returns Corolla Cross ads (and vice versa), so the stored
+# attribution was wrong exactly where sibling models share a name. The
+# post-filter below re-attributes a row when its own text (title first,
+# then body) primarily mentions a sibling model instead. Siblings are
+# same-brand models where one name extends the other (Corolla/Corolla
+# Cross, Dolphin/Dolphin Mini, Onix/Onix Plus, HB20/HB20S, Kwid/Kwid
+# E-Tech, EX5/EX5 EM-i). A row whose text mentions no sibling (or mentions
+# the query model first) keeps the query attribution — the text cannot
+# prove otherwise — and no row is ever dropped by this filter.
+
+def _model_tokens(model: str) -> tuple[str, ...]:
+    return tuple(norm(model).split())
+
+
+def _siblings_index(queries=DEFAULT_QUERIES) -> dict[tuple[str, str], list[tuple[str, tuple]]]:
+    by_brand: dict[str, list[tuple[str, tuple]]] = {}
+    for q in queries:
+        by_brand.setdefault(q["brand"], []).append((q["model"], _model_tokens(q["model"])))
+    sibs: dict[tuple[str, str], list[tuple[str, tuple]]] = {}
+    for brand, models in by_brand.items():
+        for model, toks in models:
+            rel = []
+            for other, otoks in models:
+                if other == model:
+                    continue
+                token_prefix = otoks[:len(toks)] == toks or toks[:len(otoks)] == otoks
+                fused = (len(toks) == 1 and len(otoks) == 1
+                         and (otoks[0].startswith(toks[0]) or toks[0].startswith(otoks[0])))
+                if token_prefix or fused:
+                    rel.append((other, otoks))
+            if rel:
+                sibs[(brand, model)] = rel
+    return sibs
+
+
+_SIBLINGS = _siblings_index()
+
+
+def _first_mentions(tokens: list[str], candidates: list[tuple[str, tuple]]) -> dict[str, int]:
+    """Earliest token position of each candidate model in the text. At each
+    position the LONGEST matching name claims the span, so "corolla cross"
+    counts for Corolla Cross (not Corolla) and the token "2008" counts for
+    the 2008 (not the 208)."""
+    found: dict[str, int] = {}
+    i = 0
+    while i < len(tokens):
+        best = None
+        for model, toks in candidates:
+            n = len(toks)
+            if tuple(tokens[i:i + n]) == toks and (best is None or n > len(best[1])):
+                best = (model, toks)
+        if best:
+            found.setdefault(best[0], i)
+            i += len(best[1])
+        else:
+            i += 1
+    return found
+
+
+def attribute_row(row: dict, brand: str, model: str,
+                  sibs: dict | None = None) -> dict:
+    """Re-attribute one normalized row by its own text (see the F6 note
+    above). Returns the row, with brand/model replaced when a sibling model
+    is the primary mention."""
+    rel = (sibs if sibs is not None else _SIBLINGS).get((brand, model))
+    if not rel:
+        return row
+    text = " ".join(x for x in (row.get("title"), row.get("ad_text")) if x)
+    tokens = norm(text).split()
+    if not tokens:
+        return row
+    found = _first_mentions(tokens, [(model, _model_tokens(model))] + rel)
+    if not found:
+        return row
+    primary = min(found, key=lambda m: (found[m], -len(m)))
+    if primary == model:
+        return row
+    return {**row, "brand": brand, "model": primary}
 
 
 def store_ads(con, rows: list[dict], query: str, brand: str, model: str,
@@ -132,13 +217,21 @@ def collect_once(queries: list[dict] | None = None, max_ads: int | None = None,
                 rows = [r for raw in raw_rows
                         if (r := normalize_ad(raw, label, q["brand"], q["model"])) is not None
                         and is_instagram(r)]
+                # F6: re-attribute by the ad's own text before storing; a
+                # row can move to a sibling model, so store per attributed
+                # (brand, model) group under the original query label.
+                rows = [attribute_row(r, q["brand"], q["model"]) for r in rows]
                 stats["seen"] += len(rows)
                 stats["queries"] += 1
                 if not dry_run:
+                    groups: dict[tuple[str, str], list[dict]] = {}
+                    for r in rows:
+                        groups.setdefault((r["brand"], r["model"]), []).append(r)
                     with db.session() as con:
-                        n, u = store_ads(con, rows, label, q["brand"], q["model"])
-                    stats["new"] += n
-                    stats["updated"] += u
+                        for (b, m), grows in groups.items():
+                            n, u = store_ads(con, grows, label, b, m)
+                            stats["new"] += n
+                            stats["updated"] += u
                 log.info("dealer ads %s: %d ads (%d new)", label, len(rows), stats["new"])
             except Exception as e:  # one bad query must not kill the sweep
                 failed.append({"query": label, "error": f"{type(e).__name__}: {e}"})
