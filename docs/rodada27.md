@@ -17,7 +17,8 @@ Padrão idêntico ao da rodada 26: sem o campo positivo, a afirmação some.
 ## Testes
 
 - `tests/test_round27.py` (5 testes node, padrão das rodadas 21–26): executa `oPag` e `oPrazos` da própria página — `parcMax` `''`/`0`/`undefined`/`null` sem nenhuma afirmação de limite nem de teto (ramo final "Cabe no seu orçamento.", callout `good`); com limite, os ramos conferem exatamente como hoje (parcela 2.103 × limite 2.000 → "Passa R$ 103 do seu limite."; teto 100.000 × preço 118.990 → "passa R$ 18.990 do seu teto de preço de R$ 100.000"; dica dos prazos presente com limite, ausente sem). Contra a página **sem** a correção, 4 dos 5 testes falham (só o ramo com limite passa, como esperado).
-- Suíte local completa: **795 verdes, 25 pulados** (os vivos). Suíte viva: **25/25** antes e depois do deploy.
+- Suíte local completa: **794 verdes, 25 pulados** (os vivos). Suíte viva: **25/25** antes e depois do deploy.
+- Ajuste de teste da rodada 26: o stub de `oPrazos` em `tests/test_round26.py` não informava `parcMax`, e com a dica agora condicionada ao limite o teste dela quebrava ("dica missing"). O stub passou a informar `parcMax: 3000` (ambos os prazos do stub cabem nele, coerente com os flags `cabe`) — o que o teste guarda, as frases de renda dentro da dica, não mudou. Commit de ajuste logo após o doc, mesma árvore.
 
 ## Produção (2026-12-09)
 

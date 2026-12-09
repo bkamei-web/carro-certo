@@ -95,7 +95,7 @@ if (!html.includes('Pesa 41% da renda da família: acima de 35% aperta o orçame
 
 def _prazos_js(renda):
     js = HELPERS + "\n" + _slice("function oPrazos()", "function ratesCard()") + f"""
-let S={{f:{{prazo:48}},p:{{renda:{renda},app:false}}}};
+let S={{f:{{prazo:48}},p:{{renda:{renda},app:false,parcMax:3000}}}};
 let R={{prazos:{{financiado:80000,opcoes:[
   {{prazo:36,parcela:2500,juros:20000,cabe:true,pct_renda:null}},
   {{prazo:48,parcela:2103,juros:30000,cabe:true,pct_renda:null}}]}},
@@ -106,6 +106,10 @@ const html=oPrazos();
 
 
 def test_prazos_dica_no_income_no_renda_text():
+    # Round 27: the dica itself now requires an informed parcMax (it is a
+    # "seu limite" claim), so the stub above sets parcMax:3000 — both
+    # stub terms fit under it, matching their cabe flags. What this test
+    # guards is unchanged: the renda sentences inside the dica.
     _run(_prazos_js("null") + """
 if (!html.includes('sai do bolso')) { console.error('dica missing'); process.exit(1); }
 if (html.includes('da renda')) { console.error('renda text leaked: '+html); process.exit(1); }
