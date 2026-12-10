@@ -209,6 +209,14 @@ def reextract_all(con) -> dict:
     # displays without waiting for the next sweep.
     from . import qualify as qualify_mod
     out["qualificacao"] = qualify_mod.qualify_all(con)
+    # Round 28 (item 2): a qualification recompute is also an alert
+    # evaluation point (facts are snapshot-gated, so a backfill that
+    # changes nothing sends nothing).
+    try:
+        from .. import alerts
+        out["alertas"] = alerts.evaluate_and_notify(con)
+    except Exception:
+        log.exception("dealer ads: price-alert evaluation failed")
     return out
 
 
@@ -376,6 +384,15 @@ def collect_once(queries: list[dict] | None = None, max_ads: int | None = None,
                 qualify_mod.qualify_all(con)
         except Exception:
             log.exception("dealer ads: offer qualification failed")
+        # Round 28 (item 2): with the registry recomputed, price/offer
+        # alerts are evaluated against it. Same isolation rule: an
+        # alert failure never fails the sweep.
+        try:
+            from .. import alerts
+            with db.session() as con:
+                alerts.evaluate_and_notify(con)
+        except Exception:
+            log.exception("dealer ads: price-alert evaluation failed")
     out = {"run_id": run_id, "status": status, **stats}
     if failed:
         out["failed_queries"] = failed

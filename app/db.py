@@ -76,6 +76,18 @@ CREATE TABLE IF NOT EXISTS dealer_offers (
 -- teto_sanidade, cruzamento_p25, sem_cluster, sem_tabela.
 CREATE TABLE IF NOT EXISTS dealer_offer_quarantine (
   motivo TEXT PRIMARY KEY, anuncios INTEGER NOT NULL);
+-- Price / offer alerts (round 28, item 2): one row per (e-mail, model).
+-- The snapshot (last_offer_price / last_list_price) is what the subscriber
+-- was last told; it moves only when an e-mail is actually sent, and the
+-- weekly cap reads last_sent_at. Unsubscribe is by the row's token.
+CREATE TABLE IF NOT EXISTS price_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL, family_id TEXT NOT NULL, version_id TEXT,
+  brand TEXT, model TEXT, cidade TEXT, uf TEXT,
+  token TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL, last_sent_at TEXT,
+  last_offer_price REAL, last_list_price REAL,
+  UNIQUE(email, family_id));
 -- Write counter for the valuation caches (round 23, F4): bumped by every
 -- write path that can change what the fitted/ratio/depreciation caches see
 -- (INSERT via ingest, DELETE via purge_synthetic, UPDATE via re-attribution),

@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, Form
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from urllib.parse import quote
 from pydantic import BaseModel, Field, field_validator
 from . import db, pricing, rates, rental, insights
@@ -2016,6 +2016,59 @@ def admin_dealer_ads_extract(x_admin_token: str = Header("")):
     from .dealer_ads import collect as dealer_collect
     with db.session() as con:
         return dealer_collect.reextract_all(con)
+
+
+# ---------------- round 28, item 2: price / offer alerts ----------------
+
+class AlertIn(BaseModel):
+    email: str
+    family_id: str
+    version_id: str | None = None
+    cidade: str | None = None
+    uf: str | None = None
+
+
+@app.post("/api/alerts")
+def create_alert(body: AlertIn):
+    """One-click price/offer alert: e-mail + model, no account. The
+    brand/model are read from the family server-side (never trusted
+    from the client), and the snapshot starts at today's facts, so
+    subscribing never fires for what already exists."""
+    from . import alerts, notify
+    email = (body.email or "").strip()
+    if not notify.is_email(email):
+        raise HTTPException(422, "Informe um e-mail válido para receber o aviso.")
+    uf = (body.uf or "").strip().upper()
+    if uf and uf not in IPVA:
+        raise HTTPException(422, "UF inválida")
+    with db.session() as con:
+        row = alerts.subscribe(con, email, body.family_id.strip(),
+                               version_id=body.version_id,
+                               cidade=body.cidade, uf=uf or None)
+    if row is None:
+        raise HTTPException(404, "Modelo não encontrado")
+    return {"ok": True, "family_id": row["family_id"],
+            "modelo": f"{row['brand']} {row['model']}"}
+
+
+@app.get("/api/alerts/unsubscribe")
+def alert_unsubscribe(token: str = ""):
+    """One-click unsubscribe from an alert e-mail: token-scoped, no
+    login. Deactivating is idempotent — an old link just re-confirms."""
+    from . import alerts
+    with db.session() as con:
+        row = alerts.unsubscribe(con, token.strip())
+    if row is None:
+        raise HTTPException(404, "Link de cancelamento não reconhecido")
+    nome = f"{row['brand']} {row['model']}".strip()
+    return HTMLResponse(
+        "<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\">"
+        "<title>Carro Certo — alerta cancelado</title>"
+        "<body style=\"font-family:system-ui;max-width:34rem;margin:3rem auto;padding:0 1rem\">"
+        f"<h1>Alerta cancelado</h1><p>Você não recebe mais avisos do "
+        f"<b>{nome}</b> neste e-mail. Para voltar a receber, crie o alerta "
+        "de novo na página do carro.</p>"
+        "<p><a href=\"/\">Voltar ao Carro Certo</a></p></body></html>")
 
 
 @app.post("/api/admin/dealer-ads/collect")

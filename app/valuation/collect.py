@@ -270,6 +270,17 @@ def collect_once(families: list[str] | None = None, dry_run: bool = False,
         log.exception("listings collection failed")
     with db.session() as con:
         run_id = _record_run(con, source, started, stats, status, error)
+    if condition == "new" and not dry_run and status == "ok":
+        # Round 28 (item 2): a finished 0 km collection is an alert
+        # evaluation point — the model's lowest price in the 0 km base
+        # is one of the alert facts. Isolated like the sweep hook: an
+        # alert failure never fails the collection.
+        try:
+            from .. import alerts
+            with db.session() as con:
+                alerts.evaluate_and_notify(con)
+        except Exception:
+            log.exception("listings collection: price-alert evaluation failed")
     out = {"run_id": run_id, "status": status, "condition": condition or "used", **stats}
     if error:
         out["error"] = error

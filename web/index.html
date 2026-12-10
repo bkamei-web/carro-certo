@@ -321,6 +321,15 @@ details.acc > .body .card{background:var(--surface-2)}
 @media (max-width:600px){.qh1{font-size:2.1rem}.hero .v{font-size:3.4rem}}
 .prio{grid-template-columns:minmax(0,1fr);gap:4px 0}.prio .dots{margin-bottom:12px;gap:6px}.prio .dots button{flex:1;max-width:52px}
 .sheet .total b{color:#8FA8F0}
+/* Round 28: quick entry + progressive refinement */
+.refmeter{display:flex;flex-direction:column;gap:6px;font-size:.9rem;color:var(--muted)}
+.refbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.refbar i{display:block;height:100%;background:var(--accent)}
+.refcard{display:flex;flex-direction:column;gap:12px}
+.refchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.refx{font-weight:600;color:var(--good)}
+#refine{display:flex;flex-direction:column;gap:12px}
+#refine:empty{display:none}
 </style>
 
 <div class="wrap">
@@ -373,7 +382,7 @@ const DEF={v:2,step:0,
   f:{desc:null,descVista:null,taxa:null,prazo:null,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:null,escolha:null},
   c:{gas:null,eta:null,die:null,kwh:null,kwh_pub:null,emplac:null,anos:null,ipva:null,seg:null,assinatura:null},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
-  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:false,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false,bolso:false}};
+  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:false,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false,bolso:false,quick:false,qb:null,qbd:null,refOff:[],refAns:[],alerts:{}}};
 /* Ready-made example profile: the values the form used to open with. Loaded only when the user
    picks "Ver um exemplo pronto" on the landing page. */
 const EXEMPLO={v:2,step:0,
@@ -384,11 +393,12 @@ const EXEMPLO={v:2,step:0,
   f:{desc:null,descVista:0,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
   c:{gas:null,eta:null,die:null,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
-  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false}};
+  ped:{nome:'',contato:'',telefone:'',email:'',cpf:'',endereco:'',cep:'',cidade:'',consent:false,troca:true,int:[],doc:'',razao:''}, comparar:[], pedido:null, ui:{adv:{},more:false,cat:false,quick:false,qb:null,qbd:null,refOff:[],refAns:[],alerts:{}}};
 const NULLABLE=new Set(['c.gas','c.eta','c.die','p.bonus','f.desc','c.ipva','f.taxa','f.promo','f.promoEnt','f.promoPrazo','f.cdi','p.kmMes','p.orc','p.parcMax','p.renda','p.cash','p.idade','u.km','u.saldo','u.oferta','p.bom_motorista_anos','p.nfg_notas','p.vd','f.tarifas','f.descVista','c.kwh','c.kwh_pub','c.emplac','c.seg','c.assinatura']);
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
 let S=clone(DEF),R=null,FAM=[],CATALOGO=[],busy=null,ERR='';
+const HAD_SAVE=(()=>{try{return !!localStorage.getItem('carrocerto.v6');}catch(e){return false;}})();
 try{const s=localStorage.getItem('carrocerto.v6');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
 {const old={gas:6.25,eta:4.19,die:6.05};for(const k in old)if(S.c[k]===old[k])S.c[k]=null;}
 const save=()=>{try{localStorage.setItem('carrocerto.v6',JSON.stringify(S));}catch(e){}};
@@ -404,6 +414,12 @@ const save=()=>{try{localStorage.setItem('carrocerto.v6',JSON.stringify(S));}cat
    planoCar came from a page where S.car is only ever a deliberate choice,
    so both are left exactly as saved. */
 if(!S.v){if(S.car&&!S.planoCar){S.planoCar=S.car;S.car=null;}S.v=2;save();}
+/* Round 28: a browser with NO saved profile enters by the quick door
+   (3 questions, refinement later). A saved profile lands exactly as
+   before — ui.quick only ever turns true here (first access) or on
+   "Recomeçar", never by the DEF merge above, so pre-round-28 states
+   keep the classic landing. */
+if(!HAD_SAVE){S.ui.quick=true;save();}
 const get=k=>k.split('.').reduce((o,x)=>o==null?o:o[x],S);
 function set(k,v){const a=k.split('.');let o=S;for(let i=0;i<a.length-1;i++)o=o[a[i]];o[a[a.length-1]]=v;}
 const $=s=>document.querySelector(s);
@@ -429,7 +445,8 @@ async function simulate(){
   const body={...payloadState(),q:S.q,comparar:S.comparar||[]};
   try{const r=await fetch(API+'/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(!r.ok)throw new Error((await r.json()).detail||r.status);
-    R=await r.json();ERR='';S.planoCar=R.state.car;if(!S.q)S.q=R.state.q;save();loadEntradaSug();}
+    R=await r.json();ERR='';S.planoCar=R.state.car;if(!S.q)S.q=R.state.q;save();loadEntradaSug();
+    if(REF_PEND){REF_FX=refEffect(REF_PEND)||null;REF_PEND=null;}}
   catch(e){ERR=/inválid/i.test(e.message)?'Algum dado não foi aceito: '+e.message.replace(/^\d+\s*/,'')+'. Confira as respostas e tente de novo.':'Não foi possível calcular agora. Tente de novo em alguns segundos.';}
 }
 function queue(full){clearTimeout(busy);busy=setTimeout(async()=>{await simulate();full?render():refresh();},220);}
@@ -584,7 +601,7 @@ function carCard(x,top){const sel=S.car===x.id,cmp=(S.comparar||[]).includes(x.i
  ${x.frete?`<p class="hint">Frete estimado: ~${brl(x.frete.valor)} para ${esc(x.frete.regiao)} (estimativa)</p>`:''}
  ${x.assinatura?`<p class="hint">Assinatura: ${x.assinatura.oficial?`${brl(x.assinatura.mensalidade)}/mês (${esc(x.assinatura.programa)}, preço oficial${x.assinatura.franquia_km?`, franquia ${nf(x.assinatura.franquia_km)} km/mês`:''})`:x.assinatura.estimativa_mensalidade?`estimativa de ${brl(x.assinatura.estimativa_mensalidade)}/mês (sem cotação oficial) — compensa até ${brl(x.assinatura.limite)}/mês`:`sem preço oficial — compensa até ${brl(x.assinatura.limite)}/mês`}${x.assinatura.veredito?` · ${x.assinatura.veredito==='assinar'?'assinar sai melhor':'comprar sai melhor'}`:''}</p>`:''}
  ${top?`<p class="hint">Custo para ter: ~${brl(x.own_month)}/mês</p>`:''}
- <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button>${sel?'':`<button class="btn sm ghost" data-cmp="${x.id}" aria-pressed="${cmp}">${cmp?'Na comparação':'Comparar'}</button>`}</div></article>`;}
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${sel?'acc':'ghost'}" data-pick="${x.id}">${sel?'Escolhido':'Escolher este'}</button>${sel?'':`<button class="btn sm ghost" data-cmp="${x.id}" aria-pressed="${cmp}">${cmp?'Na comparação':'Comparar'}</button>`}</div>${top?alertBox(x):''}</article>`;}
 const LVL={'ótimo':'good','bom':'good','médio':'','fraco':'warn','sem dados':''};
 function explain(x){const e=x.explain;
  return`<details class="exp"><summary>Por que essa nota?</summary><p class="note">${esc(e.summary)}</p>
@@ -949,6 +966,7 @@ function oPlano(){setTimeout(loadNear,0);const c=R.car,F=R.finance,o=F.options.f
  return hard.length?`<section class="callout warn"><b>Atenção: o ${esc(nome(c))} passa do que você pediu.</b><ul class="why">${hard.map(w=>`<li class="w">${esc(w)}</li>`).join('')}</ul>${alt?`<p>Parecido e dentro do pedido: ${esc(alt.nome)} ${esc(alt.versao)}, ${brl(alt.economia_mes)}/mês a menos para ter.</p>`:''}</section>`:'';})()}${assina?oAssinar(c)+`<section class="card"><header><h2>Checklist da assinatura</h2></header><ul class="check"><li>Peça a proposta por escrito com a franquia de km/mês; você roda cerca de ${nf(S.p.kmMes)} km.</li><li>Confira o valor do km excedente, o reajuste anual e a multa por devolver antes do fim.</li><li>Veja o que o seguro cobre (franquia, terceiros, carro reserva) e quem paga multas e pedágios.</li><li>Confirme o prazo de entrega e a vistoria de devolução: desgaste normal não deve ser cobrado.</li>${S.u.tem?'<li>Venda o seu usado pelo canal indicado no passo Seu usado: o dinheiro fica aplicado.</li>':''}</ul></section><details class="card"><summary><b>Se preferir comprar</b></summary>`:''}<section class="callout${assina?'':' good'}"><b>Feche o ${esc(nome(c))} ${esc(c.version)} ${R.cnpj&&R.cnpj.desconto_pct>0?`pela ${R.cnpj.rural?'venda direta ao produtor':'venda direta'} de ${brl(F.P)}`:`pelo ${precoNome()} de ${brl(F.P)}`}${e&&e.channels?`, ${e.chosen==='private_sale'?'venda o seu usado por conta própria':e.chosen==='instant_buyer'?'venda o seu usado para uma plataforma de compra instantânea':'use o seu usado na troca'}`:''} e ${o.id==='vista'?'pague à vista':`pague com ${o.name.charAt(0).toLowerCase()+o.name.slice(1)}`}.</b>
  <p>Sai do seu bolso por mês no 1º ano: ${brl(m.total)}${o.n?`, sendo ${o.n} parcelas de ${brl(o.parc)}`:''}. Em ${t.years} anos, já descontada a revenda, o custo total fica em ${brl(t.total)}${R.cnpj&&R.cnpj.impostos?', em dinheiro e antes do IR/CSLL':''}.</p>${o.n&&o.n>t.years*12?`<p class="w"><b>Na troca em ${t.years} anos ainda faltam ${o.n-t.years*12} parcelas (cerca de ${brl(o.parc*(o.n-t.years*12))})${o.id==='leasing'?': no leasing é preciso quitar o contrato antes de vender':': o saldo é quitado com a venda do carro'}. Um prazo de ${t.years*12}x combina com a troca.</b></p>`:''}${F.saldo_pequeno&&o.n?`<p class="w"><b>${esc(F.saldo_pequeno.texto)}</b></p>`:''}${R.cnpj&&!R.cnpj.rural&&o.id==='vista'&&F.sobra!=null&&F.sobra<Math.max(10000,.05*F.P)?`<p class="w"><b>Pagando à vista sobram só ${brl(F.sobra)} no caixa da empresa.</b> Se a empresa precisar desse dinheiro para o dia a dia, financiar parte mantém o caixa; ${(()=>{const alt=F.options.filter(x=>x.ok&&x.n).sort((a,b)=>a.pv-b.pv)[0];return alt?`com ${esc(alt.name)} isso custa cerca de ${brl(alt.pv-o.pv)} a mais em valor de hoje.`:'peça uma cotação de CDC ou leasing.';})()}</p>`:''}</section>
  ${oPcdGuia()}
+ ${alertBox(c)?`<section class="card">${alertBox(c)}</section>`:''}
  <div class="opts">
   <div class="opt"><span class="lbl">Preço final</span><div class="big">${brl(F.P+em)}</div>${dl([...(R.cnpj&&R.cnpj.desconto_pct>0?[['Tabela',brl(R.cnpj.preco_base)]]:[]),[precoRotulo(),brl(F.P)],['Emplacamento e documentos',brl(em)],...(R.frete?[['Frete estimado ('+esc(R.frete.regiao)+')',`~${brl(R.frete.valor)} — fora do total acima`]]:[]),['Negociação',R.cnpj?'a concessionária confirma o desconto de venda direta; peça a cotação por escrito':oficial()?'nenhuma':'peça proposta; pode vir com desconto']])}${R.frete?`<p class="note">${esc(R.frete.nota)}</p>`:''}</div>
   <div class="opt"><span class="lbl">Seu usado</span><div class="big">${ch?brl(ch.net):'—'}</div>${e?dl([['Canal',ch.label],['Valor de mercado',brl(e.market_value)],...(e.chosen==='dealer_tradein'?[['Piso na troca',brl(e.channels.dealer_tradein.low)]]:[])]):'<p class="note">Sem troca</p>'}</div>
@@ -979,6 +997,94 @@ function oLand(){return`<div class="land"><h1>O carro novo que cabe na sua vida 
 <p class="lead">Responda 4 perguntas. Em 1 minuto você vê os carros que mais combinam com você, quanto cada um custa por mês de verdade e se vale mais comprar ou assinar.</p>
 <div class="rows"><div><span>Parcela, seguro, IPVA e combustível</span><b>em um número</b></div><div><span>Comprar ou assinar</span><b>lado a lado</b></div><div><span>Preço de tabela da montadora</span><b>reserva online</b></div></div>
 <div class="ctas"><button class="btn acc big" data-go="${SI('voce')}">Começar</button><button class="btn ghost" data-exemplo>Ver um exemplo pronto</button></div></div>`;}
+/* ---------- Round 28, item 4: the quick entry ----------
+   A fresh profile lands here instead of the classic landing: ONE
+   screen, 3 questions (budget, body type, city) + the optional
+   declared preference. "Ver meus carros" simulates with ONLY what
+   was answered — payloadState keeps omitting the rest (round 21),
+   so the server defaults drive the computation and are never shown
+   as the buyer's answers. The full wizard stays one tap away and
+   shares the same state object: two doors, one engine. */
+const QBANDS=[[120000,'Até R$ 120 mil'],[180000,'R$ 120–180 mil'],[250000,'R$ 180–250 mil'],[350000,'R$ 250–350 mil'],['acima','Acima de R$ 350 mil']];
+const QBODY=[['hatch','Hatch'],['sedan','Sedã'],['suv','SUV'],['picape','Picape'],['','Sem preferência']];
+const QBODY_CORP={hatch:['hatch'],sedan:['sedan'],suv:['suv','suvm','suvg'],picape:['picape','picapem'],'':[]};
+function oQuick(){return`<div class="land"><h1>O carro novo que cabe na sua vida e no seu mês.</h1>
+<p class="lead">Responda 3 perguntas e veja na hora os carros que mais combinam com você. O resto você refina depois, só se quiser — cada resposta melhora o ranking.</p>
+<section class="card"><header><h2>Até quanto quer investir?</h2></header>
+<div class="chips" role="group" aria-label="Orçamento">${QBANDS.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${S.ui.qb===String(v)}" data-qb="${v}">${l}</button>`).join('')}</div>
+${numIn('p.orc','Ou um valor exato (opcional)',{pre:'R$',step:5000})}</section>
+<section class="card"><header><h2>Que tipo de carro?</h2></header>
+<div class="chips" role="group" aria-label="Tipo de carro">${QBODY.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${S.ui.qbd===v}" data-qbd="${v}">${l}</button>`).join('')}</div></section>
+<section class="card"><header><h2>Onde você mora?</h2><p>Define as concessionárias perto de você, as ofertas da sua região e o IPVA.</p></header>
+<div class="fields">${sel('p.uf','Estado (UF)',[['','Selecione o estado'],...UFS.map(u=>[u,u])],{err:1})}${cityIn('p.cidade','Sua cidade',{ph:'Digite e escolha na lista'})}</div></section>
+<section class="card"><header><h2>Já tem um carro em mente? (opcional)</h2></header>
+${sel('p.preferencia','Modelo que você veio buscar',[['','Nenhum — quero a melhor recomendação'],...CATALOGO.map(v=>[v.id,`${v.brand} ${v.model} ${v.version}`])],{hint:'Se você já veio olhar um carro específico, escolha ele aqui: ele aparece como "o carro que você veio buscar", com as alternativas racionais ao lado.'})}</section>
+<div class="ctas"><button class="btn acc big" data-qgo>Ver meus carros</button><button class="btn ghost" data-qfull>Prefiro responder o formulário completo</button><button class="btn ghost" data-exemplo>Ver um exemplo pronto</button></div></div>`;}
+/* ---------- Round 28, item 4: progressive refinement ----------
+   Above the quick results, ONE question at a time, in impact order.
+   Answering recalculates at once and the effect line (REF_FX, filled
+   by simulate() from refEffect) says what changed. "Agora não" moves
+   the question to the slim bar (S.ui.refOff) and it never interrupts
+   again; answered questions are S.ui.refAns or plain state. A field
+   nobody answered produces no claim about it (rounds 26-27 rule):
+   the refinement only ever asks — it never assumes. */
+let REF_FX=null,REF_PEND=null;
+const REFQ=[
+ {id:'troca',t:'Tem um carro para entrar no negócio?'},
+ {id:'entrada',t:'Entrada e parcela máxima'},
+ {id:'lugares',t:'Lugares e câmbio'},
+ {id:'uso',t:'Como você usa o carro'},
+ {id:'renda',t:'Renda da família'}];
+function refState(id){
+ switch(id){
+  case 'troca':return !!(S.u.tem&&S.u.family_id&&S.u.ano);
+  case 'entrada':return S.p.cash!=null||S.p.parcMax!=null;
+  case 'lugares':return S.p.pessoas!=null||!!S.p.cambio;
+  case 'uso':return S.p.kmMes!=null||!!S.p.pcd||!!S.p.app;
+  case 'renda':return S.p.renda!=null;}
+ return false;}
+function refResolved(id){const A=S.ui.refAns||[],O=S.ui.refOff||[];return A.includes(id)||O.includes(id)||refState(id);}
+function refPct(){const base=[S.p.orc>0||S.ui.qb==='acima',S.ui.qbd!=null,!!S.p.uf].filter(Boolean).length;
+ return Math.round((base+REFQ.filter(q=>refResolved(q.id)).length)/8*100);}
+function refBody(id){
+ if(id==='troca'){if(!S.u.tem)return`<p class="note">Se tiver, a avaliação dele entra no plano como parte da entrada.</p><div class="chips" role="group" aria-label="Tem carro para trocar"><button type="button" class="chip" data-rtroca="1">Sim, tenho um carro</button><button type="button" class="chip" data-rtroca="0">Não tenho</button></div>`;
+  const f0=FAM.find(f=>f.family_id===S.u.family_id);if(f0&&S.u.brand!==f0.brand)S.u.brand=f0.brand;
+  const brands=[...new Set(FAM.map(f=>f.brand))].sort(),models=FAM.filter(f=>f.brand===S.u.brand),fam2=FAM.find(f=>f.family_id===S.u.family_id);
+  const years=fam2?Array.from({length:fam2.last_year-fam2.first_year+1},(_,i)=>fam2.last_year-i):[];
+  return`<div class="fields">${sel('u.brand','Marca',[['','Selecione a marca'],...brands.map(b=>[b,b])],{full:1})}${sel('u.family_id','Modelo',[['','Selecione o modelo'],...models.map(f=>[f.family_id,f.model])],{full:1})}${sel('u.ano','Ano do modelo',[['','Selecione o ano'],...years.map(y=>[y,y])])}${numIn('u.km','Quilometragem',{suf:'km',step:1000})}</div>`;}
+ if(id==='entrada'){setTimeout(loadEntradaSug,0);return`<div class="fields">${numIn('p.cash','Dinheiro para entrada',{pre:'R$',step:1000})}${numIn('p.parcMax','Parcela máxima confortável',{pre:'R$',step:100})}</div><div id="entrada-sug"></div>`;}
+ if(id==='lugares')return`${chips('p.pessoas',[[2,'Até 2 pessoas'],[4,'3 a 4'],[5,'5'],[7,'6 a 7']],{label:'Quantas pessoas costumam andar juntas',num:1})}${tog('p.sete_lugares','Preciso de 7 lugares (3ª fileira)')}${chips('p.cambio',[['auto','Automático'],['manual','Manual'],['indif','Tanto faz']],{label:'Câmbio'})}`;
+ if(id==='uso')return`<div class="fields">${numIn('p.kmMes','Quanto você roda por mês',{suf:'km',step:100,hint:'Média no Brasil: 1.000 a 1.300 km'})}</div>${tog('p.app','Vou usar o carro para aplicativo (Uber, 99 etc.)')}${tog('p.pcd','Vou comprar com isenção PcD (pessoa com deficiência)')}`;
+ if(id==='renda')return`<div class="fields">${numIn('p.renda','Renda mensal da família',{pre:'R$',step:500,hint:'Serve só aos alertas de orçamento. Sem ela, eles simplesmente não aparecem — nada é estimado no seu lugar'})}</div>`;
+ return'';}
+function refEffect(id){const c=R&&R.car;if(!c)return'';
+ switch(id){
+  case 'troca':{if(!S.u.tem)return'Sem troca: o plano usa só o seu dinheiro de entrada.';const e=R.used,ch=e&&e.channels?e.channels[e.chosen]:null;
+   return ch?`Seu usado entra no plano por ~${brl(ch.net)} (${esc(e.channels[e.chosen].label.toLowerCase())}).`:'Ainda não temos anúncios suficientes do seu usado para avaliar: o plano segue sem a troca por enquanto — se você já recebeu uma oferta, informe em "Ajustar respostas".';}
+  case 'entrada':{const F=R.finance,o=F.options.find(x=>x.id===F.chosen);if(!o)return'';
+   return o.n?`Com as suas respostas, a parcela do ${esc(nome(c))} fica em ${o.n}× de ${brl(o.parc)}.`:`Com as suas respostas, o ${esc(nome(c))} cabe à vista.`;}
+  case 'lugares':{const n=R.recs.filter(x=>x.dentro_do_perfil).length;return`Com lugares e câmbio definidos, ${n} ${n===1?'versão combina':'versões combinam'} com o que você pediu.`;}
+  case 'uso':{if(S.p.pcd)return'Isenção PcD aplicada aos preços como estimativa.';if(S.p.kmMes>0)return`Custo mensal recalculado para ${nf(S.p.kmMes)} km/mês.`;return'Uso atualizado no ranking.';}
+  case 'renda':{const m=R.costs.monthly,share=S.p.renda>0?casaMes(m)/S.p.renda:null;
+   return share!=null?`O ${esc(nome(c))} sai por ${brl(m.total)}/mês: ${pc(share,0)} da renda da família.`:'';}}
+ return'';}
+function refineHTML(){if(!S.ui.quick||!R||!R.recs)return'';
+ const pct=refPct(),cur=REFQ.find(q=>!refResolved(q.id));
+ const off=REFQ.filter(q=>(S.ui.refOff||[]).includes(q.id)&&!(S.ui.refAns||[]).includes(q.id)&&!refState(q.id));
+ return`<div id="refine">${!cur||pct>=100?'':`<div class="refmeter"><span>Perfil ${pct}% completo — cada resposta melhora o ranking</span><div class="refbar"><i style="width:${pct}%"></i></div></div>`}
+ ${pct<100?`<div><span class="pill acc">Ranking inicial — com 3 respostas</span></div>`:''}
+ ${REF_FX?`<p class="note refx">${esc(REF_FX)}</p>`:''}
+ ${cur?`<section class="card slim refcard"><h3>${cur.t}</h3>${refBody(cur.id)}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm acc" data-rdone="${cur.id}">Continuar</button><button class="btn sm ghost" data-rskip="${cur.id}">Agora não</button></div></section>`:''}
+ ${off.length?`<div class="refchips"><span class="hint">Continue refinando:</span>${off.map(q=>`<button type="button" class="chip" data-ropen="${q.id}">${q.t}</button>`).join('')}</div>`:''}</div>`;}
+/* ---------- Round 28, item 2: price/offer alert capture ----------
+   One click on a ranking card, the anchor car or the plan block:
+   e-mail + model, no account. The alert is per MODEL (family); the
+   profile's city/UF ride along for regional priority. */
+function alertFamily(x){if(!x)return null;const exact=(FAM||[]).find(f=>f.brand===x.brand&&f.model===x.model);if(exact)return exact.family_id;
+ const base=String(x.model||'').replace(/ Play$/,'');const near=(FAM||[]).find(f=>f.brand===x.brand&&(f.model===base||String(f.model).split(' ')[0]===base.split(' ')[0]));return near?near.family_id:null;}
+function alertBox(x){const fam2=alertFamily(x);if(!fam2)return'';const done=(S.ui.alerts||{})[fam2];
+ if(done)return`<p class="note" data-alertbox="${fam2}">✓ Alerta ativo: avisamos em ${esc(done)} quando surgir oferta ou o preço do ${esc(x.brand)} ${esc(x.model)} cair.</p>`;
+ return`<div data-alertbox="${fam2}"><p class="note"><b>Avisar quando surgir oferta ou o preço cair</b> — um e-mail, só quando houver novidade.</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start"><div class="inp" style="flex:1 1 170px"><input type="email" data-alert-email="${fam2}" placeholder="seu@email.com" value="${esc(S.ped.email||'')}" autocomplete="email"></div><button class="btn sm" data-alert-send="${fam2}" data-ver="${x.id||''}">Avisar</button></div><span class="note" data-alert-msg="${fam2}" aria-live="polite"></span></div>`;}
 function oHero(){const c=R.car,m=R.costs.monthly,F=R.finance,o=F.options.find(x=>x.id===F.chosen),tot=m.total||1,emp=empresa();
  const parts=[['Parcela',o&&o.n?o.parc:0,'#6F8FE8'],['Seguro',m.ins,'#F2B705'],['IPVA',m.ipva,'#9AA5B1'],['Combustível e revisões',m.fuel+m.service,'#E6E9EE']].filter(x=>x[1]>0);
  const share=emp||!(S.p.renda>0)?null:casaMes(m)/S.p.renda,pw=parcWarn(c);
@@ -1049,16 +1155,20 @@ function partHTML(x){const o=R?x.out():'';if(!x.t)return`<div id="out-${x.id}" c
  return`<details class="acc" data-part="${x.id}"${op?' open':''}><summary><span><span class="t">${x.t}</span><span class="s" id="sum-${x.id}">${R&&x.s?x.s():''}</span></span></summary><div class="body">${x.form?x.form():''}<div id="out-${x.id}" class="out">${o}</div>${x.adv?`<details class="adjust" data-adv="${x.id}"${S.ui.adv[x.id]?' open':''}><summary>${x.advT}</summary>${x.adv()}</details>`:''}</div></details>`;}
 function render(){const s=STEPS[S.step]||STEPS[0];renderSteps();renderBanner();document.querySelector('.wrap').classList.toggle('solo',!!s.solo);
  const h=typeof s.h==='function'?s.h():s.h,pp=typeof s.p==='function'?s.p():s.p;
- if(s.land){$('#main').innerHTML=oLand();renderAside();return;}
+ if(s.land){$('#main').innerHTML=S.ui.quick?oQuick():oLand();renderAside();fillCityDatalists();return;}
  const prog=s.q?`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><div class="bars" role="img" aria-label="Pergunta ${s.q} de 4">${[1,2,3,4].map(i=>`<i class="${i<=s.q?'on':''}"></i>`).join('')}</div><span>${s.q} de 4</span></div>`:`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button>${s.id!=='carros'?`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`:`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`}</div>`;
  const parts=s.parts?s.parts():null;
- $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.form?s.form():''}<div id="out" class="out">${R?s.out():(S.p.uf?'<p class="note">Calculando…</p>':'<p class="note">Preencha o estado e a cidade para ver os carros — ou volte à página inicial e veja um exemplo pronto.</p>')}</div>`}
+ $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.id==='carros'?refineHTML():''}${s.form?s.form():''}<div id="out" class="out">${R?s.out():(S.p.uf?'<p class="note">Calculando…</p>':'<p class="note">Preencha o estado e a cidade para ver os carros — ou volte à página inicial e veja um exemplo pronto.</p>')}</div>`}
  ${s.adv?`<details class="adjust" data-adv="${S.step}"${S.ui.adv[S.step]?' open':''}><summary>${s.advT}</summary>${s.adv()}</details>`:''}
  ${s.q?`<div class="ctas"><button class="btn acc big" data-go="${S.step+1}">${s.q<4?'Continuar':'Ver meus carros'}</button></div>`:''}`;
  renderAside();fillCityDatalists();}
 function refresh(){renderBanner();const s=STEPS[S.step]||STEPS[0];if(!R)return;
  if(s.parts){for(const x of s.parts()){const el=document.getElementById('out-'+x.id);if(el)el.innerHTML=x.out();const sm=document.getElementById('sum-'+x.id);if(sm&&x.s)sm.innerHTML=x.s();}}
  else if($('#out')&&s.out)$('#out').innerHTML=s.out();
+ /* Round 28: the refinement block refreshes with the results — except
+    while the buyer is typing inside it (its inputs commit on change,
+    and stealing the node mid-keystroke would lose the focus). */
+ const rf=document.getElementById('refine');if(rf&&!rf.contains(document.activeElement)){const h=refineHTML();if(h)rf.outerHTML=h;}
  renderAside();}
 
 /* Round 22: "Escolher" is a deliberate choice — it sets S.car (the payload's
@@ -1081,6 +1191,7 @@ document.addEventListener('input',ev=>{const el=ev.target;
    if(m!==before){el.value=m;try{el.setSelectionRange(pos+(m.length-before.length),pos+(m.length-before.length));}catch(e){}}
    v=m;}
  set(k,v);
+ if(k==='p.orc')S.ui.qb=null; // typing an exact budget un-presses the quick-entry band chip
  if(['p.parcMax','p.orc','p.cash'].includes(k))loadEntradaSug();
  if(el.dataset.city!=null&&cityKnown(S.p.uf,el.value)!==false)showCityError(k,'');
  if(el.dataset.cpf!=null)cpfCheck(true);
@@ -1099,6 +1210,26 @@ document.addEventListener('input',ev=>{const el=ev.target;
  queue(full);
 });
 document.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.qb!=null){S.ui.qb=d.qb;S.p.orc=d.qb==='acima'?null:+d.qb;save();render();return;}
+ if(d.qbd!=null){S.ui.qbd=d.qbd;S.p.corp=QBODY_CORP[d.qbd]||[];save();render();return;}
+ if(d.qgo!=null){if(!S.p.uf){showFieldError('p.uf','Escolha o estado: sem ele não dá para calcular IPVA, preços nem as concessionárias perto de você.');const el=document.getElementById(fid('p.uf'));if(el)el.focus();return;}
+   if(!(await validateCity('p.cidade'))){const el=document.getElementById(fid('p.cidade'));if(el)el.focus();return;}
+   S.ui.quick=true;S.step=SI('carros');save();render();queue(true);window.scrollTo({top:0,behavior:'smooth'});return;}
+ if(d.qfull!=null){S.step=SI('voce');save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
+ if(d.rtroca!=null){set('u.tem',d.rtroca==='1');
+   if(d.rtroca==='0'){const A=S.ui.refAns||(S.ui.refAns=[]);if(!A.includes('troca'))A.push('troca');REF_PEND='troca';}
+   save();render();queue(true);return;}
+ if(d.rdone!=null){const A=S.ui.refAns||(S.ui.refAns=[]);if(!A.includes(d.rdone))A.push(d.rdone);REF_PEND=d.rdone;save();render();queue(true);return;}
+ if(d.rskip!=null){const O=S.ui.refOff||(S.ui.refOff=[]);if(!O.includes(d.rskip))O.push(d.rskip);save();render();return;}
+ if(d.ropen!=null){S.ui.refOff=(S.ui.refOff||[]).filter(x=>x!==d.ropen);save();render();return;}
+ if(d.alertSend!=null){const fam2=d.alertSend,inp=document.querySelector(`input[data-alert-email="${fam2}"]`),msg=document.querySelector(`span[data-alert-msg="${fam2}"]`),email=((inp&&inp.value)||'').trim();
+   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){if(msg)msg.textContent='Confira o e-mail: parece incompleto.';if(inp)inp.focus();return;}
+   b.disabled=true;if(msg)msg.textContent='Registrando…';
+   try{const r=await fetch(API+'/alerts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,family_id:fam2,version_id:d.ver||null,cidade:S.p.cidade||null,uf:S.p.uf||null})});
+     const j=await r.json().catch(()=>({}));
+     if(!r.ok){if(msg)msg.textContent=(typeof j.detail==='string'&&j.detail)||'Não foi possível registrar agora.';b.disabled=false;return;}
+     (S.ui.alerts||(S.ui.alerts={}))[fam2]=email;save();refresh();}
+   catch(e){if(msg)msg.textContent='Não foi possível registrar agora.';b.disabled=false;}return;}
  if(d.exemplo!=null){S=clone(EXEMPLO);S.step=SI('carros');save();render();queue(true);window.scrollTo({top:0,behavior:'smooth'});return;}
  if(d.step!=null||d.go!=null){if(STEPS[S.step].id==='voce'){
    if(!S.p.uf){showFieldError('p.uf','Escolha o estado: sem ele não dá para calcular IPVA, preços nem as concessionárias perto de você.');const el=document.getElementById(fid('p.uf'));if(el)el.focus();return;}
@@ -1121,7 +1252,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
  if(d.cmp){const a=S.comparar||(S.comparar=[]);const i=a.indexOf(d.cmp);i>=0?a.splice(i,1):(a.length>=3?a.shift():0,a.push(d.cmp));save();render();queue(true);return;}
  if(d.sheet!=null){$('#aside').scrollIntoView({behavior:'smooth',block:'start'});return;}
  if(d.newped!=null){S.pedido=null;save();render();return;}
- if(d.reset!=null){S=clone(DEF);save();R=null;render();await simulate();render();return;}
+ if(d.reset!=null){S=clone(DEF);S.ui.quick=true;save();R=null;render();await simulate();render();return;}
  if(d.plate!=null){const msg=$('#platemsg');if(!S.u.consent){msg.textContent='Marque a autorização para consultar a placa.';return;}
    msg.textContent='Consultando…';
    try{const r=await fetch(API+'/vehicle/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plate:S.u.placa,consent:true,subject:'web'})});
