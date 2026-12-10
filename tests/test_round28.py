@@ -378,10 +378,10 @@ def test_subscribe_unknown_family_is_none():
     assert alerts.subscribe(con, "ana@exemplo.com", "familia-que-nao-existe", now=NOW) is None
 
 
-def test_alert_endpoints_roundtrip():
-    os.environ.setdefault("CARROCERTO_ADMIN_TOKEN", "test-token")
+def test_alert_endpoints_roundtrip(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
+    monkeypatch.setattr("app.main.ADMIN_TOKEN", "test-token")
     email = "teste-rodada28@exemplo.com"
     with TestClient(app) as client:
         r = client.post("/api/alerts", json={"email": "invalido", "family_id": "hy-hb20"})
@@ -400,3 +400,9 @@ def test_alert_endpoints_roundtrip():
         assert r.status_code == 200 and "Alerta cancelado" in r.text
         with db.session() as con:
             assert alerts.get(con, email, "hy-hb20")["active"] == 0
+        # The admin audit surface requires the token and lists the alert.
+        assert client.get("/api/admin/alerts").status_code in (401, 403, 422)
+        r = client.get("/api/admin/alerts", headers={"x-admin-token": "test-token"})
+        assert r.status_code == 200
+        mine = [a for a in r.json()["alertas"] if a["email"] == email]
+        assert mine and mine[0]["family_id"] == "hy-hb20" and mine[0]["active"] == 0

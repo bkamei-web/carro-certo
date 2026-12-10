@@ -2051,6 +2051,26 @@ def create_alert(body: AlertIn):
             "modelo": f"{row['brand']} {row['model']}"}
 
 
+@app.get("/api/admin/alerts")
+def admin_alerts(x_admin_token: str = Header("")):
+    """The price/offer alert subscribers (round 28 audit surface):
+    who is waiting on which model, the snapshot they were last told,
+    and whether the alert is active. Admin-token only, like the other
+    review endpoints — the listing carries the unsubscribe tokens
+    because this surface is already behind the admin token (the same
+    one that can trigger collections), and support needs them to
+    cancel an alert on a subscriber's behalf."""
+    _auth(x_admin_token)
+    from . import alerts
+    with db.session() as con:
+        alerts.ensure_schema(con)
+        rows = [dict(r) for r in con.execute(
+            "SELECT id, email, family_id, version_id, brand, model, cidade, uf,"
+            " token, active, created_at, last_sent_at, last_offer_price,"
+            " last_list_price FROM price_alerts ORDER BY id DESC LIMIT 200")]
+    return {"alertas": rows, "ativos": sum(1 for r in rows if r["active"])}
+
+
 @app.get("/api/alerts/unsubscribe")
 def alert_unsubscribe(token: str = ""):
     """One-click unsubscribe from an alert e-mail: token-scoped, no
