@@ -285,13 +285,13 @@ h2{font-size:1.35rem}
 .prog span{font-size:.9rem;color:var(--muted);white-space:nowrap}
 .back{width:44px;height:44px;border-radius:22px;border:0;background:var(--surface);display:grid;place-items:center;flex:0 0 auto}
 .qh1{font-size:2.4rem;line-height:1.05;font-weight:700}
-.land{display:flex;flex-direction:column;gap:22px;padding:10vh 0 0}
-.land h1{font-size:clamp(2.6rem,9vw,3.6rem);line-height:1}
-.land .lead{font-size:1.15rem;line-height:1.5;color:var(--muted);max-width:34ch}
-.land .rows{background:var(--surface);border-radius:14px;padding:6px 18px}
-.land .rows div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
-.land .rows div:last-child{border-bottom:0}
-.land .rows b{font:700 1.2rem var(--f-display);white-space:nowrap}
+.land{display:flex;flex-direction:column;gap:18px;padding:28px 0 0}
+.land h1{font-size:clamp(2.5rem,8vw,3.6rem);line-height:1}
+.land .lead{font-size:1.12rem;line-height:1.48;color:var(--muted);max-width:44ch}
+.appinfo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.appinfo div{background:var(--surface);border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.appinfo b{font:700 1.08rem/1.12 var(--f-display)}
+.appinfo span{font-size:.86rem;line-height:1.35;color:var(--muted)}
 .live{font-size:.95rem;color:var(--muted)}
 .live b{color:var(--ink)}
 .hero{background:#14181F;color:#fff;border-radius:16px;padding:22px 20px;display:flex;flex-direction:column;gap:14px}
@@ -318,7 +318,7 @@ details.acc[open] > summary::after{transform:rotate(-135deg)}
 details.acc > .body{padding:0 14px 16px;display:flex;flex-direction:column;gap:14px}
 details.acc > .body .card{background:var(--surface-2)}
 .ctas{display:flex;flex-direction:column;gap:10px}
-@media (max-width:600px){.qh1{font-size:2.1rem}.hero .v{font-size:3.4rem}}
+@media (max-width:600px){.qh1{font-size:2.1rem}.hero .v{font-size:3.4rem}.land{gap:14px;padding-top:10px}.land h1{font-size:2.35rem}.land .lead{font-size:1rem;line-height:1.42}.appinfo{gap:7px}.appinfo div{padding:9px 10px}.appinfo b{font-size:.98rem}.appinfo span{font-size:.8rem}}
 .prio{grid-template-columns:minmax(0,1fr);gap:4px 0}.prio .dots{margin-bottom:12px;gap:6px}.prio .dots button{flex:1;max-width:52px}
 .sheet .total b{color:#8FA8F0}
 /* Round 28: quick entry + progressive refinement */
@@ -398,7 +398,6 @@ const NULLABLE=new Set(['c.gas','c.eta','c.die','p.bonus','f.desc','c.ipva','f.t
 const clone=o=>JSON.parse(JSON.stringify(o));
 function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')merge(a[k],b[k]);else a[k]=b[k];}return a;}
 let S=clone(DEF),R=null,FAM=[],CATALOGO=[],busy=null,ERR='';
-const HAD_SAVE=(()=>{try{return !!localStorage.getItem('carrocerto.v6');}catch(e){return false;}})();
 try{const s=localStorage.getItem('carrocerto.v6');if(s)S=merge(clone(DEF),JSON.parse(s));}catch(e){}
 {const old={gas:6.25,eta:4.19,die:6.05};for(const k in old)if(S.c[k]===old[k])S.c[k]=null;}
 const save=()=>{try{localStorage.setItem('carrocerto.v6',JSON.stringify(S));}catch(e){}};
@@ -414,12 +413,11 @@ const save=()=>{try{localStorage.setItem('carrocerto.v6',JSON.stringify(S));}cat
    planoCar came from a page where S.car is only ever a deliberate choice,
    so both are left exactly as saved. */
 if(!S.v){if(S.car&&!S.planoCar){S.planoCar=S.car;S.car=null;}S.v=2;save();}
-/* Round 28: a browser with NO saved profile enters by the quick door
-   (3 questions, refinement later). A saved profile lands exactly as
-   before — ui.quick only ever turns true here (first access) or on
-   "Recomeçar", never by the DEF merge above, so pre-round-28 states
-   keep the classic landing. */
-if(!HAD_SAVE){S.ui.quick=true;save();}
+/* Round 29: the start step is always the quick entry, whether the
+   profile is fresh or saved. ui.quick records that the buyer actually
+   proceeded through that door (or reset), so a saved later step is
+   left exactly where it was and full-wizard results gain no surprise
+   refinement chrome merely because the page reloaded. */
 const get=k=>k.split('.').reduce((o,x)=>o==null?o:o[x],S);
 function set(k,v){const a=k.split('.');let o=S;for(let i=0;i<a.length-1;i++)o=o[a[i]];o[a[a.length-1]]=v;}
 const $=s=>document.querySelector(s);
@@ -993,28 +991,40 @@ function resumoTxt(){const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chos
 /* ---------- Render ---------- */
 
 function oQ(){if(!R||!R.recs)return'';const ok=R.recs.filter(x=>x.dentro_do_perfil).length;return`<p class="live">${ok?`<b>${ok} ${ok===1?'versão combina':'versões combinam'}</b> com o que você disse até agora.`:'Nenhuma versão combina com tudo ainda: ajuste um valor ou siga, que mostramos as mais próximas.'}</p>`;}
-function oLand(){return`<div class="land"><h1>O carro novo que cabe na sua vida e no seu mês.</h1>
-<p class="lead">Responda 4 perguntas. Em 1 minuto você vê os carros que mais combinam com você, quanto cada um custa por mês de verdade e se vale mais comprar ou assinar.</p>
-<div class="rows"><div><span>Parcela, seguro, IPVA e combustível</span><b>em um número</b></div><div><span>Comprar ou assinar</span><b>lado a lado</b></div><div><span>Preço de tabela da montadora</span><b>reserva online</b></div></div>
-<div class="ctas"><button class="btn acc big" data-go="${SI('voce')}">Começar</button><button class="btn ghost" data-exemplo>Ver um exemplo pronto</button></div></div>`;}
-/* ---------- Round 28, item 4: the quick entry ----------
-   A fresh profile lands here instead of the classic landing: ONE
-   screen, 3 questions (budget, body type, city) + the optional
-   declared preference. "Ver meus carros" simulates with ONLY what
-   was answered — payloadState keeps omitting the rest (round 21),
-   so the server defaults drive the computation and are never shown
-   as the buyer's answers. The full wizard stays one tap away and
-   shares the same state object: two doors, one engine. */
+/* ---------- Rounds 28-29: the quick entry ----------
+   Round 28 made this the fresh-profile door; round 29 retired the
+   input-less landing, so EVERY profile starts here: a compact account
+   of what the app does, then 3 questions (budget, body type, city) +
+   the optional declared preference. Saved answers are read back from
+   the profile itself (not stale chip metadata). "Ver meus carros"
+   simulates with ONLY what was answered — payloadState keeps omitting
+   the rest (round 21), so server defaults drive the computation and
+   are never shown as the buyer's answers. The full wizard stays one
+   tap away and shares the same state object: two doors, one engine. */
 const QBANDS=[[120000,'Até R$ 120 mil'],[180000,'R$ 120–180 mil'],[250000,'R$ 180–250 mil'],[350000,'R$ 250–350 mil'],['acima','Acima de R$ 350 mil']];
 const QBODY=[['hatch','Hatch'],['sedan','Sedã'],['suv','SUV'],['picape','Picape'],['','Sem preferência']];
 const QBODY_CORP={hatch:['hatch'],sedan:['sedan'],suv:['suv','suvm','suvg'],picape:['picape','picapem'],'':[]};
-function oQuick(){return`<div class="land"><h1>O carro novo que cabe na sua vida e no seu mês.</h1>
-<p class="lead">Responda 3 perguntas e veja na hora os carros que mais combinam com você. O resto você refina depois, só se quiser — cada resposta melhora o ranking.</p>
+/* Chip state is derived from the saved answers. A numeric band lights
+   only on an exact match; any other positive budget stays in the exact
+   field with no band pretending to represent it. "Acima" has no numeric
+   profile value, so that one explicit UI choice is retained. Likewise,
+   one declared body family lights its chip, an explicit no-preference
+   stays explicit, and a mixed/full-wizard selection is not flattened
+   into a single chip it never chose. */
+function qBudget(){if(S.p.orc>0)return QBANDS.some(([v])=>v===S.p.orc)?String(S.p.orc):null;
+ return S.ui.qb==='acima'?'acima':null;}
+function qBody(){const corp=Array.isArray(S.p.corp)?S.p.corp:[];
+ if(!corp.length)return S.ui.qbd===''?'':null;
+ const cats=new Set(corp.map(c=>c==='hatch'||c==='sedan'?c:['suv','suvm','suvg'].includes(c)?'suv':['picape','picapem'].includes(c)?'picape':null));
+ return cats.size===1?[...cats][0]:null;}
+function oQuick(){const qb=qBudget(),qbd=qBody();return`<div class="land"><h1>O carro novo que cabe na sua vida e no seu mês.</h1>
+<p class="lead">Compare carros novos pelo custo real e comece com só 3 respostas. O resto você refina depois, se quiser — cada resposta melhora o ranking.</p>
+<div class="appinfo" aria-label="O que o Carro Certo faz"><div><b>Custo mensal completo</b><span>Parcela, seguro, IPVA e combustível em um número.</span></div><div><b>Comprar ou assinar</b><span>Os dois caminhos lado a lado, para comparar sem achismo.</span></div><div><b>Preço da montadora</b><span>Tabela oficial e, quando houver, ofertas anunciadas por concessionárias.</span></div><div><b>Seu usado no mercado</b><span>Avaliação a partir de anúncios reais de carros como o seu.</span></div></div>
 <section class="card"><header><h2>Até quanto quer investir?</h2></header>
-<div class="chips" role="group" aria-label="Orçamento">${QBANDS.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${S.ui.qb===String(v)}" data-qb="${v}">${l}</button>`).join('')}</div>
+<div class="chips" role="group" aria-label="Orçamento">${QBANDS.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${qb===String(v)}" data-qb="${v}">${l}</button>`).join('')}</div>
 ${numIn('p.orc','Ou um valor exato (opcional)',{pre:'R$',step:5000})}</section>
 <section class="card"><header><h2>Que tipo de carro?</h2></header>
-<div class="chips" role="group" aria-label="Tipo de carro">${QBODY.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${S.ui.qbd===v}" data-qbd="${v}">${l}</button>`).join('')}</div></section>
+<div class="chips" role="group" aria-label="Tipo de carro">${QBODY.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${qbd===v}" data-qbd="${v}">${l}</button>`).join('')}</div></section>
 <section class="card"><header><h2>Onde você mora?</h2><p>Define as concessionárias perto de você, as ofertas da sua região e o IPVA.</p></header>
 <div class="fields">${sel('p.uf','Estado (UF)',[['','Selecione o estado'],...UFS.map(u=>[u,u])],{err:1})}${cityIn('p.cidade','Sua cidade',{ph:'Digite e escolha na lista'})}</div></section>
 <section class="card"><header><h2>Já tem um carro em mente? (opcional)</h2></header>
@@ -1044,7 +1054,7 @@ function refState(id){
   case 'renda':return S.p.renda!=null;}
  return false;}
 function refResolved(id){const A=S.ui.refAns||[],O=S.ui.refOff||[];return A.includes(id)||O.includes(id)||refState(id);}
-function refPct(){const base=[S.p.orc>0||S.ui.qb==='acima',S.ui.qbd!=null,!!S.p.uf].filter(Boolean).length;
+function refPct(){const base=[S.p.orc>0||S.ui.qb==='acima',(S.p.corp||[]).length>0||S.ui.qbd==='',!!S.p.uf].filter(Boolean).length;
  return Math.round((base+REFQ.filter(q=>refResolved(q.id)).length)/8*100);}
 function refBody(id){
  if(id==='troca'){if(!S.u.tem)return`<p class="note">Se tiver, a avaliação dele entra no plano como parte da entrada.</p><div class="chips" role="group" aria-label="Tem carro para trocar"><button type="button" class="chip" data-rtroca="1">Sim, tenho um carro</button><button type="button" class="chip" data-rtroca="0">Não tenho</button></div>`;
@@ -1071,8 +1081,13 @@ function refEffect(id){const c=R&&R.car;if(!c)return'';
 function refineHTML(){if(!S.ui.quick||!R||!R.recs)return'';
  const pct=refPct(),cur=REFQ.find(q=>!refResolved(q.id));
  const off=REFQ.filter(q=>(S.ui.refOff||[]).includes(q.id)&&!(S.ui.refAns||[]).includes(q.id)&&!refState(q.id));
- return`<div id="refine">${!cur||pct>=100?'':`<div class="refmeter"><span>Perfil ${pct}% completo — cada resposta melhora o ranking</span><div class="refbar"><i style="width:${pct}%"></i></div></div>`}
- ${pct<100?`<div><span class="pill acc">Ranking inicial — com 3 respostas</span></div>`:''}
+ /* Round 29 honest chrome: initial badge + meter exist only while a
+    refinement question is actually still being asked. A complete saved
+    profile (or one whose remaining questions were all dismissed) does
+    not get called initial just because old UI metadata is absent. */
+ if(!cur&&!off.length&&!REF_FX)return'';
+ return`<div id="refine">${cur?`<div class="refmeter"><span>Perfil ${pct}% completo — cada resposta melhora o ranking</span><div class="refbar"><i style="width:${pct}%"></i></div></div>`:''}
+ ${cur?`<div><span class="pill acc">Ranking inicial — com 3 respostas</span></div>`:''}
  ${REF_FX?`<p class="note refx">${esc(REF_FX)}</p>`:''}
  ${cur?`<section class="card slim refcard"><h3>${cur.t}</h3>${refBody(cur.id)}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm acc" data-rdone="${cur.id}">Continuar</button><button class="btn sm ghost" data-rskip="${cur.id}">Agora não</button></div></section>`:''}
  ${off.length?`<div class="refchips"><span class="hint">Continue refinando:</span>${off.map(q=>`<button type="button" class="chip" data-ropen="${q.id}">${q.t}</button>`).join('')}</div>`:''}</div>`;}
@@ -1155,7 +1170,7 @@ function partHTML(x){const o=R?x.out():'';if(!x.t)return`<div id="out-${x.id}" c
  return`<details class="acc" data-part="${x.id}"${op?' open':''}><summary><span><span class="t">${x.t}</span><span class="s" id="sum-${x.id}">${R&&x.s?x.s():''}</span></span></summary><div class="body">${x.form?x.form():''}<div id="out-${x.id}" class="out">${o}</div>${x.adv?`<details class="adjust" data-adv="${x.id}"${S.ui.adv[x.id]?' open':''}><summary>${x.advT}</summary>${x.adv()}</details>`:''}</div></details>`;}
 function render(){const s=STEPS[S.step]||STEPS[0];renderSteps();renderBanner();document.querySelector('.wrap').classList.toggle('solo',!!s.solo);
  const h=typeof s.h==='function'?s.h():s.h,pp=typeof s.p==='function'?s.p():s.p;
- if(s.land){$('#main').innerHTML=S.ui.quick?oQuick():oLand();renderAside();fillCityDatalists();return;}
+ if(s.land){$('#main').innerHTML=oQuick();renderAside();fillCityDatalists();return;}
  const prog=s.q?`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><div class="bars" role="img" aria-label="Pergunta ${s.q} de 4">${[1,2,3,4].map(i=>`<i class="${i<=s.q?'on':''}"></i>`).join('')}</div><span>${s.q} de 4</span></div>`:`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button>${s.id!=='carros'?`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`:`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`}</div>`;
  const parts=s.parts?s.parts():null;
  $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.id==='carros'?refineHTML():''}${s.form?s.form():''}<div id="out" class="out">${R?s.out():(S.p.uf?'<p class="note">Calculando…</p>':'<p class="note">Preencha o estado e a cidade para ver os carros — ou volte à página inicial e veja um exemplo pronto.</p>')}</div>`}
@@ -1168,7 +1183,7 @@ function refresh(){renderBanner();const s=STEPS[S.step]||STEPS[0];if(!R)return;
  /* Round 28: the refinement block refreshes with the results — except
     while the buyer is typing inside it (its inputs commit on change,
     and stealing the node mid-keystroke would lose the focus). */
- const rf=document.getElementById('refine');if(rf&&!rf.contains(document.activeElement)){const h=refineHTML();if(h)rf.outerHTML=h;}
+ const rf=document.getElementById('refine');if(rf&&!rf.contains(document.activeElement)){const h=refineHTML();if(h)rf.outerHTML=h;else rf.remove();}
  renderAside();}
 
 /* Round 22: "Escolher" is a deliberate choice — it sets S.car (the payload's
