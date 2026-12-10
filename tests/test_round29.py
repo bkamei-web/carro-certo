@@ -9,6 +9,7 @@ step must keep its place, and initial-ranking chrome must exist only
 while a refinement question is actually being asked.
 """
 import os
+import re
 import subprocess
 import tempfile
 
@@ -84,14 +85,24 @@ R={recs:[{id:'a',dentro_do_perfil:true}],
    used:null};
 """
 
+HEADLINE = "O carro novo que cabe na sua vida e no seu bolso!"
+LEAD = "Compare pelo custo real, com só 3 respostas. O resto você refina depois."
 INFO = [
     "Custo mensal completo",
-    "Parcela, seguro, IPVA e combustível em um número.",
+    "Parcela + seguro + IPVA + combustível.",
     "Comprar ou assinar",
-    "Os dois caminhos lado a lado, para comparar sem achismo.",
+    "Lado a lado, sem achismo.",
     "Preço da montadora",
-    "Tabela oficial e, quando houver, ofertas anunciadas por concessionárias.",
+    "Tabela oficial. Ofertas quando houver.",
     "Seu usado no mercado",
+    "Valor por anúncios reais.",
+]
+OLD_COPY = [
+    "O carro novo que cabe na sua vida e no seu mês.",
+    "Compare carros novos pelo custo real e comece com só 3 respostas.",
+    "Parcela, seguro, IPVA e combustível em um número.",
+    "Os dois caminhos lado a lado, para comparar sem achismo.",
+    "Tabela oficial e, quando houver, ofertas anunciadas por concessionárias.",
     "Avaliação a partir de anúncios reais de carros como o seu.",
 ]
 
@@ -100,14 +111,17 @@ def test_fresh_start_explains_app_then_asks_first_question():
     _run(HELPERS + STATE_JS + """
 render();
 const html=els['#main'].innerHTML;
+has(html,'<h1>%s</h1>');
+has(html,'<p class="lead">%s</p>');
 for (const want of %s) has(html,want);
+for (const old of %s) lacks(html,old);
 if (html.indexOf('class="appinfo"') > html.indexOf('Até quanto quer investir?'))
   fail('app information must precede the questions');
 has(html,'data-qgo'); has(html,'Ver um exemplo pronto');
 has(html,'Prefiro responder o formulário completo');
 lacks(html,'aria-pressed="true"');
 lacks(html,'Responda 4 perguntas'); lacks(html,'>Começar</button>');
-""" % (INFO,))
+""" % (HEADLINE, LEAD, INFO, OLD_COPY))
 
 
 def test_saved_partial_start_prefills_profile_not_stale_chip_metadata():
@@ -217,3 +231,30 @@ def test_retired_landing_and_compact_phone_layout_are_gone_or_pinned():
     for text in INFO:
         assert text in strip
     assert "mil anúncios" not in strip and "X mil" not in strip
+    # Round 30: Breno's exact headline, fewer words and readable type.
+    # The old headline/lead/quadrant sentences render nowhere on the page.
+    assert f"<h1>{HEADLINE}</h1>" in PAGE
+    assert f'<p class="lead">{LEAD}</p>' in PAGE
+    for text in OLD_COPY:
+        assert text not in PAGE
+    assert "no seu mês" not in PAGE
+    # Parse the shipped CSS rather than trusting a comment: quadrant body
+    # copy is at least 16px equivalent (1rem at the browser's 16px root)
+    # on mobile and desktop, with titles proportionally larger.
+    desktop_title = float(re.search(
+        r"\.appinfo b\{font:700 ([0-9.]+)rem/", PAGE).group(1))
+    desktop_body = float(re.search(
+        r"\.appinfo span\{font-size:([0-9.]+)rem", PAGE).group(1))
+    mobile = PAGE[PAGE.index("@media (max-width:600px)"):]
+    mobile_title = float(re.search(
+        r"\.appinfo b\{font-size:([0-9.]+)rem", mobile).group(1))
+    mobile_body = float(re.search(
+        r"\.appinfo span\{font-size:([0-9.]+)rem", mobile).group(1))
+    assert mobile_body * 16 >= 16
+    assert desktop_body * 16 >= 16
+    assert mobile_title >= mobile_body * 1.12
+    assert desktop_title >= desktop_body * 1.12
+    # Shorter copy pays for the type; tighter mobile padding/leading keeps
+    # the 2x2 strip from pushing question one down the phone screen.
+    assert ".appinfo div{padding:7px 10px}" in mobile
+    assert ".appinfo span{font-size:1rem;line-height:1.15}" in mobile

@@ -289,9 +289,9 @@ h2{font-size:1.35rem}
 .land h1{font-size:clamp(2.5rem,8vw,3.6rem);line-height:1}
 .land .lead{font-size:1.12rem;line-height:1.48;color:var(--muted);max-width:44ch}
 .appinfo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.appinfo div{background:var(--surface);border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:2px;min-width:0}
-.appinfo b{font:700 1.08rem/1.12 var(--f-display)}
-.appinfo span{font-size:.86rem;line-height:1.35;color:var(--muted)}
+.appinfo div{background:var(--surface);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.appinfo b{font:700 1.2rem/1.08 var(--f-display)}
+.appinfo span{font-size:1rem;line-height:1.2;color:var(--muted)}
 .live{font-size:.95rem;color:var(--muted)}
 .live b{color:var(--ink)}
 .hero{background:#14181F;color:#fff;border-radius:16px;padding:22px 20px;display:flex;flex-direction:column;gap:14px}
@@ -318,7 +318,7 @@ details.acc[open] > summary::after{transform:rotate(-135deg)}
 details.acc > .body{padding:0 14px 16px;display:flex;flex-direction:column;gap:14px}
 details.acc > .body .card{background:var(--surface-2)}
 .ctas{display:flex;flex-direction:column;gap:10px}
-@media (max-width:600px){.qh1{font-size:2.1rem}.hero .v{font-size:3.4rem}.land{gap:14px;padding-top:10px}.land h1{font-size:2.35rem}.land .lead{font-size:1rem;line-height:1.42}.appinfo{gap:7px}.appinfo div{padding:9px 10px}.appinfo b{font-size:.98rem}.appinfo span{font-size:.8rem}}
+@media (max-width:600px){.qh1{font-size:2.1rem}.hero .v{font-size:3.4rem}.land{gap:14px;padding-top:10px}.land h1{font-size:2.35rem}.land .lead{font-size:1rem;line-height:1.42}.appinfo{gap:7px}.appinfo div{padding:7px 10px}.appinfo b{font-size:1.15rem;line-height:1.05}.appinfo span{font-size:1rem;line-height:1.15}}
 .prio{grid-template-columns:minmax(0,1fr);gap:4px 0}.prio .dots{margin-bottom:12px;gap:6px}.prio .dots button{flex:1;max-width:52px}
 .sheet .total b{color:#8FA8F0}
 /* Round 28: quick entry + progressive refinement */
@@ -1017,9 +1017,9 @@ function qBody(){const corp=Array.isArray(S.p.corp)?S.p.corp:[];
  if(!corp.length)return S.ui.qbd===''?'':null;
  const cats=new Set(corp.map(c=>c==='hatch'||c==='sedan'?c:['suv','suvm','suvg'].includes(c)?'suv':['picape','picapem'].includes(c)?'picape':null));
  return cats.size===1?[...cats][0]:null;}
-function oQuick(){const qb=qBudget(),qbd=qBody();return`<div class="land"><h1>O carro novo que cabe na sua vida e no seu mês.</h1>
-<p class="lead">Compare carros novos pelo custo real e comece com só 3 respostas. O resto você refina depois, se quiser — cada resposta melhora o ranking.</p>
-<div class="appinfo" aria-label="O que o Carro Certo faz"><div><b>Custo mensal completo</b><span>Parcela, seguro, IPVA e combustível em um número.</span></div><div><b>Comprar ou assinar</b><span>Os dois caminhos lado a lado, para comparar sem achismo.</span></div><div><b>Preço da montadora</b><span>Tabela oficial e, quando houver, ofertas anunciadas por concessionárias.</span></div><div><b>Seu usado no mercado</b><span>Avaliação a partir de anúncios reais de carros como o seu.</span></div></div>
+function oQuick(){const qb=qBudget(),qbd=qBody();return`<div class="land"><h1>O carro novo que cabe na sua vida e no seu bolso!</h1>
+<p class="lead">Compare pelo custo real, com só 3 respostas. O resto você refina depois.</p>
+<div class="appinfo" aria-label="O que o Carro Certo faz"><div><b>Custo mensal completo</b><span>Parcela + seguro + IPVA + combustível.</span></div><div><b>Comprar ou assinar</b><span>Lado a lado, sem achismo.</span></div><div><b>Preço da montadora</b><span>Tabela oficial. Ofertas quando houver.</span></div><div><b>Seu usado no mercado</b><span>Valor por anúncios reais.</span></div></div>
 <section class="card"><header><h2>Até quanto quer investir?</h2></header>
 <div class="chips" role="group" aria-label="Orçamento">${QBANDS.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${qb===String(v)}" data-qb="${v}">${l}</button>`).join('')}</div>
 ${numIn('p.orc','Ou um valor exato (opcional)',{pre:'R$',step:5000})}</section>
