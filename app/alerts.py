@@ -26,6 +26,13 @@ Design rules (Breno's spec, 2026-12-09):
 The mechanism is live but its firing depends on sweeps/collections
 actually running — the sweep cadence is a separate decision (held
 for 2026-12-14); this module changes no schedule.
+
+Round 31 adds context to the e-mail: every drop states its size in
+R$ and %, a new qualified offer states its discount vs the model's
+lowest list price, and — when the model's own 0 km base supports it
+(>= MEDIAN_MIN_N ads in the 90 days up to the base's newest 0 km
+listing) — the fact is compared with that 90-day median. No context
+is ever invented: a thin base simply omits the comparison.
 """
 from __future__ import annotations
 
@@ -38,6 +45,7 @@ log = logging.getLogger("carrocerto.alerts")
 WEEK = timedelta(days=7)
 DROP_PCT = 0.03      # offer drop must reach 3% of the notified price…
 DROP_ABS = 1000.0    # …or R$ 1.000 — whichever is LARGER (spec)
+MEDIAN_MIN_N = 10    # round 31: min 0 km ads for the 90-day median context
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS price_alerts (
@@ -100,6 +108,40 @@ def lowest_new_price(con, family_id: str) -> float | None:
         "WHERE family_id=? AND condition='new' AND synthetic=0",
         (family_id,)).fetchone()
     return row["p"] if row else None
+
+
+def median_new_price_90d(con, family_id: str) -> tuple[float, int, str] | None:
+    """(median, n, anchor date) of the model's 0 km asking prices in
+    the app's own base over the 90 days up to its newest 0 km listing
+    — the base's own clock, the same MAX(listed_on) notion the used
+    valuation uses. None when fewer than MEDIAN_MIN_N ads fall in the
+    window: a thin base says nothing, and the round-31 e-mail context
+    is then omitted rather than invented."""
+    from datetime import date
+    row = con.execute(
+        "SELECT MAX(listed_on) AS m FROM listings "
+        "WHERE family_id=? AND condition='new' AND synthetic=0",
+        (family_id,)).fetchone()
+    anchor = row["m"] if row else None
+    if not anchor:
+        return None
+    try:
+        anchor_d = date.fromisoformat(str(anchor)[:10])
+    except ValueError:
+        return None
+    start = (anchor_d - timedelta(days=90)).isoformat()
+    rows = con.execute(
+        "SELECT asking_price FROM listings WHERE family_id=? "
+        "AND condition='new' AND synthetic=0 AND asking_price>0 "
+        "AND listed_on>=? AND listed_on<=? ORDER BY asking_price",
+        (family_id, start, anchor_d.isoformat())).fetchall()
+    prices = [r[0] for r in rows]
+    if len(prices) < MEDIAN_MIN_N:
+        return None
+    n = len(prices)
+    mid = n // 2
+    med = prices[mid] if n % 2 else (prices[mid - 1] + prices[mid]) / 2
+    return med, n, anchor_d.isoformat()
 
 
 def _snapshot(con, family_id: str, brand, model) -> tuple[float | None, float | None]:
@@ -167,9 +209,14 @@ def _facts(alert: dict, offer_price, list_price) -> list[tuple[str, dict]]:
     elif offer_price is not None and snap_offer is not None:
         drop = snap_offer - offer_price
         if drop >= max(DROP_PCT * snap_offer, DROP_ABS):
-            out.append(("oferta_caiu", {"de": snap_offer, "para": offer_price}))
+            out.append(("oferta_caiu", {"de": snap_offer, "para": offer_price,
+                                        "queda_rs": drop,
+                                        "queda_pct": drop / snap_offer * 100}))
     if list_price is not None and snap_list is not None and list_price != snap_list:
-        out.append(("tabela_mudou", {"de": snap_list, "para": list_price}))
+        out.append(("tabela_mudou", {"de": snap_list, "para": list_price,
+                                     "delta_rs": list_price - snap_list,
+                                     "delta_pct": (list_price - snap_list)
+                                     / snap_list * 100}))
     elif list_price is not None and snap_list is None:
         out.append(("tabela_mudou", {"de": None, "para": list_price}))
     return out
@@ -179,12 +226,19 @@ def _brl(v) -> str:
     return "R$ " + f"{v:,.0f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def _pct(v) -> str:
+    """Round 31: a percentage in pt-BR with one decimal, sign-free —
+    the direction word (abaixo/acima, caiu/subiu) carries the sign."""
+    return f"{abs(v):.1f}".replace(".", ",") + "%"
+
+
 def _dmy(iso: str | None) -> str:
     d = _parse_dt(iso)
     return d.strftime("%d/%m/%Y") if d else ""
 
 
-def _email_text(alert: dict, facts, offer: dict | None, base_url: str) -> tuple[str, str]:
+def _email_text(alert: dict, facts, offer: dict | None, base_url: str,
+                ctx=None) -> tuple[str, str]:
     from . import orders
     base = base_url or orders.public_url()
     nome = f"{alert['brand']} {alert['model']}".strip()
@@ -192,23 +246,59 @@ def _email_text(alert: dict, facts, offer: dict | None, base_url: str) -> tuple[
     sweep = _dmy(offer.get("varredura_em")) if offer else ""
     for kind, d in facts:
         if kind == "oferta_nova":
+            desc = ""
+            if offer and offer.get("desconto_pct"):
+                desc = f" ({_pct(offer['desconto_pct'])} abaixo da tabela)"
             lines.append(
                 f"- Surgiu uma oferta anunciada qualificada: {nome} a partir de "
-                f"{_brl(d['preco'])}, anunciado por {offer.get('n_anunciantes') or '?'} "
+                f"{_brl(d['preco'])}{desc}, anunciado por {offer.get('n_anunciantes') or '?'} "
                 f"concessionárias" + (f" (varredura de {sweep})" if sweep else "") + ".")
         elif kind == "oferta_caiu":
+            queda = ""
+            if d.get("queda_rs") is not None:
+                queda = (f" — queda de {_brl(d['queda_rs'])} "
+                         f"({_pct(d['queda_pct'])})")
             lines.append(
                 f"- A oferta anunciada do {nome} caiu de {_brl(d['de'])} "
-                f"para {_brl(d['para'])}" + (f" (varredura de {sweep})" if sweep else "") + ".")
+                f"para {_brl(d['para'])}" + (f" (varredura de {sweep})" if sweep else "")
+                + queda + ".")
         elif kind == "tabela_mudou":
             if d["de"] is None:
                 lines.append(
                     f"- O {nome} entrou na base de anúncios 0 km, com o menor "
                     f"preço em {_brl(d['para'])}.")
             else:
+                delta = ""
+                if d.get("delta_rs"):
+                    verbo = "caiu" if d["delta_rs"] < 0 else "subiu"
+                    delta = (f" — {verbo} {_brl(abs(d['delta_rs']))} "
+                             f"({_pct(d['delta_pct'])})")
                 lines.append(
                     f"- O menor preço do {nome} na base de anúncios 0 km mudou "
-                    f"de {_brl(d['de'])} para {_brl(d['para'])}.")
+                    f"de {_brl(d['de'])} para {_brl(d['para'])}" + delta + ".")
+    # Round 31 — the 90-day median context, only when the base
+    # supports it (ctx is None for a thin base; nothing is invented).
+    if ctx:
+        med, n, _anchor = ctx
+        ref = None
+        if offer and any(k in ("oferta_nova", "oferta_caiu") for k, _ in facts):
+            ref = offer.get("preco_oferta")
+        if ref is None:
+            for k, d in facts:
+                if k == "tabela_mudou":
+                    ref = d["para"]
+        if ref:
+            diff = (ref / med - 1) * 100
+            if diff <= -0.05:
+                pos = f"{_pct(diff)} abaixo dela"
+            elif diff >= 0.05:
+                pos = f"{_pct(diff)} acima dela"
+            else:
+                pos = "praticamente igual a ela"
+            lines.append(
+                f"Para comparar: a mediana dos anúncios 0 km do {nome} na "
+                f"nossa base, nos últimos 90 dias, é {_brl(med)} "
+                f"({n} anúncios) — o preço de agora está {pos}.")
     lines.append("")
     lines.append("Preço anunciado em publicidade não é garantia de preço: "
                  "confirme com a concessionária e leve o anúncio na conversa.")
@@ -254,7 +344,10 @@ def evaluate_and_notify(con, now: datetime | None = None, send=None,
         last = _parse_dt(alert["last_sent_at"])
         if last is not None and now - last < WEEK:
             continue  # weekly cap: the snapshot stays, the fact is retried later
-        subject, text = _email_text(alert, facts, offer, base_url)
+        # Round 31: the 90-day median context is computed only for an
+        # alert that is actually about to be e-mailed.
+        ctx = median_new_price_90d(con, alert["family_id"])
+        subject, text = _email_text(alert, facts, offer, base_url, ctx)
         if not send(alert["email"], subject, text):
             continue  # snapshot stays: retried at the next evaluation
         con.execute(

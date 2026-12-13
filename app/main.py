@@ -1014,13 +1014,33 @@ def _cabe_no_bolso(recs, st):
 # no score, order, anchor or valuation. When the newest sweep is older
 # than 21 days (C3) or nothing qualified, the block is None.
 
-def _oferta_condicoes(e) -> dict:
+# Round 31 — reference value of a free-registration (emplacamento)
+# condition, for display only: Detran-MG's first-registration fee
+# (R$ 141.85 after the Jun/2026 50% cut) plus a Mercosul plate pair
+# (R$ 100–350 in the government's Jun/2026 survey of MG stampers).
+# A dealer's own "documentação" line often runs higher; R$ 400 is the
+# conservative official-cost reference, labelled as such in the UI.
+EMPLAC_VALOR_REF = 400
+
+
+def _oferta_condicoes(e, ipva_ano=None) -> dict:
     """The displayable conditions of one registry row: each condition
     needs its own >= 2 advertisers (A6/B5). Bonus is shown as the value
     it is; IPVA/registration are perks, never converted into price. A
     bonus under R$ 500 is a parsing artifact (a truncated "R$ 45 mil"),
     never a real trade-in bonus — it stays in the registry for audit
-    and out of the display."""
+    and out of the display.
+
+    Round 31 attaches a display-only reference value (valor_ref) to
+    the IPVA and registration perks so the block can state what each
+    announced condition is worth: free IPVA is worth the plan car's
+    own estimated annual IPVA under this buyer's UF/rules — the same
+    number the plan's monthly costs use — and free registration is
+    worth EMPLAC_VALOR_REF. When no IPVA is due (e.g. a PcD
+    exemption), there is no value to claim and the field stays out
+    (the round-26/27 doctrine: an empty/zero field produces no
+    claim). These values never enter the announced price, the score
+    or any trigger."""
     from .dealer_ads import qualify
     c = {}
     if (e["taxa_zero_lojas"] or 0) >= qualify.COND_MIN:
@@ -1028,9 +1048,13 @@ def _oferta_condicoes(e) -> dict:
     if (e["bonus_lojas"] or 0) >= qualify.COND_MIN and (e["bonus_rs"] or 0) >= 500:
         c["bonus"] = {"valor": e["bonus_rs"], "lojas": e["bonus_lojas"]}
     if (e["ipva_gratis_lojas"] or 0) >= qualify.COND_MIN:
-        c["ipva_gratis"] = {"lojas": e["ipva_gratis_lojas"]}
+        ent = {"lojas": e["ipva_gratis_lojas"]}
+        if ipva_ano and ipva_ano > 0:
+            ent["valor_ref"] = round(ipva_ano)
+        c["ipva_gratis"] = ent
     if (e["emplac_gratis_lojas"] or 0) >= qualify.COND_MIN:
-        c["emplac_gratis"] = {"lojas": e["emplac_gratis_lojas"]}
+        c["emplac_gratis"] = {"lojas": e["emplac_gratis_lojas"],
+                              "valor_ref": EMPLAC_VALOR_REF}
     return c
 
 
@@ -1065,7 +1089,7 @@ def _anunciante_proxima(e, st):
     return best
 
 
-def _ofertas_display(recs, ancora, car, st, fo, chosen):
+def _ofertas_display(recs, ancora, car, st, fo, chosen, ipva_ano=None):
     from .dealer_ads import qualify
     try:
         with db.session() as con:
@@ -1109,7 +1133,7 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
         plano = {"preco": preco_ok, "tabela": e["tabela_min"],
                  "desconto_pct": e["desconto_pct"] if preco_ok else None,
                  "n_concessionarias": e["n_anunciantes"], "ufs": e["ufs"],
-                 "condicoes": _oferta_condicoes(e),
+                 "condicoes": _oferta_condicoes(e, ipva_ano),
                  "anuncio": {"url": e["anuncio_url"], "pagina": e["anuncio_pagina"],
                              "local": e["anuncio_local"]},
                  "coletado_em": coletado}
@@ -1125,6 +1149,30 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen):
                         "de": round(cdc["parc"]), "para": round(l0["parc"]),
                         "prazo": cdc["loan"]["n"],
                         "lojas": plano["condicoes"]["taxa_zero"]["lojas"]}
+                    # Round 31: the interest the buyer would not pay
+                    # over the whole term — a display-only value of the
+                    # taxa-zero condition, summed into beneficios_total.
+                    plano["condicoes"]["taxa_zero"]["economia_juros"] = \
+                        (round(cdc["parc"]) - round(l0["parc"])) * cdc["loan"]["n"]
+        # Round 31 — the announced benefits, summed for display only
+        # ("economia anunciada"): the bonus as announced, free IPVA at
+        # the plan car's own estimated IPVA, free registration at the
+        # R$ 400 reference and, when the plan car's loan reprices at
+        # 0%, the interest not paid over the term. The sum feeds NO
+        # trigger: B3 below keeps firing on the installment alone
+        # (>= R$ 150/month or >= 8%), exactly as before.
+        _ben = 0.0
+        _cd = plano["condicoes"]
+        if "bonus" in _cd:
+            _ben += _cd["bonus"]["valor"] or 0
+        if (_cd.get("ipva_gratis") or {}).get("valor_ref"):
+            _ben += _cd["ipva_gratis"]["valor_ref"]
+        if (_cd.get("emplac_gratis") or {}).get("valor_ref"):
+            _ben += _cd["emplac_gratis"]["valor_ref"]
+        if (_cd.get("taxa_zero") or {}).get("economia_juros"):
+            _ben += _cd["taxa_zero"]["economia_juros"]
+        if _ben > 0:
+            plano["beneficios_total"] = round(_ben)
         prox = _anunciante_proxima(e, st)
         # Round 25: an advertiser hundreds of km away is not "a
         # anunciante mais perto de você" in any useful sense (the
@@ -1526,7 +1574,7 @@ def simulate(state: dict):
     rede = _rede(st, _places_brands)
     # Round 24 — qualified dealer offers: computed last, from the
     # precomputed registry only; display data that changes nothing above.
-    ofertas = _ofertas_display(recs, ancora, car, st, fo, chosen)
+    ofertas = _ofertas_display(recs, ancora, car, st, fo, chosen, a["ipva"])
     return {
         "as_of": AS_OF, "state": {"car": car["id"], "q": quotes},
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
