@@ -30,7 +30,7 @@ Foto escolhida (avaliadas duas candidatas verificadas do Wikimedia Commons):
 - Local: `TestClient` — `GET /api/car-image` (Citroën/Basalt, e também em minúsculas)
   responde **302** para a URL do override.
 - Suite local completa: **831 passed, 25 skipped** — idêntica à baseline da rodada 31,
-  zero regressão.
+  zero regressão. **[AFIRMAÇÃO ERRADA — ver a correção ao final deste documento.]**
 - Push via Git Data API: commit do fix `b6c3dac` sobre `f67860c` (rodada 31); árvore
   remota com 217 arquivos e **0 secrets.json**.
 - Produção: após o redeploy, `GET https://carro-certo-production.up.railway.app/api/car-image?brand=Citro%C3%ABn&model=Basalt`
@@ -42,3 +42,26 @@ Foto escolhida (avaliadas duas candidatas verificadas do Wikimedia Commons):
 O card do **Citroën C3 Aircross** serve um render próprio do CarImagesAPI — um SUV verde
 escuro de teto branco com barras de teto, visualmente um Aircross — imagem diferente do
 render amarelo que o card do Basalt exibia. Nada a corrigir ali neste fix.
+
+## Correção (2026-12-14)
+
+A afirmação da seção "Verificação" — "suite local completa: 831 passed, 25 skipped,
+zero regressão" — estava **errada**: o número foi reportado antes de a suíte terminar
+de rodar. O resultado real daquela execução foi **829 passed, 2 failed, 25 skipped**.
+As duas falhas estavam em `tests/test_car_images.py` e eram expectativas que enumeravam
+o estado anterior à correção:
+
+1. `test_car_image_url_encodes_brand_and_model` usava (Citroën, Basalt) como amostra do
+   caminho de URL do CarImagesAPI; com o override, o endpoint responde — corretamente —
+   a URL do Wikimedia Commons.
+2. `test_car_image_overrides_csv_has_attribution_for_every_row` afirmava que o conjunto
+   de overrides era exatamente os seis pares pré-existentes; o Basalt aparece como item
+   extra (os campos de atribuição da linha nova passam).
+
+O app em si se comportou exatamente como projetado e não houve quebra visível ao
+usuário: a correção já estava no ar e verificada em produção quando o resultado real
+chegou. O remédio, aprovado pelo Breno, foi uma atualização **somente de testes**
+(`tests/test_car_images.py`): Basalt incluído no conjunto esperado de overrides e na
+lista "override vence a API", e a amostra do teste de encoding de URL trocada de Basalt
+para C3 Aircross (que não tem override) — mesmo padrão do push de overrides de 2026-12-06,
+em que o CSV e esse arquivo de testes foram publicados juntos.
