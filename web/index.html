@@ -1155,6 +1155,34 @@ ${p.comprador==='pf'?`<p class="hint">Compra no seu CPF: nenhum campo fiscal apa
 function prioRefHTML(){return`<section class="card slim refcard"><h3>Quer pesar o que importa para você?</h3><p class="note">0 = não importa, 5 = decisivo. Mexeu, o ranking recalcula na hora — as notas continuam as mesmas de sempre, só muda quando a pergunta é feita.</p>
 ${prioGridHTML()}
 <div><button class="btn sm acc" data-rclose>Pronto</button></div></section>`;}
+/* ---------- Round 33: the assumptions line ----------
+   Audit Seção 3.1 (Rodada 32 proposal, split out as its own round): the
+   results screen DECLARES what the server assumed for computation when
+   the buyer did not inform a field — the honest inverse of the rounds
+   26/27 rule (an uninformed field produces no claim ABOUT the buyer).
+   The items below are exactly the display-relevant neutral defaults of
+   the simulate merge in app/main.py (kmMes 1200, pessoas 4, uso misto,
+   cambio indif, reg capital, comprador pf, idade 38), in buyer
+   language, and each item appears ONLY while its field is uninformed:
+   a field the buyer informed NEVER appears, and when every one of them
+   was informed no line appears at all (wizard users who answered
+   everything see nothing). The internal R$ 150.000 reference budget is
+   an audit invariant: it NEVER becomes text. The line is presentation
+   only — it reads S.p, mutates nothing, and changes no payload, score,
+   order, anchor or valuation. "ajustar" is the existing data-ajustar
+   action: it opens the unified refinement over the results. */
+function assumItems(){const p=S.p,it=[];
+ if(!(p.kmMes>0))it.push('1.200 km/mês');
+ if(!p.pessoas)it.push('4 pessoas');
+ if(!p.uso)it.push('uso misto');
+ if(!p.cambio)it.push('câmbio tanto faz');
+ if(!p.reg)it.push('região de capital');
+ if(!p.comprador)it.push('compra no CPF');
+ if(!(p.idade>0))it.push('38 anos no seguro');
+ return it;}
+function assumHTML(){if(!R||!R.recs)return'';const it=assumItems();if(!it.length)return'';
+ const lista=it.length>1?it.slice(0,-1).join(', ')+' e '+it[it.length-1]:it[0];
+ return`<p class="note assum" id="assum">Calculado com ${lista} — <button type="button" class="linkbtn" data-ajustar>ajustar</button></p>`;}
 /* ---------- Round 28, item 2: price/offer alert capture ----------
    One click on a ranking card, the anchor car or the plan block:
    e-mail + model, no account. The alert is per MODEL (family); the
@@ -1250,7 +1278,7 @@ function render(){const s=STEPS[S.step]||STEPS[0];renderSteps();renderBanner();d
  if(s.land){$('#main').innerHTML=oQuick();renderAside();fillCityDatalists();return;}
  const prog=s.q?`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><div class="bars" role="img" aria-label="Pergunta ${s.q} de 4">${[1,2,3,4].map(i=>`<i class="${i<=s.q?'on':''}"></i>`).join('')}</div><span>${s.q} de 4</span></div>`:`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><button class="linkbtn" data-ajustar>Ajustar respostas</button></div>`;
  const parts=s.parts?s.parts():null;
- $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.id==='carros'?refineHTML():''}${s.form?s.form():''}<div id="out" class="out">${R?s.out():(S.p.uf?'<p class="note">Calculando…</p>':'<p class="note">Preencha o estado e a cidade para ver os carros — ou volte à página inicial e veja um exemplo pronto.</p>')}</div>`}
+ $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.id==='carros'?refineHTML()+assumHTML():''}${s.form?s.form():''}<div id="out" class="out">${R?s.out():(S.p.uf?'<p class="note">Calculando…</p>':'<p class="note">Preencha o estado e a cidade para ver os carros — ou volte à página inicial e veja um exemplo pronto.</p>')}</div>`}
  ${s.adv?`<details class="adjust" data-adv="${S.step}"${S.ui.adv[S.step]?' open':''}><summary>${s.advT}</summary>${s.adv()}</details>`:''}
  ${s.q?`<div class="ctas"><button class="btn acc big" data-go="${S.step+1}">${s.q<4?'Continuar':'Ver meus carros'}</button></div>`:''}`;
  renderAside();fillCityDatalists();}
@@ -1261,6 +1289,9 @@ function refresh(){renderBanner();const s=STEPS[S.step]||STEPS[0];if(!R)return;
     while the buyer is typing inside it (its inputs commit on change,
     and stealing the node mid-keystroke would lose the focus). */
  const rf=document.getElementById('refine');if(rf&&!rf.contains(document.activeElement)){const h=refineHTML();if(h)rf.outerHTML=h;else rf.remove();}
+ /* Round 33: the assumptions line refreshes with the results too — an
+    item drops the moment its field is answered in the refinement. */
+ const as=document.getElementById('assum');if(as){const h=assumHTML();if(h)as.outerHTML=h;else as.remove();}
  renderAside();}
 
 /* Round 22: "Escolher" is a deliberate choice — it sets S.car (the payload's
