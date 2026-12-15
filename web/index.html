@@ -989,6 +989,26 @@ function oPcdGuia(){if(!S.p.pcd)return'';const d=R.car.pcd,g=R.pcd_guia;
  <p>${d&&d.elegivel?`Neste carro: tabela ${brl(d.preco_tabela)} → <b>${brl(d.preco_isento)}</b> com a isenção (IPI ${nf(d.ipi_pct,0)}%${d.icms==='integral'?' + ICMS integral':d.icms==='parcial'?' + ICMS parcial (só até R$ 70 mil)':' — sem ICMS, porque a tabela passa de R$ 120 mil'}${d.ipva_isento?' + IPVA isento em MG':''}).`:d&&d.motivo?esc(d.motivo)+'.':''}</p>
  ${passos?`<ol class="why">${passos}</ol>`:''}
  <p class="note">${g&&g.nota?esc(g.nota):'Valores estimados (IPI 7%, ICMS 12% em MG). Isto é orientação, não consultoria jurídica: confirme os valores com a concessionária.'}</p></section>`;}
+/* ---------- Round 34 (BCG B5, display version): "preço até sair rodando" ----------
+   A composition shown in the plan, built ONLY from fields already in
+   the simulate response: the plan car's price (the qualified offer
+   price when the offers block carries one, else the plan price), the
+   plan's own IPVA estimate for the year (costs.monthly.ipva x 12 —
+   the engine's number, never recomputed here) and the documentation
+   estimate of the buyer's UF (R.documentacao: the official total when
+   the UF is verified, else the generic R$ 400 MG reference, labelled
+   as a reference). Freight NEVER enters: it is only shown when a
+   dealer declares it, and no dealer declaration exists in this
+   response. The total is labelled an estimate — the IPVA component
+   always is one. Without a UF the block does not render. */
+function sairRodandoHTML(){if(!R||!R.finance||!S.p.uf)return'';const F=R.finance,doc=R.documentacao||null;
+ const oferta=R.ofertas&&R.ofertas.plano&&R.ofertas.plano.preco?R.ofertas.plano.preco:null;
+ const preco=oferta||F.P,ipvaAno=R.costs&&R.costs.monthly?R.costs.monthly.ipva*12:0;
+ const verif=!!(doc&&doc.verificada&&doc.valor!=null),docVal=verif?doc.valor:400,total=preco+ipvaAno+docVal;
+ const docFonte=verif?`taxas oficiais de primeiro registro em ${esc(doc.uf)} (${esc(doc.validade)})${doc.inclui_licenciamento?', incluindo o licenciamento do 1º ano':''} — fonte oficial: ${esc(doc.fonte)}`:'referência genérica (MG): taxa do Detran + placas, como estimativa de referência';
+ return`<section class="card"><header><h2>Preço até sair rodando (estimativa)</h2><p>O carro, o IPVA do ano e a documentação da sua UF, somados. Frete não entra nesta conta: ele só aparece quando a concessionária o declara.</p></header>
+ ${dl([[oferta?'Preço anunciado (oferta qualificada)':precoRotulo(),brl(preco)],['IPVA do ano (estimativa do plano)',brl(ipvaAno)],[`Documentação estimada em ${esc(S.p.uf)}`,brl(docVal)],['Total até sair rodando (estimativa)',`<b>${brl(total)}</b>`]])}
+ <p class="note">Documentação: ${docFonte}. IPVA: a estimativa que o plano já usa para este carro em ${esc(S.p.uf)}. Cada valor é uma estimativa ou referência para comparar com o fechamento na loja — não é o valor da guia do Detran.</p></section>`;}
 function oPlano(){setTimeout(loadNear,0);const c=R.car,F=R.finance,o=F.options.find(x=>x.id===F.chosen),e=R.used,m=R.costs.monthly,t=R.costs.tco,em=F.emplacamento;
  const ch=e&&e.channels?e.channels[e.chosen]:null,sb=R.subscribe,assina=sb&&!sb.aviso_app&&(sb.veredito==='assinar'||(sb.origem==='estimativa'&&sb.tendencia==='assinar'));
  return`${assina?`<section class="callout good"><b>Para você, assinar o ${esc(nome(c))} sai melhor que comprar${sb.veredito==='assinar'?`: ${brl(sb.comparacao.ganho_assinando)} a mais em ${sb.comparacao.years} anos`:' pelos preços de mercado'}.</b><p>${sb.origem==='estimativa'?`Peça cotações (ofertas de ${brl(sb.faixa_mercado[0])} a ${brl(sb.faixa_mercado[1])}/mês) e confira a franquia de km.`:`Mensalidade de ${brl(sb.mensalidade)}${sb.pct_renda?`, ${pc(sb.pct_renda,0)} da renda com energia ou combustível`:''}.`} Comprar só ganharia pagando à vista, ficando muito mais anos com o carro ou rodando bem acima da franquia.</p><div><a class="btn acc" href="#assinar" onclick="document.getElementById('assinar')&&document.getElementById('assinar').scrollIntoView({behavior:'smooth'});return false;">Ver como assinar</a></div></section>`:''}${(()=>{const me=R.recs.find(y=>y.id===c.id);const hard=me&&!me.dentro_do_perfil?me.warn.filter(w=>/^(Parcela estimada|Custa |Tem \d|É |Não é|Câmbio)/.test(w)):[];const alt=R.alternativa&&R.alternativa.opcoes&&R.alternativa.opcoes[0];
@@ -1003,7 +1023,7 @@ function oPlano(){setTimeout(loadNear,0);const c=R.car,F=R.finance,o=F.options.f
   <div class="opt"><span class="lbl">Pagamento</span><div class="big">${o.n?`${o.n}× ${brl(o.parc)}`:brl(o.total)}</div>${dl([['Modalidade',o.name],['Entrada',brl(o.down)],['CET',o.n?pc(o.cet)+' a.a.':'—']])}</div>
   <div class="opt"><span class="lbl">Seguro e IPVA (1º ano)</span><div class="big">${brl((m.ins+m.ipva)*12)}</div>${dl([['Seguro',brl(m.ins*12)],['IPVA '+S.p.uf,brl(m.ipva*12)],['Franquia estimada',brl(R.costs.insurance.deductible)]])}</div>
  </div>
- ${segCall(c)}${altCard()}
+ ${sairRodandoHTML()}${segCall(c)}${altCard()}
  <div id="near"></div>${redeMarca(c)}${oCnpj()}${oVsCpf()}${R.subscribe&&R.subscribe.aviso_app?'':oAluguel()}
  ${R.subscribe&&R.subscribe.aviso_app?'':assina?(R.cnpj?'':oBuy(c)):R.cnpj?oAssinar(c):oBuy(c)+oAssinar(c)}
  ${R.energy?(()=>{const e=R.energy,b=e.opcoes.find(o=>o.id===e.melhor),r=e.opcoes.find(o=>o.id==='rede');return`<section class="callout"><b>Energia do carro: ${esc(b.nome.toLowerCase())}, ${brl(b.mensal)}/mês</b><p>${b.id==='rede'?'Carregar na tomada de casa é o mais barato para o seu uso.':`Contra ${brl(r.mensal)}/mês na conta de luz${b.investimento?`, com investimento de ${brl(b.investimento)} que se paga em ${nf(b.payback_anos,1)} anos`:''}.`} Compare todas as opções no passo Seguro e custos.</p></section>`;})():''}
@@ -1220,7 +1240,7 @@ function oOferta(){const o=R.ofertas&&R.ofertas.plano;if(!o)return'';const c=o.c
  if(c.taxa_zero)conds.push(`<li><b>Taxa zero</b> anunciada em ${c.taxa_zero.lojas} ${c.taxa_zero.lojas===1?'loja':'lojas'}${o.parcela_taxa_zero?`: no seu financiamento, a parcela cairia de ${brl(o.parcela_taxa_zero.de)} para ${brl(o.parcela_taxa_zero.para)} em ${o.parcela_taxa_zero.prazo}x${c.taxa_zero.economia_juros?` — ${brl(c.taxa_zero.economia_juros)} a menos em juros no prazo`:''}`:''}</li>`);
  if(c.bonus)conds.push(`<li><b>Bônus de ${brl(c.bonus.valor)}</b> na troca do seu usado, em ${c.bonus.lojas} ${c.bonus.lojas===1?'loja':'lojas'}</li>`);
  if(c.ipva_gratis)conds.push(`<li><b>IPVA grátis</b> em ${c.ipva_gratis.lojas} ${c.ipva_gratis.lojas===1?'loja':'lojas'}${c.ipva_gratis.valor_ref?` — vale ≈ ${brl(c.ipva_gratis.valor_ref)}, o IPVA estimado deste carro por ano`:''}</li>`);
- if(c.emplac_gratis)conds.push(`<li><b>Emplacamento grátis</b> em ${c.emplac_gratis.lojas} ${c.emplac_gratis.lojas===1?'loja':'lojas'}${c.emplac_gratis.valor_ref?` — vale ≈ ${brl(c.emplac_gratis.valor_ref)} (taxa do Detran + placas; referência de MG)`:''}</li>`);
+ if(c.emplac_gratis)conds.push(`<li><b>Emplacamento grátis</b> em ${c.emplac_gratis.lojas} ${c.emplac_gratis.lojas===1?'loja':'lojas'}${c.emplac_gratis.valor_ref?` — vale ≈ ${brl(c.emplac_gratis.valor_ref)} (${R.documentacao&&R.documentacao.verificada?`taxas oficiais de primeiro registro em ${esc(R.documentacao.uf)}, ${esc(R.documentacao.validade)}`:'taxa do Detran + placas; referência de MG'})`:''}</li>`);
  return`<section class="card"><header><h2>O que as concessionárias estão anunciando</h2><p>Preço anunciado em publicidade, coletado em ${esc(o.coletado_em.split('-').reverse().join('/'))}. Não é garantia de preço: confirme com a concessionária — e leve o anúncio na conversa.</p></header>
  ${o.preco?`<div class="big">${brl(o.preco)}<br><small>a partir de, anunciado por ${o.n_concessionarias} concessionárias (tabela a partir de ${brl(o.tabela)}${o.desconto_pct?`, −${String(o.desconto_pct).replace('.',',')}%`:''})</small></div>`:''}
  ${o.anunciante_proxima?`<p class="note">A anunciante mais perto de você: ${esc(o.anunciante_proxima.pagina)} (${esc(o.anunciante_proxima.local)}, ~${nf(o.anunciante_proxima.km)} km em linha reta, estimativa).${o.ufs&&o.ufs.length?` Também anunciam em: ${o.ufs.map(esc).join(', ')}.`:''}</p>`:(o.ufs&&o.ufs.length?`<p class="note">Anunciando em: ${o.ufs.map(esc).join(', ')}.</p>`:'')}

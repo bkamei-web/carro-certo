@@ -1055,7 +1055,55 @@ def _cabe_no_bolso(recs, st):
 EMPLAC_VALOR_REF = 400
 
 
-def _oferta_condicoes(e, ipva_ano=None) -> dict:
+# Round 34 (BCG B3 step i + B5 display) — official first-registration
+# fees by UF, from data/emplacamento_uf.csv. ONLY the 13 UFs fully
+# verified against official sources in pesquisa-emplacamento-uf.md
+# (2026-12-15) carry a value; every other UF keeps valor=None and the
+# generic R$ 400 MG reference applies, labelled as a reference. No
+# plate price is added anywhere: the plate is free-market except where
+# the official total itself already includes a Detran plate charge
+# (RJ, per the research). Display data only — this table feeds no
+# score, order, anchor, qualification or valuation.
+@functools.lru_cache(maxsize=1)
+def _emplacamento_uf() -> dict:
+    import csv
+    out = {}
+    try:
+        with open(ROOT / "data" / "emplacamento_uf.csv", encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                out[r["uf"].strip().upper()] = {
+                    "valor": float(r["valor"]),
+                    "componentes": r["componentes"],
+                    "fonte": r["fonte"],
+                    "validade": r["validade"],
+                    "inclui_licenciamento": r["inclui_licenciamento"].strip().lower() == "sim",
+                }
+    except Exception:
+        return {}
+    return out
+
+
+def _documentacao(uf) -> dict:
+    """The documentation block of the simulate response (round 34):
+    the buyer's UF official first-registration total when the UF is
+    verified, otherwise valor=None with the generic-reference flag —
+    the page then falls back to EMPLAC_VALOR_REF, labelled as a
+    reference estimate. One new display key; nothing else changes."""
+    uf = (uf or "").upper()
+    row = _emplacamento_uf().get(uf)
+    if row:
+        return {"uf": uf, "valor": row["valor"],
+                "componentes": row["componentes"], "fonte": row["fonte"],
+                "validade": row["validade"],
+                "inclui_licenciamento": row["inclui_licenciamento"],
+                "verificada": True}
+    return {"uf": uf, "valor": None, "componentes": None, "fonte": None,
+            "validade": None, "inclui_licenciamento": None,
+            "verificada": False, "valor_referencia": EMPLAC_VALOR_REF,
+            "referencia": "referência genérica (MG)"}
+
+
+def _oferta_condicoes(e, ipva_ano=None, uf=None) -> dict:
     """The displayable conditions of one registry row: each condition
     needs its own >= 2 advertisers (A6/B5). Bonus is shown as the value
     it is; IPVA/registration are perks, never converted into price. A
@@ -1085,8 +1133,14 @@ def _oferta_condicoes(e, ipva_ano=None) -> dict:
             ent["valor_ref"] = round(ipva_ano)
         c["ipva_gratis"] = ent
     if (e["emplac_gratis_lojas"] or 0) >= qualify.COND_MIN:
+        # Round 34: a verified UF values free registration at its own
+        # official total; any other UF keeps the R$ 400 MG reference.
+        # Display only — qualification, scores and triggers untouched.
+        doc = _documentacao(uf) if uf else None
         c["emplac_gratis"] = {"lojas": e["emplac_gratis_lojas"],
-                              "valor_ref": EMPLAC_VALOR_REF}
+                              "valor_ref": (round(doc["valor"])
+                                            if doc and doc["valor"] is not None
+                                            else EMPLAC_VALOR_REF)}
     return c
 
 
@@ -1165,7 +1219,7 @@ def _ofertas_display(recs, ancora, car, st, fo, chosen, ipva_ano=None):
         plano = {"preco": preco_ok, "tabela": e["tabela_min"],
                  "desconto_pct": e["desconto_pct"] if preco_ok else None,
                  "n_concessionarias": e["n_anunciantes"], "ufs": e["ufs"],
-                 "condicoes": _oferta_condicoes(e, ipva_ano),
+                 "condicoes": _oferta_condicoes(e, ipva_ano, (p.get("uf") or "").upper()),
                  "anuncio": {"url": e["anuncio_url"], "pagina": e["anuncio_pagina"],
                              "local": e["anuncio_local"]},
                  "coletado_em": coletado}
@@ -1612,6 +1666,7 @@ def simulate(state: dict):
         "recs": recs, "car": {**car, **{k: rec_car[k] for k in ("score", "why", "warn", "consumption", "fuel_label", "body_label", "own_month", "pcd")}},
         "ancora": ancora, "alternativas": alternativas,
         "ofertas": ofertas,
+        "documentacao": _documentacao(st["p"]["uf"]),
         "faixa_orcamento": faixa_orcamento, "cabe_no_bolso": cabe_no_bolso,
         "prazo_primeiro": prazo_primeiro, "comfort": comfort,
         "frete": pricing.freight_estimate(car, st),
