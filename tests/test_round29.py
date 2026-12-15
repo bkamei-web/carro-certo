@@ -31,6 +31,7 @@ HELPERS = "\n".join([
     _line("const UFS="),
     _slice("const get=", "/* ---------- API ---------- */"),
     _slice("function payloadState()", "async function simulate()"),
+    _slice("let EV_STEP=", "/* ---------- UI helpers ---------- */"),
     _slice("const fid=", "const dl="),
     _line("const dl="),
     _slice("function cityIn(", "/* ---------- CPF"),

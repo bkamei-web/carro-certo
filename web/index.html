@@ -444,10 +444,25 @@ async function simulate(){
   try{const r=await fetch(API+'/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(!r.ok)throw new Error((await r.json()).detail||r.status);
     R=await r.json();ERR='';S.planoCar=R.state.car;if(!S.q)S.q=R.state.q;save();loadEntradaSug();
+    if(EV_MODO){funnel('simulate_ok',EV_MODO);EV_VIEW=EV_MODO;}
     if(REF_PEND){REF_FX=refEffect(REF_PEND)||null;REF_PEND=null;}}
   catch(e){ERR=/inválid/i.test(e.message)?'Algum dado não foi aceito: '+e.message.replace(/^\d+\s*/,'')+'. Confira as respostas e tente de novo.':'Não foi possível calcular agora. Tente de novo em alguns segundos.';}
 }
 function queue(full){clearTimeout(busy);busy=setTimeout(async()=>{await simulate();full?render():refresh();},220);}
+
+/* ---------- Round 32, Fase A: funnel beacons ----------
+   Privacy-light by construction (audit Seção 4.1): the beacon carries
+   ONLY {evento, dimensao} from the closed server-side list — never the
+   profile, a car, or any identifier — and sets no cookie and no
+   localStorage key. sendBeacon is preferred so navigation never waits
+   on it; the server aggregates by day and silently discards anything
+   off-list, so a beacon can never break the page. EV_MODO records how
+   the current results were reached (rapido/completo/refino) between
+   the entry action, the simulate it triggers and the ranking render. */
+let EV_STEP=null,EV_PLANO=false,EV_MODO=null,EV_VIEW=null;
+function funnel(evento,dimensao){try{const body=JSON.stringify({evento,dimensao:dimensao||''});
+  if(navigator.sendBeacon&&navigator.sendBeacon(API+'/eventos',new Blob([body],{type:'application/json'})))return;
+  fetch(API+'/eventos',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true}).catch(()=>{});}catch(e){}}
 
 /* ---------- UI helpers ---------- */
 const fid=k=>'f-'+k.replace(/\./g,'-');
@@ -1182,6 +1197,16 @@ function renderSteps(){$('#steps').innerHTML='';}
 function partHTML(x){const o=R?x.out():'';if(!x.t)return`<div id="out-${x.id}" class="out">${o}</div>`;const op=!!(S.ui.open||{})[x.id];
  return`<details class="acc" data-part="${x.id}"${op?' open':''}><summary><span><span class="t">${x.t}</span><span class="s" id="sum-${x.id}">${R&&x.s?x.s():''}</span></span></summary><div class="body">${x.form?x.form():''}<div id="out-${x.id}" class="out">${o}</div>${x.adv?`<details class="adjust" data-adv="${x.id}"${S.ui.adv[x.id]?' open':''}><summary>${x.advT}</summary>${x.adv()}</details>`:''}</div></details>`;}
 function render(){const s=STEPS[S.step]||STEPS[0];renderSteps();renderBanner();document.querySelector('.wrap').classList.toggle('solo',!!s.solo);
+ /* Round 32, Fase A: step-entry beacons — fired once per entry into a
+    step (re-renders inside the same step do not recount), and the
+    ranking view once the simulate it belongs to has landed. */
+ if(s.id!==EV_STEP){EV_STEP=s.id;
+  if(s.land)funnel('inicio_view');
+  else if(s.q)funnel('wizard_passo',s.id);
+  else if(s.id==='reserva')funnel('reserva_inicio');}
+ if(s.id!=='plano')EV_PLANO=false;
+ if(s.id==='plano'&&R&&R.car&&!EV_PLANO){EV_PLANO=true;funnel('plano_view');}
+ if(s.id==='carros'&&EV_VIEW){funnel('carros_view',EV_VIEW);EV_VIEW=null;EV_MODO=null;}
  const h=typeof s.h==='function'?s.h():s.h,pp=typeof s.p==='function'?s.p():s.p;
  if(s.land){$('#main').innerHTML=oQuick();renderAside();fillCityDatalists();return;}
  const prog=s.q?`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><div class="bars" role="img" aria-label="Pergunta ${s.q} de 4">${[1,2,3,4].map(i=>`<i class="${i<=s.q?'on':''}"></i>`).join('')}</div><span>${s.q} de 4</span></div>`:`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button>${s.id!=='carros'?`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`:`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`}</div>`;
@@ -1202,7 +1227,7 @@ function refresh(){renderBanner();const s=STEPS[S.step]||STEPS[0];if(!R)return;
 /* Round 22: "Escolher" is a deliberate choice — it sets S.car (the payload's
    anchor field) and the plan follows it. "Ver" only looks: it sets the plan
    car and goes to the plan step, and never creates or changes a choice. */
-function pickCar(id){S.car=id;S.planoCar=id;S.f.escolha=null;if(S.q&&S.q.some(q=>q.ex))S.q=null;S.step=SI('plano');save();queue(true);window.scrollTo({top:0,behavior:'smooth'});}
+function pickCar(id){funnel('escolher');S.car=id;S.planoCar=id;S.f.escolha=null;if(S.q&&S.q.some(q=>q.ex))S.q=null;S.step=SI('plano');save();queue(true);window.scrollTo({top:0,behavior:'smooth'});}
 function viewCar(id){S.planoCar=id;S.f.escolha=null;if(S.q&&S.q.some(q=>q.ex))S.q=null;S.step=SI('plano');save();queue(true);window.scrollTo({top:0,behavior:'smooth'});}
 
 document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.dataset)return;if(d.dataset.adv!=null){S.ui.adv[d.dataset.adv]=d.open;save();}if(d.dataset.cat!=null){S.ui.cat=d.open;save();}if(d.dataset.part!=null){(S.ui.open||(S.ui.open={}))[d.dataset.part]=d.open;save();}},true);
@@ -1242,12 +1267,13 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
  if(d.qbd!=null){S.ui.qbd=d.qbd;S.p.corp=QBODY_CORP[d.qbd]||[];save();render();return;}
  if(d.qgo!=null){if(!S.p.uf){showFieldError('p.uf','Escolha o estado: sem ele não dá para calcular IPVA, preços nem as concessionárias perto de você.');const el=document.getElementById(fid('p.uf'));if(el)el.focus();return;}
    if(!(await validateCity('p.cidade'))){const el=document.getElementById(fid('p.cidade'));if(el)el.focus();return;}
+   EV_MODO='rapido';funnel('rapido_envio');
    S.ui.quick=true;S.step=SI('carros');save();render();queue(true);window.scrollTo({top:0,behavior:'smooth'});return;}
- if(d.qfull!=null){S.step=SI('voce');save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
+ if(d.qfull!=null){funnel('completo_inicio');S.step=SI('voce');save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
  if(d.rtroca!=null){set('u.tem',d.rtroca==='1');
-   if(d.rtroca==='0'){const A=S.ui.refAns||(S.ui.refAns=[]);if(!A.includes('troca'))A.push('troca');REF_PEND='troca';}
+   if(d.rtroca==='0'){const A=S.ui.refAns||(S.ui.refAns=[]);if(!A.includes('troca'))A.push('troca');REF_PEND='troca';EV_MODO='refino';funnel('refino_resposta','troca');}
    save();render();queue(true);return;}
- if(d.rdone!=null){const A=S.ui.refAns||(S.ui.refAns=[]);if(!A.includes(d.rdone))A.push(d.rdone);REF_PEND=d.rdone;save();render();queue(true);return;}
+ if(d.rdone!=null){const A=S.ui.refAns||(S.ui.refAns=[]);if(!A.includes(d.rdone))A.push(d.rdone);REF_PEND=d.rdone;EV_MODO='refino';funnel('refino_resposta',d.rdone);save();render();queue(true);return;}
  if(d.rskip!=null){const O=S.ui.refOff||(S.ui.refOff=[]);if(!O.includes(d.rskip))O.push(d.rskip);save();render();return;}
  if(d.ropen!=null){S.ui.refOff=(S.ui.refOff||[]).filter(x=>x!==d.ropen);save();render();return;}
  if(d.alertSend!=null){const fam2=d.alertSend,inp=document.querySelector(`input[data-alert-email="${fam2}"]`),msg=document.querySelector(`span[data-alert-msg="${fam2}"]`),email=((inp&&inp.value)||'').trim();
@@ -1263,6 +1289,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
    if(!S.p.uf){showFieldError('p.uf','Escolha o estado: sem ele não dá para calcular IPVA, preços nem as concessionárias perto de você.');const el=document.getElementById(fid('p.uf'));if(el)el.focus();return;}
    showFieldError('p.uf','');
    if(!(await validateCity('p.cidade'))){const el=document.getElementById(fid('p.cidade'));if(el)el.focus();return;}}
+   if(STEPS[S.step].id==='prio'&&+(d.step??d.go)===SI('carros'))EV_MODO='completo';
    S.step=+(d.step??d.go);save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
  if(d.chip&&d.chip.startsWith('ped.')){const a=get(d.chip);const i=a.indexOf(d.v);i>=0?a.splice(i,1):a.push(d.v);save();render();return;}
  if(d.chip){let v=d.num!=null?+d.v:d.v;if(d.multi!=null){const a=get(d.chip);const i=a.indexOf(v);i>=0?a.splice(i,1):a.push(v);}else set(d.chip,v);save();render();queue(true);return;}

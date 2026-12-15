@@ -224,6 +224,7 @@ const fetch = async (url, opts) => { const body = JSON.parse(opts.body); calls.p
 def test_page_pick_chooses_and_view_only_views():
     clone_line = next(l for l in PAGE.splitlines() if "const clone=" in l)
     js = (_extract("const DEF=") + "\n" + clone_line + "\n"
+          + _extract("function funnel(") + "\n"
           + _extract("function pickCar(") + "\n"
           + _extract("function viewCar(") + """
 let S = clone(DEF);

@@ -9,7 +9,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Header, Query, UploadFile, Form
+from fastapi import FastAPI, HTTPException, Header, Query, Request, Response, UploadFile, Form
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from urllib.parse import quote
 from pydantic import BaseModel, Field, field_validator
@@ -183,6 +183,38 @@ def municipios(uf: str = Query("", pattern="^([A-Za-z]{2})?$")):
     if not names:
         raise HTTPException(404, f"UF desconhecida: {uf}")
     return {"uf": uf.upper(), "municipios": names}
+
+
+# ---------------- round 32, Fase A: funnel events ----------------
+def _contar_evento(evento, dimensao=""):
+    """Count-only funnel hook for the two events that are server facts
+    (pedido_enviado, alerta_criado). Never raises and never changes the
+    caller's behavior or payload: a counting failure must not break an
+    order or an alert subscription."""
+    try:
+        from . import eventos
+        with db.session() as con:
+            eventos.registrar(con, evento, dimensao)
+    except Exception:
+        pass
+
+
+@app.post("/api/eventos")
+async def registrar_evento(request: Request):
+    """Funnel beacon (audit Seção 4.1): accepts ONLY {evento, dimensao}
+    from the closed list in app/eventos.py and aggregates by day on the
+    server. Anything else — unknown event, wrong dimension, malformed
+    body — is silently discarded: the response is always 204 and leaks
+    nothing about what was or was not accepted."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if isinstance(body, dict):
+        from . import eventos
+        with db.session() as con:
+            eventos.registrar(con, body.get("evento"), body.get("dimensao"))
+    return Response(status_code=204)
 
 
 @app.get("/api/catalogo")
@@ -2095,8 +2127,22 @@ def create_alert(body: AlertIn):
                                cidade=body.cidade, uf=uf or None)
     if row is None:
         raise HTTPException(404, "Modelo não encontrado")
+    _contar_evento("alerta_criado")  # round 32 Fase A: count only, payload unchanged
     return {"ok": True, "family_id": row["family_id"],
             "modelo": f"{row['brand']} {row['model']}"}
+
+
+@app.get("/api/admin/eventos")
+def admin_eventos(x_admin_token: str = Header("")):
+    """Round 32, Fase A: the daily funnel counters (evento × dimensão ×
+    dia). Admin-token only, like the other review endpoints. The table
+    holds aggregates only — there is no raw event, IP, user-agent or
+    identifier to expose."""
+    _auth(x_admin_token)
+    from . import eventos
+    with db.session() as con:
+        rows = eventos.contadores(con)
+    return {"eventos": rows}
 
 
 @app.get("/api/admin/alerts")
@@ -2456,7 +2502,9 @@ def create_order(x: OrderIn):
     o = next(op for op in F["options"] if op["id"] == F["chosen"])
     pagamento = {"modalidade": o["name"], "entrada": o.get("down"), "parcelas": o.get("n"), "parcela": o.get("parc"), "cet": o.get("cet")}
     emplac = float((st.get("c") or {}).get("emplac") or DEFAULT_STATE["c"]["emplac"])
-    return orders.create(car, preco, emplac, troca, pagamento, uf, x.cidade, x.nome, x.contato, x.interesses, comprador)
+    criado = orders.create(car, preco, emplac, troca, pagamento, uf, x.cidade, x.nome, x.contato, x.interesses, comprador)
+    _contar_evento("pedido_enviado")  # round 32 Fase A: count only, payload unchanged
+    return criado
 
 
 @app.get("/api/orders/{order_id}")
