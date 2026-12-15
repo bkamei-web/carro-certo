@@ -119,7 +119,7 @@ for (const old of %s) lacks(html,old);
 if (html.indexOf('class="appinfo"') > html.indexOf('Até quanto quer investir?'))
   fail('app information must precede the questions');
 has(html,'data-qgo'); has(html,'Ver um exemplo pronto');
-has(html,'Prefiro responder o formulário completo');
+has(html,'Prefere o formulário completo, com todas as perguntas?');
 lacks(html,'aria-pressed="true"');
 lacks(html,'Responda 4 perguntas'); lacks(html,'>Começar</button>');
 """ % (HEADLINE, LEAD, INFO, OLD_COPY))

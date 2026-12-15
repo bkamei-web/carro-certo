@@ -327,6 +327,7 @@ details.acc > .body .card{background:var(--surface-2)}
 .refbar i{display:block;height:100%;background:var(--accent)}
 .refcard{display:flex;flex-direction:column;gap:12px}
 .refchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.reftail{display:flex;flex-direction:column;gap:8px}
 .refx{font-weight:600;color:var(--good)}
 #refine{display:flex;flex-direction:column;gap:12px}
 #refine:empty{display:none}
@@ -583,8 +584,14 @@ function fillEntradaSug(d){const el=document.getElementById('entrada-sug');if(!e
  el.innerHTML=`<p class="note">Estimativa: com parcela de ${brl(parc)} em ${n}x, para um carro de ${brl(preco)}, a entrada fica em torno de ${brl(z)}.</p><div><button class="btn sm ghost" data-sugent="${Math.round(z)}">Usar ${brl(z)} de entrada</button></div>`;}
 function fQ3(){setTimeout(loadEntradaSug,0);const p=S.p;return`<section class="card"><header><h2>Orçamento</h2><p>O dinheiro para entrada não inclui o seu usado; ele entra no próximo passo.</p></header>
 <div class="fields">${numIn('p.orc','Preço máximo do carro',{pre:'R$',step:5000})}${numIn('p.parcMax','Parcela máxima confortável',{pre:'R$',step:100})}${numIn('p.cash',empresa()?'Caixa da empresa para a compra':'Dinheiro para entrada',{pre:'R$',step:1000})}${numIn('p.renda',empresa()?'Retirada mensal dos sócios (pró-labore)':'Renda mensal da família',{pre:'R$',step:500,hint:empresa()?'Usada só para conferir o peso do carro no seu bolso; as despesas do carro saem da empresa':'Bancos costumam limitar a parcela a ~30% da renda'})}</div><div id="entrada-sug"></div></section><section class="card">${tog('u.tem','Tenho um carro para dar na troca')}<p class="hint">Os detalhes do usado você informa depois, na tela do carro escolhido.</p></section>`;}
+/* Round 32 Fase B (B2): the 0-5 priorities grid lives in ONE builder,
+   shared by the wizard's Q4 (fQ4, unchanged output) and by the last
+   block of the post-result refinement (prioRefHTML). Both write the
+   same S.p.pr state, so scores for the same final state are identical
+   — only WHEN the question is asked changes. */
+function prioGridHTML(){const p=S.p;return`<div class="prio">${[['economia','Custo mensal','Preço, perda de valor, seguro, IPVA, energia e revisões'],['seguranca','Segurança','Airbags e assistências de condução'],['espaco','Espaço','Porta-malas, lugares, caçamba'],['tecnologia','Tecnologia e conforto','Multimídia, conectividade, acabamento'],['desempenho','Desempenho','Potência e retomadas'],['revenda','Revenda','Quanto o carro segura de valor'],['avaliacoes','Avaliações',(R&&R.avaliacoes_na_base===0?'Ainda sem avaliações na base: este peso não entra na nota por enquanto':'Imprensa especializada e Reclame Aqui da marca')]].map(([k,t,s])=>`<div><b>${t}</b><small>${s}</small></div><div class="dots" role="group" aria-label="${t}">${[0,1,2,3,4,5].map(i=>`<button type="button" class="${i===0?'zero ':''}${(i===0?p.pr[k]===0:i<=p.pr[k])?'on':''}" data-dot="p.pr.${k}" data-v="${i}" aria-label="${t}: ${i}" aria-pressed="${p.pr[k]===i}">${i}</button>`).join('')}</div>`).join('')}</div>`;}
 function fQ4(){const p=S.p;return`<section class="card"><header><h2>O que mais importa</h2><p>0 = não importa, 5 = decisivo.</p></header>
-<div class="prio">${[['economia','Custo mensal','Preço, perda de valor, seguro, IPVA, energia e revisões'],['seguranca','Segurança','Airbags e assistências de condução'],['espaco','Espaço','Porta-malas, lugares, caçamba'],['tecnologia','Tecnologia e conforto','Multimídia, conectividade, acabamento'],['desempenho','Desempenho','Potência e retomadas'],['revenda','Revenda','Quanto o carro segura de valor'],['avaliacoes','Avaliações',(R&&R.avaliacoes_na_base===0?'Ainda sem avaliações na base: este peso não entra na nota por enquanto':'Imprensa especializada e Reclame Aqui da marca')]].map(([k,t,s])=>`<div><b>${t}</b><small>${s}</small></div><div class="dots" role="group" aria-label="${t}">${[0,1,2,3,4,5].map(i=>`<button type="button" class="${i===0?'zero ':''}${(i===0?p.pr[k]===0:i<=p.pr[k])?'on':''}" data-dot="p.pr.${k}" data-v="${i}" aria-label="${t}: ${i}" aria-pressed="${p.pr[k]===i}">${i}</button>`).join('')}</div>`).join('')}</div>
+${prioGridHTML()}
 </section><details class="acc"><summary><span><span class="t">Ajustes do seguro</span><span class="s">Idade, bônus, garagem e uso para aplicativo</span></span></summary><div class="body"><section class="card"><header><h2>Motorista principal</h2><p>As seguradoras precificam pelo perfil de quem mais dirige.</p></header>
 <div class="fields">${numIn('p.idade','Idade',{suf:'anos',min:18,max:90})}${numIn('p.bonus','Classe de bônus no seguro atual',{min:0,max:10,ph:'',hint:'Em branco: 0 se você não tem carro hoje, 3 se tem. Confira na apólice'})}</div>
 ${tog('p.garagem','Guardo o carro em garagem em casa e no trabalho')}${tog('p.app','Vou usar o carro para aplicativo (Uber, 99 etc.)')}
@@ -1047,14 +1054,14 @@ function oQuick(){const qb=qBudget(),qbd=qBody();return`<div class="land"><h1>O 
 <div class="appinfo" aria-label="O que o Carro Certo faz"><div><b>Custo mensal completo</b><span>Parcela + seguro + IPVA + combustível.</span></div><div><b>Comprar ou assinar</b><span>Lado a lado, sem achismo.</span></div><div><b>Preço da montadora</b><span>Tabela oficial. Ofertas quando houver.</span></div><div><b>Seu usado no mercado</b><span>Valor por anúncios reais.</span></div></div>
 <section class="card"><header><h2>Até quanto quer investir?</h2></header>
 <div class="chips" role="group" aria-label="Orçamento">${QBANDS.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${qb===String(v)}" data-qb="${v}">${l}</button>`).join('')}</div>
-${numIn('p.orc','Ou um valor exato (opcional)',{pre:'R$',step:5000})}</section>
+${numIn('p.orc','Ou um valor exato (opcional)',{pre:'R$',step:5000})}${numIn('p.parcMax','Parcela-alvo por mês (opcional)',{pre:'R$',step:100,hint:'Só se você já pensa em parcela: informe quanto quer pagar por mês. Se não informar, nada é presumido sobre a sua parcela.'})}</section>
 <section class="card"><header><h2>Que tipo de carro?</h2></header>
 <div class="chips" role="group" aria-label="Tipo de carro">${QBODY.map(([v,l])=>`<button type="button" class="chip" aria-pressed="${qbd===v}" data-qbd="${v}">${l}</button>`).join('')}</div></section>
 <section class="card"><header><h2>Onde você mora?</h2><p>Define as concessionárias perto de você, as ofertas da sua região e o IPVA.</p></header>
 <div class="fields">${sel('p.uf','Estado (UF)',[['','Selecione o estado'],...UFS.map(u=>[u,u])],{err:1})}${cityIn('p.cidade','Sua cidade',{ph:'Digite e escolha na lista'})}</div></section>
 <section class="card"><header><h2>Já tem um carro em mente? (opcional)</h2></header>
 ${sel('p.preferencia','Modelo que você veio buscar',[['','Nenhum — quero a melhor recomendação'],...CATALOGO.map(v=>[v.id,`${v.brand} ${v.model} ${v.version}`])],{hint:'Se você já veio olhar um carro específico, escolha ele aqui: ele aparece como "o carro que você veio buscar", com as alternativas racionais ao lado.'})}</section>
-<div class="ctas"><button class="btn acc big" data-qgo>Ver meus carros</button><button class="btn ghost" data-qfull>Prefiro responder o formulário completo</button><button class="btn ghost" data-exemplo>Ver um exemplo pronto</button></div></div>`;}
+<div class="ctas"><button class="btn acc big" data-qgo>Ver meus carros</button><button class="linkbtn" data-qfull>Prefere o formulário completo, com todas as perguntas?</button><button class="btn ghost" data-exemplo>Ver um exemplo pronto</button></div></div>`;}
 /* ---------- Round 28, item 4: progressive refinement ----------
    Above the quick results, ONE question at a time, in impact order.
    Answering recalculates at once and the effect line (REF_FX, filled
@@ -1103,19 +1110,51 @@ function refEffect(id){const c=R&&R.car;if(!c)return'';
   case 'renda':{const m=R.costs.monthly,share=S.p.renda>0?casaMes(m)/S.p.renda:null;
    return share!=null?`O ${esc(nome(c))} sai por ${brl(m.total)}/mês: ${pc(share,0)} da renda da família.`:'';}}
  return'';}
-function refineHTML(){if(!S.ui.quick||!R||!R.recs)return'';
+function refineHTML(){if(!(S.ui.quick||S.ui.refShow)||!R||!R.recs)return'';
  const pct=refPct(),cur=REFQ.find(q=>!refResolved(q.id));
  const off=REFQ.filter(q=>(S.ui.refOff||[]).includes(q.id)&&!(S.ui.refAns||[]).includes(q.id)&&!refState(q.id));
  /* Round 29 honest chrome: initial badge + meter exist only while a
     refinement question is actually still being asked. A complete saved
     profile (or one whose remaining questions were all dismissed) does
     not get called initial just because old UI metadata is absent. */
- if(!cur&&!off.length&&!REF_FX)return'';
+ if(!cur&&!off.length&&!REF_FX&&!S.ui.refShow)return'';
  return`<div id="refine">${cur?`<div class="refmeter"><span>Perfil ${pct}% completo — cada resposta melhora o ranking</span><div class="refbar"><i style="width:${pct}%"></i></div></div>`:''}
  ${cur?`<div><span class="pill acc">Ranking inicial — com 3 respostas</span></div>`:''}
  ${REF_FX?`<p class="note refx">${esc(REF_FX)}</p>`:''}
  ${cur?`<section class="card slim refcard"><h3>${cur.t}</h3>${refBody(cur.id)}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm acc" data-rdone="${cur.id}">Continuar</button><button class="btn sm ghost" data-rskip="${cur.id}">Agora não</button></div></section>`:''}
- ${off.length?`<div class="refchips"><span class="hint">Continue refinando:</span>${off.map(q=>`<button type="button" class="chip" data-ropen="${q.id}">${q.t}</button>`).join('')}</div>`:''}</div>`;}
+ ${off.length?`<div class="refchips"><span class="hint">Continue refinando:</span>${off.map(q=>`<button type="button" class="chip" data-ropen="${q.id}">${q.t}</button>`).join('')}</div>`:''}
+ ${refTailHTML()}</div>`;}
+/* ---------- Round 32 Fase B (B2/B3/B4): the unified refinement tail ----------
+   After the one-at-a-time queue, the refinement ends with two named blocks
+   under "Refinar minha recomendação": the declaration branch (B4) and the
+   priorities grid (B2). They are NOT queue questions: they never block,
+   never enter the profile meter, and are reachable in 1 tap from the
+   results (a chip opens the block inline, pre-filled from the same S.p).
+   The full wizard keeps its own screens exactly as they are. */
+function refTailHTML(){const open=S.ui.refOpen||'';
+ return`<div class="reftail"><p class="hint" style="margin:12px 0 6px"><b>Refinar minha recomendação</b></p>
+ ${open==='empresa'?empresaRefHTML():`<div class="refchips"><button type="button" class="chip" data-refblock="empresa">A compra é por CNPJ ou como produtor rural?</button></div>`}
+ ${open==='prio'?prioRefHTML():`<div class="refchips"><button type="button" class="chip" data-refblock="prio">Quer pesar o que importa para você?</button></div>`}
+ </div>`;}
+/* B4: branches by declaration. The fiscal fields (regime + desconto VD)
+   render ONLY after the buyer declares CNPJ or produtor rural, mirroring
+   fQ1's conditional blocks; a PF declaration shows no fiscal field at all.
+   The PcD toggle stays where it already lives: the refinement's "uso"
+   question (refBody) and the wizard's Q2. */
+function empresaRefHTML(){const p=S.p;return`<section class="card slim refcard"><h3>A compra é por CNPJ ou como produtor rural?</h3>
+${chips('p.comprador',[['pf','No meu CPF'],['cnpj','No CNPJ da minha empresa'],['rural','Como produtor rural']],{label:'Em nome de quem'})}
+${p.comprador==='rural'?`<div class="fields">${numIn('p.vd','Desconto de venda direta para produtor rural que a concessionária cotou',{suf:'%',step:.5,hint:'Deixe em branco se ainda não cotou'})}</div>`:''}
+${p.comprador==='cnpj'?`${chips('p.regime',[['mei','MEI'],['simples','Simples Nacional'],['presumido','Lucro Presumido'],['real','Lucro Real']],{label:'Regime de impostos da empresa'})}
+<div class="fields">${numIn('p.vd','Desconto de venda direta que a concessionária cotou para esta versão',{suf:'%',step:.5,hint:'Deixe em branco se ainda não cotou'})}</div>`:''}
+${p.comprador==='pf'?`<p class="hint">Compra no seu CPF: nenhum campo fiscal aparece para você.</p>`:''}
+<div><button class="btn sm acc" data-rclose>Pronto</button></div></section>`;}
+/* B2: the priorities grid as the LAST block of the refinement. Same
+   builder and same S.p.pr state as the wizard's Q4 — answers already
+   given (either door) are shown pressed, and the ranking recalculates
+   through the normal queue(true) path of the dot buttons. */
+function prioRefHTML(){return`<section class="card slim refcard"><h3>Quer pesar o que importa para você?</h3><p class="note">0 = não importa, 5 = decisivo. Mexeu, o ranking recalcula na hora — as notas continuam as mesmas de sempre, só muda quando a pergunta é feita.</p>
+${prioGridHTML()}
+<div><button class="btn sm acc" data-rclose>Pronto</button></div></section>`;}
 /* ---------- Round 28, item 2: price/offer alert capture ----------
    One click on a ranking card, the anchor car or the plan block:
    e-mail + model, no account. The alert is per MODEL (family); the
@@ -1209,7 +1248,7 @@ function render(){const s=STEPS[S.step]||STEPS[0];renderSteps();renderBanner();d
  if(s.id==='carros'&&EV_VIEW){funnel('carros_view',EV_VIEW);EV_VIEW=null;EV_MODO=null;}
  const h=typeof s.h==='function'?s.h():s.h,pp=typeof s.p==='function'?s.p():s.p;
  if(s.land){$('#main').innerHTML=oQuick();renderAside();fillCityDatalists();return;}
- const prog=s.q?`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><div class="bars" role="img" aria-label="Pergunta ${s.q} de 4">${[1,2,3,4].map(i=>`<i class="${i<=s.q?'on':''}"></i>`).join('')}</div><span>${s.q} de 4</span></div>`:`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button>${s.id!=='carros'?`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`:`<button class="linkbtn" data-go="${SI('voce')}">Ajustar respostas</button>`}</div>`;
+ const prog=s.q?`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><div class="bars" role="img" aria-label="Pergunta ${s.q} de 4">${[1,2,3,4].map(i=>`<i class="${i<=s.q?'on':''}"></i>`).join('')}</div><span>${s.q} de 4</span></div>`:`<div class="prog"><button class="back" data-go="${S.step-1}" aria-label="Voltar"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l-6 6 6 6"/></svg></button><button class="linkbtn" data-ajustar>Ajustar respostas</button></div>`;
  const parts=s.parts?s.parts():null;
  $('#main').innerHTML=`${prog}<div class="intro"><h1 class="qh1">${h}</h1>${pp?`<p>${pp}</p>`:''}</div>${parts?parts.map(partHTML).join(''):`${s.id==='carros'?refineHTML():''}${s.form?s.form():''}<div id="out" class="out">${R?s.out():(S.p.uf?'<p class="note">Calculando…</p>':'<p class="note">Preencha o estado e a cidade para ver os carros — ou volte à página inicial e veja um exemplo pronto.</p>')}</div>`}
  ${s.adv?`<details class="adjust" data-adv="${S.step}"${S.ui.adv[S.step]?' open':''}><summary>${s.advT}</summary>${s.adv()}</details>`:''}
@@ -1270,6 +1309,9 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('button')
    EV_MODO='rapido';funnel('rapido_envio');
    S.ui.quick=true;S.step=SI('carros');save();render();queue(true);window.scrollTo({top:0,behavior:'smooth'});return;}
  if(d.qfull!=null){funnel('completo_inicio');S.step=SI('voce');save();render();window.scrollTo({top:0,behavior:'smooth'});return;}
+ if(d.ajustar!=null){S.ui.refShow=true;S.step=SI('carros');save();render();window.scrollTo({top:0,behavior:'smooth'});const rf=document.getElementById('refine');if(rf)rf.scrollIntoView({behavior:'smooth',block:'start'});return;}
+ if(d.refblock!=null){S.ui.refShow=true;S.ui.refOpen=d.refblock;save();render();return;}
+ if(d.rclose!=null){S.ui.refOpen='';save();render();return;}
  if(d.rtroca!=null){set('u.tem',d.rtroca==='1');
    if(d.rtroca==='0'){const A=S.ui.refAns||(S.ui.refAns=[]);if(!A.includes('troca'))A.push('troca');REF_PEND='troca';EV_MODO='refino';funnel('refino_resposta','troca');}
    save();render();queue(true);return;}

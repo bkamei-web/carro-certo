@@ -92,7 +92,7 @@ def test_quick_entry_renders_three_questions_and_options():
     _run(HELPERS + STATE_JS + """
 const html=oQuick();
 for (const want of ['Ver meus carros','Até R$ 120 mil','Acima de R$ 350 mil','Sem preferência',
-                    'Já tem um carro em mente','Prefiro responder o formulário completo',
+                    'Já tem um carro em mente','Prefere o formulário completo, com todas as perguntas?',
                     'data-qgo','data-qfull','Onde você mora?','Que tipo de carro?'])
   if (!html.includes(want)) { console.error('quick entry missing: '+want); process.exit(1); }
 """)
