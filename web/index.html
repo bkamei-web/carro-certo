@@ -379,7 +379,7 @@ const DEF={v:2,step:0,
   p:{comprador:'',regime:'',vd:null,cidade:'',uf:'',reg:'',uso:'',kmMes:null,pessoas:null,sete_lugares:false,pcd:false,corp:[],cambio:'',comb:'',recarga:false,
      pr:{economia:0,seguranca:0,espaco:0,tecnologia:0,desempenho:0,revenda:0,avaliacoes:0},orc:null,parcMax:null,renda:null,cash:null,idade:null,garagem:false,app:false,bonus:null,bom_motorista_anos:null,nfg_notas:null,preferencia:''},
   car:null, planoCar:null,
-  u:{tem:false,brand:'',family_id:'',ano:null,km:null,estado:'',dono:false,rev:false,hist:'',saldo:null,oferta:null,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
+  u:{tem:false,brand:'',family_id:'',ano:null,km:null,versao_texto:'',estado:'',dono:false,rev:false,hist:'',saldo:null,oferta:null,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
   f:{desc:null,descVista:null,taxa:null,prazo:null,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:null,escolha:null},
   c:{gas:null,eta:null,die:null,kwh:null,kwh_pub:null,emplac:null,anos:null,ipva:null,seg:null,assinatura:null},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
@@ -390,7 +390,7 @@ const EXEMPLO={v:2,step:0,
   p:{comprador:'pf',regime:'simples',vd:0,cidade:'',uf:'SP',reg:'capital',uso:'misto',kmMes:1200,pessoas:4,sete_lugares:false,pcd:false,corp:['suv','hatch'],cambio:'auto',comb:'indif',recarga:false,
      pr:{economia:4,seguranca:4,espaco:3,tecnologia:2,desempenho:1,revenda:3,avaliacoes:3},orc:150000,parcMax:3000,renda:15000,cash:30000,idade:38,garagem:true,app:false,bonus:null,bom_motorista_anos:null,nfg_notas:null,preferencia:''},
   car:null, planoCar:null,
-  u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,estado:'bom',dono:false,rev:false,hist:'nenhum',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
+  u:{tem:true,brand:'Hyundai',family_id:'hy-hb20',ano:2020,km:65000,versao_texto:'',estado:'bom',dono:false,rev:false,hist:'nenhum',saldo:0,oferta:0,canal:null,placa:'',consent:false,debitos:0,verificado:false,roubo:false,rep:null},
   f:{desc:null,descVista:0,taxa:null,prazo:48,promo:null,promoPrazo:null,promoEnt:null,cdi:null,tarifas:1200,escolha:null},
   c:{gas:null,eta:null,die:null,kwh:0.95,kwh_pub:2.0,emplac:950,anos:4,ipva:null,seg:0,assinatura:0},
   q:null, flt:{q:'',body:'',fuel:'',origin:''},
@@ -719,6 +719,8 @@ ${sel('u.ano','Ano do modelo',[['','Selecione o ano'],...years.map(y=>[y,y])])}
 ${numIn('u.km','Quilometragem',{suf:'km',step:1000})}
 </div>
 ${chips('u.versao',[['entrada','De entrada'],['intermediaria','Intermediária'],['topo','Topo de linha']],{label:'Versão do seu carro'})}
+<div class="fields">${txtIn('u.versao_texto','Versão exata (opcional)',{ph:'Ex.: Drive 1.0, Trekking 1.8, 1.8 HGT'})}</div>
+<p class="note">Se você sabe a versão exata do seu carro, a avaliação tenta usar só anúncios dela. Se a base ainda não tiver anúncios suficientes dessa versão, usamos os anúncios da família e avisamos no resultado.</p>
 ${chips('u.estado',[['excelente','Excelente'],['bom','Bom'],['regular','Regular (precisa de reparos)'],['ruim','Ruim']],{label:'Estado de conservação'})}
 ${chips('u.hist',[['nenhum','Sem sinistro'],['sinistro','Já teve sinistro de média monta'],['leilao','Passagem por leilão / recuperado']],{label:'Histórico'})}
 ${tog('u.dono','Único dono')}${tog('u.rev','Revisões feitas na concessionária')}
@@ -746,6 +748,8 @@ function oUsado(){if(S.u.tem&&S.u.roubo)return`<section class="callout warn"><b>
  const m=e.model,keys=['dealer_tradein','private_sale','instant_buyer'],tr=e.monthly_trend_pct,real=e.valuation_source==='anuncios_reais';
  return`<section class="card"><header>${real?`<h2>Anúncios parecidos na sua região: ${brl(e.ads_low)} a ${brl(e.ads_high)}</h2><p>Mediana de ${nf(e.n_ads)} anúncios reais${e.region&&e.region!=='BR'?` na região ${esc(e.region)}`:''}${e.collected_on?`, coletados em ${esc(e.collected_on.split('-').reverse().join('/'))}`:''}${e.amostra_ano&&e.amostra_ano.avg_km?`, média de ${nf(e.amostra_ano.avg_km)} km`:''}. Preço pedido, não preço de venda: a venda costuma fechar um pouco abaixo do anunciado.</p>`:`<h2>Valor de mercado: ${brl(e.market_value)}</h2><p>Preço provável de fechamento numa venda entre particulares para o seu ${esc(e.label)}. Anunciado hoje por particulares a ~${brl(e.asking_private)} e por lojas a ~${brl(e.asking_dealer)}.${e.amostra_texto?` ${esc(e.amostra_texto)}`:''}</p>`}</header>
  ${e.fipe_reference?`<p class="note">FIPE (média nacional, só para comparar): ${brl(e.fipe_reference.value)}${e.fipe_reference.month?` · ${esc(e.fipe_reference.month)}`:''}. A avaliação usa os anúncios, não a FIPE.</p>`:''}
+ ${e.version&&e.version.basis==='family'?`<p class="note">Você informou a versão (${esc(e.version.informed)}), mas a base de anúncios ainda não separa essa versão: a faixa acima mistura as versões da família.</p>`:''}
+ ${e.version&&e.version.basis==='version'?`<p class="note">Avaliação feita só com anúncios da versão informada (${esc(e.version.informed)}): ${nf(e.version.n_sample)} anúncios na amostra.</p>`:''}
  ${m&&m.as_of?`<p class="note">Base desta avaliação: ${nf(m.n_listings)} anúncios comparáveis, o mais recente de ${esc(String(m.as_of).split('-').reverse().join('/'))}. <b>Referência válida por 7 dias a partir de hoje (até ${validade7()})</b> — os anúncios mudam toda semana; depois desse prazo, rode o plano de novo para atualizar os valores.</p>`:''}
  <div class="stat"><div><b>${nf(m.n_listings)}</b><span>anúncios comparáveis (120 dias)</span></div><div><b>${m.confidence}</b><span>confiança da avaliação (±${pc(m.sigma*1.28,0)})</span></div><div><b>${tr==null?'—':(tr>0?'+':'')+nf(tr,1)+'%'}</b><span>tendência de preço ao mês</span></div><div><b>${e.days_to_sell_private??'—'} dias</b><span>tempo típico para vender</span></div></div>
  ${e.history_verified?'<p class="note"><span class="pill good">Histórico verificado pela placa</span>'+(e.debts_deducted?` · débitos de ${brl(e.debts_deducted)} já descontados do valor que você recebe`:'')+'</p>':''}

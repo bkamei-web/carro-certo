@@ -274,6 +274,49 @@ def used_families():
     return [dict(r) for r in rows]
 
 
+_VERSION_LEVELS = ("entrada", "intermediaria", "topo")
+
+
+def _version_level(informed):
+    """The buyer's version text -> the engine's version level (round 35).
+
+    A level name passes through unchanged (the wizard's chips send the level
+    itself: "entrada" / "intermediaria" / "topo"); any other text — the exact
+    trim the buyer typed, e.g. "Drive 1.0" — goes through classify_version.
+    None when nothing usable was informed, and the valuation then runs
+    exactly as it did before this field existed."""
+    if not informed:
+        return None
+    v = str(informed).strip()
+    if not v:
+        return None
+    if v.lower() in _VERSION_LEVELS:
+        return v.lower()
+    from .valuation.ingest import classify_version
+    return classify_version(v)
+
+
+def _version_declaration(informed, level, out):
+    """Round 35: declare, next to the valuation, which sample priced the car.
+
+    basis "version" only when the median really ran on the version-filtered
+    sample (median mode, version_mixed False, real-ads source); every other
+    case — filtered sample below the floor, unclassifiable trim text, the
+    regression path, an informed dealer offer — is basis "family", and the
+    wizard says so to the buyer. Returns None when no version was informed
+    (blank text counts as not informed): the response then carries no
+    version block at all (byte-identical)."""
+    if not informed or not str(informed).strip():
+        return None
+    model = out.get("model") or {}
+    basis = "version" if (level and model.get("version_mixed") is False
+                          and out.get("valuation_source") == "anuncios_reais") else "family"
+    n = out.get("n_ads")
+    if n is None:
+        n = model.get("n_listings")
+    return {"informed": str(informed).strip(), "level": level, "basis": basis, "n_sample": n}
+
+
 class UsedIn(BaseModel):
     family_id: str
     model_year: int = Field(ge=1990, le=REF_YEAR + 1)
@@ -299,16 +342,27 @@ class UsedIn(BaseModel):
     dealer_offer: float = 0
     debts: float = 0
     history_verified: bool = False
+    # Round 35: the exact trim, free text ("1.8 HGT", "Drive 1.0"). Optional;
+    # absent/empty keeps the response byte-identical to before.
+    version: str | None = None
 
 
 @app.post("/api/used/valuation")
 def used_valuation(x: UsedIn):
+    kwargs = x.model_dump()
+    informed = kwargs.pop("version", None)
+    level = _version_level(informed)
+    if level:
+        kwargs["version_level"] = level
     try:
-        out = engine.value_used(**x.model_dump())
+        out = engine.value_used(**kwargs)
     except KeyError:
         raise HTTPException(404, "Modelo não encontrado")
     except LookupError as e:
         raise HTTPException(422, str(e))
+    decl = _version_declaration(informed, level, out)
+    if decl:
+        out["version"] = decl
     # FIPE is display only and only in median mode: a reference the buyer knows, never an
     # input to the valuation. If the lookup fails, the line is simply not shown.
     from .config import VALUATION_MODE
@@ -441,11 +495,21 @@ def _used_from_state(st):
     u["estado"] = estado
     if not u.get("hist"):  # the screen leaves "Histórico" unpicked until the buyer taps it: no answer means no known history
         u["hist"] = "nenhum"
+    # Round 35: the exact trim (u.versao_texto, free text) wins over the level
+    # chips (u.versao); both go through the same classification as the
+    # valuation endpoint, and the level names pass through unchanged, so the
+    # wizard's chips behave exactly as before.
+    informed = u.get("versao_texto") or u.get("versao")
+    level = _version_level(informed)
     try:
-        return engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], estado, bool(u["dono"]),
-                                 bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
-                                 debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")),
-                                 version_level=u.get("versao"))
+        out = engine.value_used(u["family_id"], int(u["ano"]), int(u["km"]), st["p"]["uf"], estado, bool(u["dono"]),
+                                bool(u["rev"]), u["hist"], float(u["saldo"] or 0), float(u["oferta"] or 0),
+                                debts=float(u.get("debitos") or 0), history_verified=bool(u.get("verificado")),
+                                version_level=level)
+        decl = _version_declaration(informed, level, out)
+        if decl:
+            out["version"] = decl
+        return out
     except (KeyError, ValueError, TypeError) as e:
         # KeyError is a LookupError subclass, so this must come first: an
         # unknown family or history, or a non-numeric ano/km/saldo, is bad
