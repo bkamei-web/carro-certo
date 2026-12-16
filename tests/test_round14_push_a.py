@@ -79,8 +79,10 @@ def test_unvalued_tradein_returns_message_not_null(client, monkeypatch):
     """Irene's case in miniature: a Strada 2016 with no real ads (4 in production)
     must come back as an explained unvalued trade-in, not a silent null / R$ 0."""
     monkeypatch.setattr(config, "VALUATION_MODE", "median")
+    # Round 36: reference_for_family gained an optional version_text third
+    # argument; the stub accepts (and ignores) it — assertions unchanged.
     monkeypatch.setattr(fipe_ref, "reference_for_family",
-                        lambda fid, y: {"value": 50000, "month": "dez/2026", "code_fipe": "1",
+                        lambda fid, y, v=None: {"value": 50000, "month": "dez/2026", "code_fipe": "1",
                                         "label": "FIPE (média nacional)"})
     st = {"p": {"uf": "PR", "reg": "interior", "orc": 150000, "parcMax": 3000, "renda": 8000,
                "cash": 10000, "kmMes": 1200},

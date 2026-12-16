@@ -368,18 +368,20 @@ def used_valuation(x: UsedIn):
     from .config import VALUATION_MODE
     if VALUATION_MODE == "median":
         from .valuation import fipe_ref
-        out["fipe_reference"] = fipe_ref.reference_for_family(x.family_id, x.model_year)
+        # Round 36: with a declared version, the reference is that version's
+        # own FIPE model (or the base one, declared) — never a silent mix.
+        out["fipe_reference"] = fipe_ref.reference_for_family(x.family_id, x.model_year, informed)
     return out
 
 
 @app.get("/api/used/fipe/{family_id}/{model_year}")
-def used_fipe(family_id: str, model_year: int):
+def used_fipe(family_id: str, model_year: int, version: str | None = None):
     """FIPE reference for a used car the ads cannot value (display only, never a valuation)."""
     from .config import VALUATION_MODE
     if VALUATION_MODE != "median":
         return None
     from .valuation import fipe_ref
-    return fipe_ref.reference_for_family(family_id, model_year)
+    return fipe_ref.reference_for_family(family_id, model_year, version)
 
 
 @app.get("/api/used/market/{family_id}")
@@ -527,7 +529,7 @@ def _used_from_state(st):
         return {"unvalued": True, "family_id": u["family_id"], "model_year": int(u["ano"]),
                 "label": f"{label} {u['ano']}",
                 "mensagem": f"Não há anúncios suficientes do {label} {u['ano']} na sua região para avaliar.",
-                "fipe_reference": fipe_ref.reference_for_family(u["family_id"], int(u["ano"]))}
+                "fipe_reference": fipe_ref.reference_for_family(u["family_id"], int(u["ano"]), informed)}
 
 
 def _trade_channel(used, st):
