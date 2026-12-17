@@ -111,8 +111,8 @@ chery-tiggo8-pro,Caoa Chery,Tiggo 8,Pro 1.6 Turbo 7 lugares,suvg,199990,ice,0,au
 chery-tiggo8-phev,Caoa Chery,Tiggo 8,PHEV 7 lugares,suvg,239990,phev,0,auto,7,580,326,15.5,14.5,18.5,80,5,5,0.18,1.05,1500,cn,press_2026
 omoda-5,Omoda,Omoda 5,1.6 Turbo,suv,164990,ice,0,auto,5,360,186,9.5,11.0,0,0,5,5,0.19,1.05,1300,cn,press_2026
 omoda-7-phev,Omoda,Omoda 7,SHS PHEV,suvm,254990,phev,0,auto,5,500,279,17.5,16.0,17.0,90,5,5,0.19,1.05,1300,cn,press_2026
-jaecoo-5-comfort,Jaecoo,Jaecoo 5,Comfort 1.6 Turbo,suv,154990,ice,0,auto,5,480,147,9.6,11.2,0,0,5,4,0.19,1.05,1300,cn,press_2026
-jaecoo-5-prestige,Jaecoo,Jaecoo 5,Prestige 1.6 Turbo,suv,179990,ice,0,auto,5,480,147,9.6,11.2,0,0,5,5,0.19,1.05,1300,cn,press_2026
+jaecoo-5-comfort,Jaecoo,Jaecoo 5,SHS-H Comfort,suv,154990,hev,0,auto,5,480,224,15.5,13.7,0,0,5,4,0.19,1.05,1300,cn,press_2026
+jaecoo-5-prestige,Jaecoo,Jaecoo 5,SHS-H Prestige,suv,179990,hev,0,auto,5,480,224,15.5,13.7,0,0,5,5,0.19,1.05,1300,cn,press_2026
 jaecoo-7-phev,Jaecoo,Jaecoo 7,SHS PHEV Luxury,suvm,229990,phev,0,auto,5,500,279,17.5,16.0,17.0,90,5,5,0.19,1.05,1300,cn,press_2026
 byd-dolphinmini-gl,BYD,Dolphin Mini,GL,hatch,118990,ev,0,auto,5,230,75,0,0,12.0,280,3,4,0.18,1.15,600,cn,press_2026
 byd-dolphinmini-gs,BYD,Dolphin Mini,GS,hatch,119990,ev,0,auto,5,230,75,0,0,12.2,280,4,4,0.18,1.15,600,cn,press_2026
@@ -186,3 +186,24 @@ gm-onix-turbo-at-eco,Chevrolet,Onix,1.0 Turbo AT ECO (só etanol),hatch,99990,ic
 gm-s10-z71,Chevrolet,S10,Z71 2.8 Diesel 4x4 AT,picapem,325290,diesel,0,auto,5,1061,207,8.5,10.8,0,0,4,4,0.11,1.20,1800,us,press_2026
 gm-s10-wt-at,Chevrolet,S10,WT 2.8 Diesel 4x4 AT,picapem,304590,diesel,0,auto,5,1061,207,8.5,10.8,0,0,4,2,0.11,1.20,1800,us,press_2026
 vw-tcross-200tsi,Volkswagen,T-Cross,200 TSI AT,suv,151490,ice,1,auto,5,420,128,11.3,13.2,0,0,4,3,0.11,1.10,1400,eu,press_2026
+changan-cs55-phev,Caoa Changan,CS55,Ultra Hybrid PHEV Flex,suvm,194990,phev,0,auto,5,525,286,15.3,13.4,20.6,76,5,5,0.19,1.05,1300,cn,press_2026
+changan-avatr11-5,Caoa Changan,AVATR 11,5 lugares,suvg,599990,ev,0,auto,5,470,578,0.0,0.0,16.7,497,5,5,0.20,1.20,800,cn,press_2026
+changan-avatr11-4,Caoa Changan,AVATR 11,4 lugares,suvg,619900,ev,0,auto,4,470,578,0.0,0.0,16.7,497,5,5,0.20,1.20,800,cn,press_2026
+jetour-s06-advance,Jetour,S06,Advance,suvm,199900,phev,0,auto,5,416,315,14.0,12.6,23.6,70,5,5,0.20,1.10,1000,cn,press_2026
+jetour-s06-premium,Jetour,S06,Premium,suvm,229900,phev,0,auto,5,416,315,14.0,12.6,23.6,70,5,5,0.20,1.10,1000,cn,press_2026
+jetour-t1-advance,Jetour,T1,Advance,suvg,249900,phev,0,auto,5,574,315,13.6,12.2,25.8,88,5,5,0.20,1.10,1000,cn,press_2026
+jetour-t1-premium,Jetour,T1,Premium,suvg,264900,phev,0,auto,5,574,315,13.6,12.2,25.8,88,5,5,0.20,1.10,1000,cn,press_2026
+jetour-t2-advance,Jetour,T2,Advance 4x2,suvg,289900,phev,0,auto,5,580,320,11.4,10.5,30.3,75,5,5,0.20,1.10,1000,cn,press_2026
+jetour-t2-premium,Jetour,T2,Premium 4x2,suvg,299900,phev,0,auto,5,580,320,11.4,10.5,30.3,75,5,5,0.20,1.10,1000,cn,press_2026
+jetour-t2-xwd,Jetour,T2,Premium XWD 4x4,suvg,349900,phev,0,auto,5,580,597,10.5,9.3,34.7,106,5,5,0.20,1.10,1000,cn,press_2026
+jetour-s08-premium,Jetour,S08,Premium,suvg,259900,phev,0,auto,7,658,339,12.4,10.3,25.2,62,5,5,0.20,1.10,1000,cn,press_2026
+jetour-g700-5,Jetour,G700,Premium 5 lugares,suvg,469900,phev,0,auto,5,966,905,9.3,8.7,39.7,73,5,5,0.20,1.10,1000,cn,press_2026
+jetour-g700-6,Jetour,G700,Premium 6 lugares,suvg,499900,phev,0,auto,6,224,905,9.3,8.7,39.7,73,5,5,0.20,1.10,1000,cn,press_2026
+chery-tiggo9-phev,Caoa Chery,Tiggo 9,PHEV,suvg,309990,phev,0,auto,7,448,428,12.0,10.8,27.1,108,5,5,0.18,1.05,1500,cn,press_2026
+omoda-5-hev-luxury,Omoda,Omoda 5,SHS-H Luxury,suv,167990,hev,0,auto,5,372,224,15.1,13.2,0.0,0,5,5,0.19,1.05,1300,cn,press_2026
+omoda-5-hev-prestige,Omoda,Omoda 5,SHS-H Prestige,suv,186990,hev,0,auto,5,372,224,15.1,13.2,0.0,0,5,5,0.19,1.05,1300,cn,press_2026
+omoda-e5-elite,Omoda,Omoda E5,Elite,suv,160990,ev,0,auto,5,372,210,0.0,0.0,15.5,278,5,5,0.19,1.05,900,cn,press_2026
+omoda-e5-prestige,Omoda,Omoda E5,Prestige,suv,185990,ev,0,auto,5,372,210,0.0,0.0,16.2,320,5,5,0.19,1.05,900,cn,press_2026
+omoda-7-phev-prestige,Omoda,Omoda 7,SHS PHEV Prestige,suvm,279990,phev,0,auto,5,500,279,17.5,16.0,17.0,90,5,5,0.19,1.05,1300,cn,press_2026
+jaecoo-7-phev-elite,Jaecoo,Jaecoo 7,SHS-P Elite,suvm,190990,phev,0,auto,5,500,279,17.5,16.0,17.0,90,5,5,0.19,1.05,1300,cn,press_2026
+jaecoo-7-phev-prestige,Jaecoo,Jaecoo 7,SHS-P Prestige,suvm,257990,phev,0,auto,5,500,279,17.5,16.0,17.0,90,5,5,0.19,1.05,1300,cn,press_2026

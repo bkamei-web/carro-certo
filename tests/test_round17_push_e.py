@@ -157,6 +157,7 @@ def test_no_warning_when_parcel_is_small(client):
 # ---------------- item 11c: PcD ceiling stated once ----------------
 # Round 16: "R$ 120 mil" appeared 101 times in Sônia's response — the same
 # warning on 99 cards, plus once in the pcd_guia and once in costs.ipva_regra.
+# (Round 37: the count of cards above the ceiling is now 106 — see below.)
 # Now the reason is stated once, on the highest-ranked car above the ceiling;
 # every affected card still flags the loss with its selo and pcd.icms field.
 
@@ -179,7 +180,7 @@ def test_sonia_cards_still_flag_the_loss(client):
     resp = _sim(_sonia(), _U_NONE)
     above = [r for r in resp["recs"] if (r.get("pcd") or {}).get("elegivel")
              and (r.get("pcd") or {}).get("icms") == "nao"]
-    assert len(above) == 99  # the ceiling still bites the same cards
+    assert len(above) == 106  # round 37: +7 new versions above the ceiling (was 99)
     assert all("Isenção PcD só de IPI (estimativa)" in r["selos"] for r in above)
 
 

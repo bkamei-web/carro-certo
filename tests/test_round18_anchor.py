@@ -181,4 +181,7 @@ def test_installment_cut_unchanged_when_48x_fits(client):
     rec = next(x for x in r["recs"] if x["id"] == "gm-tracker-base")
     assert rec.get("prazo_cabe") in (24, 36, 48)
     assert _installment_adj(rec) == []
-    assert rec["score"] == 87
+    # Round 37: the score itself moved 87 -> 88 (catalogue-relative score
+    # components, +21 versions); what this test guards — no installment
+    # adjustment when 48x fits — is unchanged.
+    assert rec["score"] == 88

@@ -307,7 +307,7 @@ def test_admin_dealer_ads_endpoint(client, monkeypatch):
 
 def test_catalog_watchlist_covers_the_full_catalog():
     # 187 versions in data/catalog_new.csv collapse to 98 unique brand+model pairs.
-    assert len(DEFAULT_QUERIES) == 98
+    assert len(DEFAULT_QUERIES) == 107
     pairs = [(q["brand"], q["model"]) for q in DEFAULT_QUERIES]
     assert len(set(pairs)) == len(pairs)  # no duplicate (brand, model)
     # Round 23 (F7): the term is "Brand Model", except when the model

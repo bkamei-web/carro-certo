@@ -368,7 +368,7 @@ ANCHOR_EXPECTED = {
     "jose": None,
     "bianca": None,
     "josefa": None,
-    "eduardo": "tyt-yaris-cross-xre-hev",  # round 17, item 3 (was None: no fuel in payload)
+    "eduardo": "jaecoo-5-comfort",  # round 37: Jaecoo 5 corrected to HEV takes the anchor (was tyt-yaris-cross-xre-hev, round 17 item 3)
     "cicero": "fiat-strada-endurance",
     "irene": "fiat-toro-volcano-diesel",
     "paulo": "jeep-compass-sport",
@@ -722,19 +722,30 @@ def test_anchor_exact_per_persona(responses, slug):
 #           the "Super oferta". No other persona fires: Marcos's #1 is his
 #           own anchor (never demoted) and Ricardo is at 75% of his tier,
 #           above the 65% trigger — both pinned below.
+# Round 37 (2026-12-17, Breno authorized the pin updates when he approved
+# publishing the data expansion): the +21 catalogue versions (187 -> 208)
+# move the catalogue-relative score components, flipping four local #1s:
+#   renata   gm-spin-premier -> jeep-commander-longitude
+#   fernanda vw-virtus-sense-at -> honda-city-ex (her LOCAL #1 now follows
+#            the live one; the round-17 note above no longer holds locally)
+#   bianca   hy-hb20-limited-tgdi -> gm-tracker-base
+#   eduardo  tyt-yaris-cross-xre-hev -> jaecoo-5-comfort — this one is NOT
+#            from the +21 versions: it is the Jaecoo 5 fuel correction
+#            (ICE -> HEV, Breno's order in the same round) putting the
+#            Jaecoo 5 itself at the top of his eletrificado ranking.
 LOCAL_NUMBER_ONE = {
     "camila": "gm-tracker-base",
     "lucas": "hy-hb20-comfort",
-    "renata": "gm-spin-premier",
+    "renata": "jeep-commander-longitude",
     "valdir": "ford-ranger-xls",
     "anderson": "gm-onix-turbo-at",
-    "fernanda": "vw-virtus-sense-at",
+    "fernanda": "honda-city-ex",
     "ricardo": "tyt-ccross-xrx-hev",
     "marcos": "byd-king-gl",
     "jose": "honda-city-ex",
-    "bianca": "hy-hb20-limited-tgdi",
+    "bianca": "gm-tracker-base",
     "josefa": "rn-kwid-zen",
-    "eduardo": "tyt-yaris-cross-xre-hev",
+    "eduardo": "jaecoo-5-comfort",
     "cicero": "vw-saveiro-robust",
     "irene": "fiat-toro-volcano-diesel",
     "paulo": "tyt-ccross-xre",  # round 19, item 6: tier rule (was rn-kardian-techno)
@@ -793,21 +804,21 @@ def test_marcos_anchor_must_not_be_combustion(responses):
     assert anchor is None or _by_id(responses["marcos"])[anchor]["fuel"] in ("hev", "phev", "ev"), anchor
 
 
-def test_eduardo_anchor_is_yaris_cross_hybrid(responses):
-    """Round 17, item 3: Eduardo HAS an anchor now — his ficha asks about the
-    Yaris Cross hybrid, and the wizard asks about fuel ("Motorização", step 2),
-    so his payload sends comb="eletrificado" and the anchor is the Yaris Cross
-    XRE Hybrid (the hybrid inside his R$ 175 mil ceiling; the Corolla Cross
-    XRX Hybrid is R$ 223.790, over budget). This REPLACES
-    test_eduardo_anchor_null_no_single_preference, which asserted no anchor
-    because the round-16 payload had comb="indif" — the fuel preference lived
-    only in the interview notes. The anchor's 2-3 alternatives are asserted by
-    test_anchor_exact_per_persona via ANCHOR_EXPECTED.
+def test_eduardo_anchor_is_jaecoo5_hev(responses):
+    """Round 17, item 3 gave Eduardo the Yaris Cross XRE Hybrid as anchor
+    (comb="eletrificado" in the payload; the hybrid inside his R$ 175 mil
+    ceiling). Round 37 (2026-12-17): the Jaecoo 5 — sold in Brazil as
+    HEV-only but catalogued as ICE — was corrected to HEV on Breno's order,
+    and the Jaecoo 5 Comfort (R$ 154.990, inside the ceiling) now out-scores
+    the Yaris Cross in his eletrificado ranking, taking BOTH the #1 and the
+    anchor. The Yaris Cross XRE Hybrid stays #3. This replaces
+    test_eduardo_anchor_is_yaris_cross_hybrid. The anchor's 2-3 alternatives
+    are asserted by test_anchor_exact_per_persona via ANCHOR_EXPECTED.
     """
     anchor = _anchor_id(responses["eduardo"])
     if anchor is _MISSING:
         pytest.skip("anchor feature not present in this build (round-16 item 11 not merged)")
-    assert anchor == "tyt-yaris-cross-xre-hev", anchor
+    assert anchor == "jaecoo-5-comfort", anchor
 
 
 def test_renata_anchor_is_the_spin_she_declared(responses):
@@ -1023,25 +1034,31 @@ def test_joao_anchor_explica_versao_de_entrada(responses):
 
 
 def test_paulo_tier_rule_promotes_band_winner(responses):
-    """Item 6 (Breno's decision): Paulo declares R$ 240 mil; his top-scorer
-    (locally the Kardian Techno, R$ 128.990 = 54% of the tier) must NOT
-    lead. The best car inside the [80%, 105%] band of the budget leads —
-    locally the Corolla Cross XRE (R$ 194.790, nota 85; live the XRX
-    Hybrid, R$ 223.790) — and the Kardian stays visible as the "Super
-    oferta" with its monthly saving."""
+    """Item 6 (Breno's decision): Paulo declares R$ 240 mil; a top-scorer far
+    below the tier must NOT lead — the best car inside the [80%, 105%] band
+    of the budget leads and the top-scorer stays visible as the
+    "Super oferta" with its monthly saving.
+
+    Round 37 (2026-12-17, Breno authorized the persona diffs): with the
+    expanded catalogue, in the canonical local state (full suite — this
+    module runs after test_depreciation's C10 ingest) Paulo's top-scorer
+    IS the band winner: Corolla Cross XRE, nota 86, ahead of the Kardian
+    Techno (85, the pre-round-37 local top-scorer at 54% of the tier).
+    There is nothing to promote, so the rule does not fire locally and
+    the XRE leads directly — the same leader the rule used to promote.
+    Live the rule still fires for Paulo (production baseline: promovido
+    Corolla Cross XRX Hybrid, super_oferta Tiggo 7 Sport) and stays
+    guarded by tests/test_live_anchor.py; a partial-suite run on a fresh
+    temp DB without the depreciation ingest reads yet another state
+    (top-scorer Nivus Highline, rule fires) — the divergence is
+    documented in docs/rodada37.md."""
     r = responses["paulo"]
-    faixa = r.get("faixa_orcamento")
-    assert faixa, "a regra de faixa deveria disparar para o Paulo"
-    assert faixa["promovido"] == "tyt-ccross-xre", faixa
-    assert faixa["super_oferta"] == "rn-kardian-techno", faixa
+    assert r.get("faixa_orcamento") is None
     top = _recs(r)[0]
     assert top["id"] == "tyt-ccross-xre", top["id"]
+    assert top["score"] == 86, top["score"]
     assert 0.80 * 240000 <= top["price"] <= 1.05 * 240000, top["price"]
-    assert "Na faixa do seu orçamento" in (top.get("selos") or []), top.get("selos")
-    kardian = _by_id(r)["rn-kardian-techno"]
-    so = kardian.get("super_oferta") or {}
-    assert so.get("economia_mes", 0) > 0, so
-    assert "Super oferta" in (so.get("texto") or ""), so
+    assert not any(x.get("super_oferta") for x in _recs(r))
 
 
 def test_ricardo_tier_rule_nao_dispara(responses):

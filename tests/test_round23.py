@@ -274,12 +274,17 @@ def test_f6_fused_and_prefixed_siblings():
     assert dealer_collect.attribute_row(r, "Renault", "Kwid")["model"] == "Kwid E-Tech"
 
 
-# ---------------- F7: the 98 query terms, pinned ----------------
+# ---------------- F7: the query terms, pinned ----------------
+# Round 37 (2026-12-17): 98 -> 107 terms with the +21 catalogue versions
+# (Caoa Changan AVATR 11/CS55, Caoa Chery Tiggo 9, Jetour G700/S06/S08/T1/T2,
+# Omoda E5).
 
 EXPECTED_TERMS = [
     "BYD Atto 8", "BYD Dolphin", "BYD Dolphin Mini", "BYD King", "BYD Seal",
     "BYD Shark", "BYD Song Plus", "BYD Song Pro", "BYD Yuan Plus", "BYD Yuan Pro",
+    "Caoa Changan AVATR 11", "Caoa Changan CS55",
     "Caoa Chery Tiggo 5X", "Caoa Chery Tiggo 7", "Caoa Chery Tiggo 8",
+    "Caoa Chery Tiggo 9",
     "Chevrolet Captiva EV", "Chevrolet Montana", "Chevrolet Onix", "Chevrolet Onix Plus",
     "Chevrolet S10", "Chevrolet Spark EUV", "Chevrolet Spin", "Chevrolet Tracker",
     "Citroën Aircross", "Citroën Basalt", "Citroën C3",
@@ -293,10 +298,11 @@ EXPECTED_TERMS = [
     "Hyundai Creta", "Hyundai HB20", "Hyundai HB20S", "Hyundai Tucson",
     "JAC E-JS1", "Jaecoo 5", "Jaecoo 7",
     "Jeep Commander", "Jeep Compass", "Jeep Renegade",
+    "Jetour G700", "Jetour S06", "Jetour S08", "Jetour T1", "Jetour T2",
     "Kia Sportage", "Leapmotor B10", "Leapmotor C10",
     "Mitsubishi Triton", "Nissan Frontier", "Nissan Kait", "Nissan Kicks",
     "Nissan Sentra", "Nissan Versa",
-    "Omoda 5", "Omoda 7",
+    "Omoda 5", "Omoda 7", "Omoda E5",
     "Peugeot 2008", "Peugeot 208", "Ram Rampage",
     "Renault Boreal", "Renault Duster", "Renault Kardian", "Renault Kwid",
     "Renault Kwid E-Tech", "Renault Oroch",

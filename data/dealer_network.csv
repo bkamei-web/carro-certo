@@ -10,3 +10,4 @@ Omoda,115,25,2026-11,https://www.noticiasautomotivas.com.br/omoda-e-jaecoo-50-mi
 Jaecoo,115,25,2026-11,https://www.noticiasautomotivas.com.br/omoda-e-jaecoo-50-mil-carros-vendidos-no-brasil-e-nova-fase-com-150-lojas-e-sete-lancamentos-previstos-para-2027/,rede única Omoda e Jaecoo: ~115 lojas compartilhadas (nov/2026) — não somar com a linha Omoda
 Geely,60,24,2026-11,https://garagem360.com.br/?p=322979,
 Ford,150,,2026-11,https://guiacarros.com.br/materias/mercado/carros-por-concessionaria-para-atender-frota,~150 lojas: ABRADIF 151 (set/2026); localizador oficial 147 endereços (nov/2026); o 284 reciclava a rede de 2021
+Jetour,88,23,2026-12,https://jetourbr.com/concessionarias,"localizador oficial: 88 pontos listados (85 de vendas na base de lojas + 3 so pos-vendas, nao incluidos na base de vendas); extracao completa via API publica do site em 16/12/2026 — ver docs/rodada37.md"

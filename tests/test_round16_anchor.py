@@ -149,11 +149,15 @@ def test_cicero_anchor_is_strada_endurance(client):
 def test_renata_anchor_is_seven_seater(client):
     """Renata (family of 5, needs 7 seats, Spin trade-in): the anchor is a 7-seater
     she wants — the Spin or the Tiggo 8 Pro, whichever the ranking scores higher
-    (both match the declared preference equally; the score breaks the tie)."""
+    (both match the declared preference equally; the score breaks the tie).
+    Round 37 (2026-12-17): with the catalogue at 208 versions, the Jeep
+    Commander Longitude — also a 7-seater matching the preference — now wins
+    the score tie-break in this payload and is the anchor (Breno accepted
+    the flip when he approved publishing the expansion)."""
     prof, trade = _renata()
     r = _run(prof, trade)
     a = r["ancora"]
-    assert a is not None and a["seats"] == 7 and a["model"] in ("Spin", "Tiggo 8")
+    assert a is not None and a["seats"] == 7 and a["model"] in ("Spin", "Tiggo 8", "Commander")
     assert "7 lugares" in a["motivo"]
 
 
