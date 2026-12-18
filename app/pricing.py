@@ -1025,7 +1025,9 @@ def fit_label(score):
 
 # Notes that cost points but do not break anything the buyer asked for
 SOFT_CUTS = {"apertar o orçamento", "não ter recarga em casa", "plug-in sem tomada", "ser automático", "parcela no limite", "categoria abaixo da sua",
-             "precisar de prazo maior", "ser versão de frota/PcD", "concessionária longe"}  # a longer term that fits is a choice, not a broken limit;
+             "precisar de prazo maior", "ser versão de frota/PcD", "concessionária longe", "caber no custo total"}  # a longer term that fits is a choice, not a broken limit;
+# round 39: an installment over the limit whose TOTAL monthly cost fits the reference budget is not a broken
+# limit either — the buyer pays the total, not the installment alone — so the relief never takes the +5 away.
 # a far dealership is not a failure of fit either (regra-rede-mais-proxima §3): the car fits everything the buyer
 # asked for, the store is just far — so the distance cut never takes the +5 "cabe em tudo" bonus away.
 BODY_RANK = {"hatch": 1, "sedan": 2, "suv": 2, "picape": 2, "suvm": 3, "picapem": 3, "minivan": 3, "suvg": 4}
@@ -1292,12 +1294,19 @@ def recommend(st):
     from . import extras as _ex
     _dealer_km = {b: _ex.nearest_dealer(b, p.get("uf"), p.get("cidade"))
                   for b in {c["brand"] for c in cat}}
-    def _run(dkm):
+    def _run(dkm, alivio_ref=None, coleta=None):
         """One scoring pass over the catalog with a given brand -> nearest-dealer
         map: the stored base's answers, or (round 20, item 3) the same map
         enriched with Google Places distances for incomplete-base brands in
         the result set. Everything else is identical between passes, so a
-        re-run changes only the distance cuts and their texts."""
+        re-run changes only the distance cuts and their texts.
+
+        Round 39: alivio_ref is the frozen total-cost reference (see the
+        pre-rule pass in recommend()); when given, a car whose installment
+        breaks the limit but whose effective monthly outlay fits the
+        reference budget takes the installment cut at factor 1.0 with the
+        reason naming the reference. coleta, when given, collects per-car
+        {bolso_ef, elegivel_ref, nome} for that pre-rule pass."""
         out = []
         _corte_bolso = {}  # round 19, item 1b: per-car wallet-cut flag, read by the post-sort pass below
         for c, u, o in zip(cat, use, own):
@@ -1459,6 +1468,16 @@ def recommend(st):
                 parc_72x = loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
             elif parc_max:
                 prazo_cabe, parc_prazo_cabe = 0, 0.0
+            # Round 39 — the effective monthly outlay: the installment the buyer would actually
+            # pay (the shortest term that fits his limit; 72x when no term fits — the round-17
+            # notion) plus the monthly running cost (insurance, IPVA, fuel, service). It feeds
+            # the total-cost relief in the installment cut below and, via coleta, the reference
+            # budget of the pre-rule pass.
+            bolso_ef = None
+            if parc_max:
+                _parc_ef = parc_prazo_cabe if prazo_cabe is not None else parc_72x
+                if _parc_ef is not None:
+                    bolso_ef = _parc_ef + run_m
             # Round 16, item 5 — the three affordability cuts below (installment over the limit / monthly outlay over
             # 35% of income / price over the affordability ceiling) all measure the SAME constraint, the wallet, so
             # they are collected here and only the WORST of them (smallest factor) moves the score; the others stay
@@ -1471,8 +1490,29 @@ def recommend(st):
                 fit_n = next((nn for nn in (24, 36, 48, 60, 72) if nn > n_cur and fin > 0
                               and loan(fin, i_plan, nn, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"] <= parc_max), None)
                 msg = f"Parcela estimada de {_brl(parc_est)} em {n_cur}x passa {_brl(over_p)} do seu limite de {_brl(parc_max)}"
+                # Round 39 — total-cost relief (Breno's decision, 2026-12-18, reference B): the
+                # installment limit stays the buyer's objective, but a car whose installment
+                # breaks it can still fit the SAME total budget when its running cost is lower
+                # (the classic case: an electrified car dearer to finance, cheaper to run).
+                # When this car's effective monthly outlay fits the reference budget T — the
+                # bolso_ef of the best car that fits the installment, frozen from the pre-rule
+                # pass — the installment cut costs no points (round-18 precedent: a real fit
+                # costs no points; a partial factor would be an invented number) and the card
+                # says why, naming the reference and labelling the running cost an estimate.
+                # The fit_n branch below keeps precedence: there the installment itself fits
+                # at a longer term, a stronger claim than the total-cost one.
+                alivio_msg = None
+                if (alivio_ref is not None and not fit_n and bolso_ef is not None
+                        and bolso_ef <= alivio_ref["bolso_ef"] and c["id"] != alivio_ref["id"]):
+                    alivio_msg = (f"A parcela em {n_cur}x passa {_brl(over_p)} do seu limite, mas o custo total "
+                                  f"estimado no mês (parcela + seguro, IPVA, combustível e revisões) fica em "
+                                  f"{_brl(bolso_ef)} — o mesmo orçamento do {alivio_ref['nome']}, que cabe na "
+                                  f"sua parcela e custa {_brl(alivio_ref['bolso_ef'])} no total.")
                 if over_p <= 50:  # a few reais over the limit: a note, not a broken constraint
-                    afford.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
+                    if alivio_msg:
+                        afford.append((1.0, alivio_msg, "caber no custo total"))
+                    else:
+                        afford.append((max(f, .97), msg + " (diferença pequena)", "parcela no limite"))
                 elif fit_n:  # Round 18, item 9 — score with the term the buyer will actually use.
                     # The 48x the buyer picked does not fit, but the shortest longer term that does
                     # (fit_n — the same term already shown as prazo_cabe) is the term he will actually
@@ -1486,17 +1526,21 @@ def recommend(st):
                     # at all); buyers for whom even 72x does not fit still take the .85 / f cuts below.
                     lp = loan(fin, i_plan, fit_n, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]
                     afford.append((1.0, msg + f"; em {fit_n}x fica {_brl(lp)} e cabe", "precisar de prazo maior"))
+                elif alivio_msg:  # Round 39: fits the reference total budget — no points lost (see above)
+                    afford.append((1.0, alivio_msg, "caber no custo total"))
                 elif n_cur < 72 and fin > 0 and (l72 := loan(fin, i_plan, 72, st["f"].get("tarifas") or DEFAULT_FINANCE["fees"])["parc"]) <= parc_max * 1.05:
                     afford.append((max(f, .85), msg + f"; em 72x fica {_brl(l72)}, só {_brl(l72 - parc_max)} acima", "precisar de prazo maior"))
                 else:
                     afford.append((f, msg, "passar da parcela que cabe"))
             renda = p.get("renda") or 0
+            _renda_cut = False  # round 39: read by the coleta below (a reference may not trip this cut)
             # the business, not the household, pays work fuel and service (an MEI's business and pocket are the same money)
             work = p.get("app") or venda_direta(st)
             bolso = parc_est + run_m - ((a_run["fuel"] + a_run["service"]) / 12 if work else 0)
             if renda and bolso > .35 * renda and p.get("app"):  # a driver lives off the car: a note, not points
                 warn_bolso = f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {bolso / renda:.0%} da renda (sem combustível e revisões): aperta o orçamento"
             elif renda and bolso > .35 * renda:  # parcel + running costs above ~35% of income
+                _renda_cut = True
                 # squeezes the household; for a driver whose car costs less than the typical rival per month, the energy saved pays it
                 share_r = bolso / renda
                 afford.append((max(.6, 1 - (share_r - .35) * 1.5), (f"Parcela, seguro e IPVA: {_brl(bolso)} por mês, {share_r:.0%} da renda (sem combustível e revisões, do trabalho): aperta o orçamento"
@@ -1537,6 +1581,14 @@ def recommend(st):
                     cuts.append((1.0, _full, _short))
                     afford_absorbed.add(_full)
                     afford_hard = afford_hard or _short not in SOFT_CUTS
+            if coleta is not None:
+                # Round 39, pre-rule pass: what recommend() needs to freeze the reference
+                # budget — this car's effective outlay, and whether it could BE the
+                # reference (fits the installment at some term, under the affordability
+                # ceiling, and clear of the 35%-of-income cut).
+                coleta[c["id"]] = {"bolso_ef": bolso_ef,
+                                   "elegivel_ref": bool(prazo_cabe is not None and P <= limite and not _renda_cut),
+                                   "nome": f"{c['brand']} {c['model']} {c['version']}"}
             # Round 15, item 5 — DECISION: keep the affordability ceiling (limite_preco = what the buyer
             # can actually pay: cash + trade-in + what the installment limit finances over 72x), do NOT
             # hard-cap at orc — that would re-break João (R$ 35 mil + R$ 150 mil of trade-in against a
@@ -2072,7 +2124,29 @@ def recommend(st):
                     f" Empata em {_t['score']} com o {_nome_s}, com o mesmo custo por mês: "
                     f"a ordem entre eles não muda a recomendação.")
         return out
-    out = _run(_dealer_km)
+    # Round 39 — freeze the total-cost reference BEFORE the scored pass: a full
+    # pre-rule run (no relief) whose best-ranked car that fits the installment
+    # (at some term, under the affordability ceiling, clear of the 35%-of-income
+    # cut) lends its effective monthly outlay as the reference budget T. That is
+    # the recommendation the app would make without the rule — Breno's reference
+    # B (2026-12-18). No eligible car, no reference, no relief; and when no car
+    # can be relieved the pre-rule run IS the final result (identical code path).
+    _ref39 = None
+    _pre39 = None
+    if p.get("parcMax"):
+        _info39 = {}
+        _pre39 = _run(_dealer_km, coleta=_info39)
+        for _r in _pre39:
+            _i = _info39.get(_r["id"]) or {}
+            if _i.get("elegivel_ref") and _i.get("bolso_ef") is not None:
+                _ref39 = {"id": _r["id"], "nome": _i["nome"], "bolso_ef": _i["bolso_ef"]}
+                break
+    if _pre39 is not None and _ref39 is None:
+        out = _pre39  # no reference: nothing can be relieved, the pre-rule run is final
+    elif _ref39 is not None:
+        out = _run(_dealer_km, alivio_ref=_ref39)
+    else:
+        out = _run(_dealer_km)
     # Round 20, item 3 — Google Places fallback for brands whose store base
     # is incomplete (Chevrolet with zero stores; BYD, GWM, Caoa Chery, Kia
     # and Mitsubishi partial): the stored path honestly returns sem_dados
@@ -2105,7 +2179,7 @@ def recommend(st):
         if not _g.get("sem_dados"):
             _google_km[_b] = _g
     if _google_km:
-        out = _run({**_dealer_km, **_google_km})
+        out = _run({**_dealer_km, **_google_km}, alivio_ref=_ref39)
     return out
 
 
