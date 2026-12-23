@@ -308,7 +308,10 @@ def test_dealer_network_by_brand_and_state():
     from app import extras
     n = extras.network("BYD", "PE", "caruaru")
     assert n["pontos"] and n["uf"]["pontos"] >= 1 and n["uf"]["na_cidade"] is True
-    assert extras.network("BYD", "MT", "Sorriso")["uf"]["na_cidade"] is False
+    # Rodada 40: a travessia completa do localizador achou a BYD Sorriso;
+    # o caso "sem loja na cidade" passa a ser Tangará da Serra (sem BYD).
+    assert extras.network("BYD", "MT", "Sorriso")["uf"]["na_cidade"] is True
+    assert extras.network("BYD", "MT", "Tangará da Serra")["uf"]["na_cidade"] is False
     assert extras.network("Chevrolet")["nivel"] == "ampla" and extras.network("Fiat")["pontos"] is None
 
 

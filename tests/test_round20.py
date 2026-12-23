@@ -303,11 +303,13 @@ def test_rede_fiat_mg_vem_da_base_de_lojas():
 
 
 def test_rede_byd_mantem_contagem_legada_verificada():
-    """BYD's base is partial (201 of 252): its per-UF display keeps the
-    verified locator count from the legacy table (MG 27), NOT the partial
-    store count (22)."""
+    """Rodada 40 flipped this round-20 pin: BYD's base was partial
+    (201 of 252) and the per-UF display kept the legacy verified count
+    (MG 27). With the full locator traversal of 2026-12-22 the base is
+    complete (258), so the per-UF display now derives from the store
+    base itself — MG has 27 stores in the new base, origem "lojas"."""
     n = extras.network("BYD", "MG", "Belo Horizonte")
-    assert n["uf"]["pontos"] == 27 and n["uf"].get("origem") != "lojas"
+    assert n["uf"]["pontos"] == 27 and n["uf"].get("origem") == "lojas"
 
 
 def test_rede_zero_falso_suprimido_para_base_parcial(monkeypatch):

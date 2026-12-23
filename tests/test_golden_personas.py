@@ -902,11 +902,14 @@ def _distance_cuts(resp, brand=None):
 
 @pytest.mark.parametrize("brand", ["Ford", "Toyota", "BYD", "Chevrolet"])
 def test_joao_no_distance_cut_for_manaus_or_unbased_brands(responses, brand):
-    """João (Manaus): Ford/Toyota have a store in his city (no cut); BYD and
-    Chevrolet have no complete store base (no cut either — sem_dados)."""
+    """João (Manaus): Ford/Toyota have a store in his city (no cut);
+    Chevrolet has no complete store base (no cut either — sem_dados).
+    Rodada 40: BYD's base became complete AND has stores in Manaus, so
+    BYD moved to the in-city branch — the invariant (no distance cut for
+    João) is unchanged, only the mechanism changed."""
     assert _distance_cuts(responses["joao"], brand) == [], brand
     mp = responses["joao"]["rede"][brand]["mais_proxima"]
-    if brand in ("Ford", "Toyota"):
+    if brand in ("Ford", "Toyota", "BYD"):
         assert mp["sem_dados"] is False and mp["distancia_km"] <= 50, (brand, mp)
         assert mp["cidade"] == "Manaus", (brand, mp)
     else:

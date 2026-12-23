@@ -1,205 +1,304 @@
 brand,loja,endereco,cidade,uf,lat,lng,tipo,fonte,data
-BYD,BYD Rio Branco,"Estr. da Floresta, 2320 – Floresta Sul",Rio Branco,AC,-9.9859,-67.8476,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Farol,"Av. Fernandes Lima, 3204, Quadra 0355 Lote 0131 – Gruta de Lourdes",Maceió,AL,-9.6477,-35.7339,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Maceió,"Av. Comendador Gustavo Paiva, 2000, Sala D – Mangabeiras",Maceió,AL,-9.6477,-35.7339,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Manaus,"Av. Djalma Batista, 3285, Bloco 4 – Chapada",Manaus,AM,-3.1316,-59.9825,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Tapajós,"Av. Torquato Tapajos, 2651, Bloco B4 – Da Paz",Manaus,AM,-3.1316,-59.9825,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Macapá,"Rod. Josmar Chaves Pinto, 2141, Loja 07 08 09 Andar Piso L02 – Universidade",Macapá,AP,0.0402,-51.057,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Feira de Santana,"Av. Presidente Dutra, 849 – Centro",Feira de Santana,BA,-12.2602,-38.9566,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Itabuna,"Av. Jose Soares Pinheiro, 910 – Centro",Itabuna,BA,-14.794,-39.2846,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Lauro de Freitas,"Av. Santos Dumont, 3488 – Recreio Ipitanga",Lauro de Freitas,BA,-12.8924,-38.3128,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Luis Eduardo Magalhães,"R. Enedino Alves da Paixão, 4728 – Lot. Lea Cordeiro",Luís Eduardo Magalhães,BA,-12.1988,-46.0475,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Caminho das Árvores,"Av. Tancredo Neves, 1801 – Caminho das Arvores",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Iguatemi,"Av. Antonio Carlos Magalhaes, 3847, Loja 2 – Brotas",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Retiro,"Av. Barros Reis, 652, Bloco F Loja A – Arraial do Retiro",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Salvador,"Av. Luis Viana Filho, 6178, Galpao A – Patamares",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Fortaleza,"Av. Barao de Studart, 1630, Loja 02 – Aldeota",Fortaleza,CE,-3.7932,-38.528,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Rogaciano Leite,"Av. Rogaciano Leite, 467 – Guararapes",Fortaleza,CE,-3.7932,-38.528,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Washington Soares,"Av. Washington Soares, 6580 – Cambeba",Fortaleza,CE,-3.7932,-38.528,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Juazeiro Showroom,"Av. Padre Cícero, 2555 – Triângulo",Juazeiro do Norte,CE,-7.2153,-39.3153,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Sobral,"Rod. BR-222, 1591, Loja D – Padre Palhano",Sobral,CE,-3.8565,-40.0439,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Sobral Showroom,"Av. Monsenhor Jose Aloisio Pinto, 300, Loja 54 55 56 e 57 – Dom Expedito",Sobral,CE,-3.8565,-40.0439,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Asa Norte,"ST Norte CJ D, SN – Asa Norte",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Brasília,ST SGCV Lote 9 - ST Garagens e Conces de Veiculos – Zona Industrial - Guara,Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Lago Sul,"Presidente Juscelino Kubitscheck UC 4022, SN, Setor Area Especial – Lago Sul",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Saan,"Q Saan Quadra 3 Conjunto C Parte B, SN – Zona Industrial",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Sia,"Tr Sia Trecho 1 Lt 1050 a 1120, SN – Zona Industrial - Guara",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Taguatinga,"Q QS 3 Praca 400 A Lote 02, SN – Areal - Aguas Claras",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Guarapari,"Av. Joao Ricardo Haddad, SN, Loja BYD – Muquicaba",Guarapari,ES,-20.6117,-40.5304,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Serra,"Rod. Governador Mario Covas, 2975, Loja 3 – Planalto de Carapina",Serra,ES,-20.137,-40.3088,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Vila Velha,"Rod. do Sol, 215 – Praia de Itaparica",Vila Velha,ES,-20.4278,-40.3773,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Vitória,"Av. Nossa Senhora da Penha, 1331, loja 02 – Santa Lucia",Vitória,ES,-20.2796,-40.315,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Anápolis,"Av. Brasil, 4400, Quadra 21 Lote 11 13-E – Calixtolandia",Anápolis,GO,-16.3333,-48.9526,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Aparecida Showroom,"Av. Rio Verde, Qd 102/104 – Vila Sao Tomaz",Aparecida de Goiânia,GO,-16.8227,-49.2453,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Catalão,"Av. Doutor Lamartine Pinto de Avelar, SN, Quadra 72 Lote 9 e 10 – Ipanema",Catalão,GO,-18.1703,-47.9447,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ceres,"Av. Bernado Sayao, 458, Lote 54 - B Quadra Industrial – Setor Central",Ceres,GO,-15.3104,-49.6032,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Cidade Jardim,"Av. Nero Macedo, 400, Quadra 53 Lote 01E – Set Cidade Jardim",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Goiania,"Av. Deputado Jamel Cecilio, 3123, Quadra b30 Lote 6E Loja 02 Cond Residencial Loft GYN – Jardim Goias",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Marista,"Av. Mutirao, SN, Quadra 94 Lote 17 - 20 – Set. Bueno",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Itumbiara,"Av. Modesto de Carvalho, 2077, quadra 76 Lote 01 – Distrito Agroindustrial de Itumbiara Diagri",Itumbiara,GO,-18.4136,-49.2173,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Jataí,"Rod. BR 364, 2821, KM 202 Quadra Area Lote Area – Vila Sofia",Jataí,GO,-17.8856,-51.7203,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Rio Verde,"R O, 1044, Setor 26 Loja Luc 269 – Residencial Jardim Campestre",Rio Verde,GO,-17.7921,-50.9191,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Balsas,"Av. Governador Luis Rocha Setor 3, 2010, Bloco A Lote 3 Quadra 590 – Sao Felix",Balsas,MA,-7.5321,-46.0372,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Calhau,"Av. dos Holandeses - Cons. Hilton Rodrigues, 35, Bloco A - Area 01 – Calhau",São Luís,MA,-2.5295,-44.2964,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Holandeses,"Av. dos Holandeses, 5787-5725 – Olho D agua",São Luís,MA,-2.5295,-44.2964,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD São Luís,"Av. Prof. Carlos Cunha Sala 01, 144, Sala 02 – Jaracaty",São Luís,MA,-2.5295,-44.2964,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Barbacena Mall,"Av. Helena Aguiar de Figueiredo, 131, Loja 02 – Ipanema",Barbacena,MG,-21.2255,-43.7735,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Barão,"Av. Barao Homem de Melo, 2421 – Estoril",Belo Horizonte,MG,-19.965,-43.96,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Carlos Luz,"Av. Presidente Carlos Luz, 1155 – Caicaras",Belo Horizonte,MG,-19.9227,-43.9451,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Pampulha,"Av. Presidente Antonio Carlos, 4620, Loja 1 – Indaia",Belo Horizonte,MG,-19.9227,-43.9451,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Raja Showroom,"Av. Raja Gabaglia, 2400, Loja BYD – Estoril",Belo Horizonte,MG,-19.9227,-43.9451,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Savassi,"Av. Nossa Senhora do Carmo, 506 – Sao Pedro",Belo Horizonte,MG,-19.9475,-43.9352,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Contagem,"Av. Babita Camargos, 1435 – Cidade Industrial",Contagem,MG,-19.9133,-44.0841,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Divinópolis,"Rua Santa Rita de Cassia, SN – III Prolongamento do bairro Bom Pastor",Divinópolis,MG,-20.1598,-44.8739,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Governador Valadares,"Avenida JK, 1758",Governador Valadares,MG,-18.8712,-41.9571,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ipatinga Showroom,"Rua Maraque, 400 – Iguaçu",Ipatinga,MG,-19.4803,-42.5453,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Juiz de Fora,"Av. Deusdedith Salgado, 2500 – Teixeiras",Juiz de Fora,MG,-21.7952,-43.3658,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Go Green,"Av. José Corrêa Machado, 879",Montes Claros,MG,-16.7496,-43.8687,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Nova Lima,"Rod. Januario Carneiro, 8620, Quadra 37 Lote 5 loja 1 2 3 4 e 5 – Vale do Sereno",Nova Lima,MG,-19.9854,-43.8471,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Vitória Motors - Patos de Minas,"Av. Juscelino Kubitscheck de Oliveira, 1033",Patos de Minas,MG,-18.6354,-46.1062,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ponte Nova,"Av. Vereador Joao Evangelista de Almeida, 318 – Sagrado Coracao de Jesus",Ponte Nova,MG,-20.4164,-42.9088,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Pouso Alegre,"Rod. BR-459, Km 107 – Ipiranga",Pouso Alegre,MG,-22.2344,-45.9327,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Poços Showroom,"Av. Silvio Monteiro dos Santos, 180 – Vale das Antas",Poços de Caldas,MG,-21.79,-46.5648,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Guiauto Sete Lagoas,"Av. Marechal Castelo Branco, 3500",Sete Lagoas,MG,-19.4916,-44.2801,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Uberaba,"Av. Nene Sabino, 2901, Lote 7-10-11-12 e 13 Quadra 05 – Santos Dumont",Uberaba,MG,-19.7508,-47.9367,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Uberlândia,"Av. Joao Naves de Avila, 4199, Quadra 26 Lote 7A – Santa Monica",Uberlândia,MG,-18.9188,-48.2768,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ubá,"Av. dos Ex Combatentes, 1155 – Santa Luzia",Ubá,MG,-21.1084,-42.9533,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Varginha,"Av. Princesa do Sul, 997, Quadra 1 Lote 4 - 5 – Rezende",Varginha,MG,-21.5566,-45.4341,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Campo Grande MS,"Av. Eduardo Elias Zahran, 2871 – Vila Antonio Vendas",Campo Grande,MS,-20.464,-54.6163,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Cel Antonino,"Av. Coronel Antonino, 513, Sala 02 – Coronel Antonino",Campo Grande,MS,-20.464,-54.6163,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Dourados,"Av. Marcelino Pires, 5110, Sala 5 – Vila Industrial",Dourados,MS,-22.2206,-54.8122,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Cuiabá,"Av. Fernando Corrêa da Costa, 375 A – Areão",Cuiabá,MT,-15.606,-56.083,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Cáceres,"Av. Sao Luis, 2000, Sala B – Sao Lourenco",Cáceres,MT,-16.0644,-57.6879,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Sinop,"R. Joao Pedro Moreira de Carvalho, 85, Quadra 1 Lote 4 – Distrito Industrial",Sinop,MT,-11.8577,-55.4968,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Sorriso,"R. Idemar Riedi, 8370, Sala 02 – Loteamento Valo",Sorriso,MT,-12.5445,-55.7234,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Varzea Showroom,"Av. Presidente Artur Bernardes, 43 – Centro Sul",Várzea Grande,MT,-15.6529,-56.1229,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Altamira,"Av. Tancredo Neves, 4853, Letra A – Jardim Independente II",Altamira,PA,-3.2041,-52.21,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ananindeua,"Rod. BR-316, SN, KM 01 – Castanheira",Ananindeua,PA,-1.374,-48.4017,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Belém,"Av. Pedro Alvares Cabral, 835 – Umarizal",Belém,PA,-1.4361,-48.4917,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Marabá,"Q Nove, SN, Lote 01 E Via 324 Fl. 32 – Nova Maraba",Marabá,PA,-5.3463,-49.1007,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Parauapebas,"Rod. Dr. Faisal Salmen, SN, Quadra 353 Lote 3 4 5 11 12 – Cidade Jardim",Parauapebas,PA,-6.0697,-49.8903,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Redenção,"Av. Santa Tereza, 63, Quadra 75 Lote 10 11 12 – Vila Paulista",Redenção,PA,-8.0299,-50.031,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Santarém,"Av. Cuiaba, 3739 – Caranazal",Santarém,PA,-2.4385,-54.6996,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Campina Grande,"Av. Prefeito Severino Cabral, 1165 – Catolé",Campina Grande,PB,-7.2288,-35.8739,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Epitácio Pessoa,"Av. Marechal Deodoro da Fonseca, 71 – Centro",João Pessoa,PB,-7.1214,-34.869,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD João Pessoa,"R. Aviador Mario Vieira de Melo, 1500, Sala 6 – Joao Agripino",João Pessoa,PB,-7.1216,-34.882,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Patos,"Rua Prefeito Biroca Firmino, 1000, Letra C – Sete Casas",Patos,PB,-7.0258,-37.2767,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Caruaru,"Av. Jose Pinheiro dos Santos, 800 – Agamenon Magalhaes",Caruaru,PE,-8.2937,-35.9868,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Garanhuns,"Av. Presidente Costa e Silva, 290, B – Novo Heliopolis",Garanhuns,PE,-8.8906,-36.4931,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Piedade,"Av. Ayrton Senna da Silva, 800 – Piedade",Jaboatão dos Guararapes,PE,-8.171,-34.9168,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Olinda,"Av. Pan Nordestina, 731, Bloco A – Vila Popular",Olinda,PE,-7.9986,-34.846,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Petrolina,"Av. Monsenhor Ângelo Sampaio, 1100 – Vila Eduardo",Petrolina,PE,-9.3913,-40.4891,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Afogados,"R. Joao Ivo da Silva, 220 – Afogados",Recife,PE,-8.0654,-34.9091,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Arruda,"Av. Professor Jose dos Anjos, 1775 – Arruda",Recife,PE,-8.0273,-34.896,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Recife,"Av. Marechal Mascarenhas de Moraes, 2381, Loja A – Imbiribeira",Recife,PE,-8.0585,-34.8848,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Torres Galvão,"Av. Antonio Torres Galvao, 158, B – Imbiribeira",Recife,PE,-8.0585,-34.8848,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Parnaíba,"Av. Leonardo de Carvalho Castelo Branco, 1993, Sala C – Sao Judas Tadeu",Parnaíba,PI,-2.9148,-41.7662,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Teresina,"Av. Dom Severino, 1848, Quadra 32 Lote 482 – Fatima",Teresina,PI,-5.0875,-42.805,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Cascavel,"Av. Brasil, 1809 – Pacaembu",Cascavel,PR,-24.9556,-53.4182,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Bacacheri,"R. Brigadeiro Arthur Carlos Peralta, 104 – Boa Vista",Curitiba,PR,-25.3921,-49.2409,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Curitiba,"R. Rockefeller, 1217 – Reboucas",Curitiba,PR,-25.4423,-49.2635,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Mario Tourinho,"R. General Mario Tourinho, 1215 – Campina do Siqueira",Curitiba,PR,-25.4296,-49.2713,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Portão,"R. Joao Bettega, 127 – Portao",Curitiba,PR,-25.4747,-49.2955,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Tarumã,"Av. Victor Ferreira do Amaral, 984 – Taruma",Curitiba,PR,-25.4286,-49.2304,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Londrina,"Av. Tiradentes, 2667 – Bandeirantes",Londrina,PR,-23.2976,-51.1992,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Maringá,"Av. Bento Munhoz da Rocha Neto Governador, 1282 – Zona Industrial",Maringá,PR,-23.4253,-51.9382,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD dos Pinhais,"Av. das Torres, 2080 – São Cristóvão",São José dos Pinhais,PR,-25.5202,-49.1993,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Niterói,"Estr. Francisco da Cruz Nunes, 260, Quadra 424 Lote 30 – Itapui",Niterói,RJ,-22.8884,-43.1147,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Santa Bárbara,"Rod. Amaral Peixoto, 3001, Parte – Santa Barbara",Niterói,RJ,-22.8884,-43.1147,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Nova Iguaçu,"Av. Carlos Marques Rollo, 951 – Vila Nova",Nova Iguaçu,RJ,-22.7626,-43.4267,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Abolição,"Av. Dom Helder Camara, 7570, Parte – Abolicao",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Barra,"Av. das Americas, 12141, Lot 6 LTM 27403 Qrd 2 – Barra da Tijuca",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Barra da Tijuca,"Av. das Americas, 2600, Lot 23 Pal 14263 – Barra da Tijuca",Rio de Janeiro,RJ,-22.911,-43.2094,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Botafogo,"R. Sao Clemente, 253 – Botafogo",Rio de Janeiro,RJ,-22.9502,-43.1926,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Campo Grande RJ,"Est. Rio do A, 2275, Num 2299 – Campo Grande",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Fashion Mall,"Est. da Gavea, 899, Loja 122 Piso L1 – Sao Conrado",Rio de Janeiro,RJ,-22.911,-43.2094,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Jacarepaguá,"Est. do Gabinal, 433 - Loja B – Freguesia - Jacarepagua",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Nova América,"Av. Pastor Martin Luther King Jr., 126, Bloco 8 Loja A – Del Castilho",Rio de Janeiro,RJ,-22.911,-43.2094,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD S. J. de Meriti,"Rod. Presidente Dutra, 5300 – QD 17",São João de Meriti,RJ,-22.7854,-43.3667,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Mossoró,"Av. Joao da Escossia, 2098 – Nova Betania",Mossoró,RN,-5.1779,-37.3671,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Natal,"Av. Prudente de Morais, 2399 – Barro Vermelho",Natal,RN,-5.8015,-35.2065,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Natal Showroom,"Av. Senador Salgado Filho, 2234, Loja S 01 Cond. Natal Shopping – Candelaria",Natal,RN,-5.8054,-35.2081,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Parnamirim,"R. Antonio Lopes Filho, SN, lote A Granja Santa Maria – Nova Parnamirim",Parnamirim,RN,-5.9153,-35.268,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Cacoal,"Av. Castelo Branco, 21109 – Parque Industrial Governador Jeronimo Santana",Cacoal,RO,-11.4333,-61.4421,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ji-Paraná,"Av. Transcontinental, 2888 – Jardim Aurelio Bernardi",Ji-Paraná,RO,-10.8667,-61.9678,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Porto Velho Showroom,"Av. Rio Madeira, 3288 – Flodoaldo Pontes Pinto",Porto Velho,RO,-8.745,-63.875,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Boa Vista,"Av. Ville Roy, 370 - A – Canarinho",Boa Vista,RR,2.8402,-60.6559,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Bagé,"Av. Santa Tecla, 2595 – Getulio Vargas",Bagé,RS,-31.3314,-54.1063,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Canoas,"Av. Getulio Vargas, 6551, 6521 e 6531 – Marechal Rondon",Canoas,RS,-29.9216,-51.18,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Erechim,"Rua Doutor Sidney Guerra, 2000 – Cristal",Erechim,RS,-27.6351,-52.2739,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ijuí,"Rod Br 285, Km 457, Sn – Das Chacaras",Ijuí,RS,-28.3879,-53.9202,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Lajeado,"R. Cel. Quinca Pereira, 739, Pavlh B – Hidraulica",Lajeado,RS,-29.4672,-51.9624,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Novo Hamburgo,"Rua Ignácio Treis, 495 – Ideal",Novo Hamburgo,RS,-29.7052,-51.1466,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Osório,"Est. RS-030 Osorio - Tramandai, 2299, Sala 01 – Gloria",Osório,RS,-29.8891,-50.274,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Passo Fundo,"Av. Brasil Oeste, 2985 – Boqueirão",Passo Fundo,RS,-28.2671,-52.4338,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Pelotas,"Av. Fernando Osorio, 1069 – Centro",Pelotas,RS,-31.5616,-52.344,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Jardim Botânico,"Av. Ipiranga, 5810 – Petropolis",Porto Alegre,RS,-30.0474,-51.1969,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Porto Alegre,"Av. Ceara, 370 – Sao Joao",Porto Alegre,RS,-29.9984,-51.1905,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Zona Sul,"Av. da Azenha, 1755, Loja 2 – Azenha",Porto Alegre,RS,-30.1009,-51.1888,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Santa Maria,"Av. Hélvio Basso, 1265 – Nossa Sra. Medianeira",Santa Maria,RS,-29.6861,-53.8069,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Brusque,"Rod. Deputado Antonio Heil SC 486, 600 – Centro II Urbano",Brusque,SC,-27.0965,-48.9136,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Caçador,"Av. Engenheiro Lourenco Faoro, 2220 – Industrial",Caçador,SC,-26.7871,-50.9725,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Chapecó,"Av. Fernando Machado, 3674 D – Lider",Chapecó,SC,-27.075,-52.6259,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Concórdia,"R. Tancredo de Almeida Neves, 6860 – Sao Cristovao",Concórdia,SC,-27.2277,-51.9835,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Criciúma,"Av. Gabriel Zanette, 1480, Lote ova Prospera II – Ceara",Criciúma,SC,-28.679,-49.3696,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Florianópolis,"R. Paschoal Apostolo Pitsica, 4900 – Agronomica",Florianópolis,SC,-27.5792,-48.525,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Itajaí,"Av. Osvaldo Reis, 3200, Sala 02 – Balneario Santa Clara",Itajaí,SC,-26.9047,-48.6553,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Mafra,"R. Tenente Geronazzo, 385 – Jardim America",Mafra,SC,-26.1208,-49.7898,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD São José,"Rod Rodovia BR-101 Km 205, SN, Sala 03 – Barreiros",São José,SC,-27.6158,-48.6276,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Tubarão,"R. Januario Correa Bittencourt, 441 – Vila Esperanca",Tubarão,SC,-28.4676,-49.0098,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Aracaju,"Av. Ministro Geraldo Barreto Sobral, 1740 – Grageru",Aracaju,SE,-10.9501,-37.0661,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Riomar,"Av. Delmiro Gouveia, 400, Loja 326 - 327 – Coroa do Meio",Aracaju,SE,-10.9162,-37.0775,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Americana,"Av. Nossa Sra. de Fátima, 2459 – Vila Israel",Americana,SP,-22.7392,-47.3306,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Araraquara,"R. Miguel Ciomino, 54 – Vila Ferroviaria",Araraquara,SP,-21.7887,-48.1773,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Assis,"Av. Otto Ribeiro, 1026, Sala 01 – San Fernando Valley",Assis,SP,-22.5778,-50.4006,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Atibaia,"R. Alfredo Andre, 705 – Jardim Brasil",Atibaia,SP,-23.1178,-46.5591,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Avaré,"Rua Luiz Pereira Dias, 26 – Colina da Boa Vista",Avaré,SP,-23.1045,-48.9259,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Alphaville,"Est. Aldeinha, 184, Setor Espaco Gbay – Alphaville Empresarial",Barueri,SP,-23.5112,-46.8765,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Bauru,"Rua Marcos Augusto Genovez Serra, 1-45 – Vila Regina",Bauru,SP,-22.3174,-49.069,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Botucatu,"Av. Deputado Dante Delmanto, 2660 – Vila Paulista",Botucatu,SP,-22.888,-48.4411,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Campinas,"Av. Jose de Souza Campos, 2254 – Chacara da Barra",Campinas,SP,-22.8821,-47.0424,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Castelo,"Av. Doutor Alberto Sarmento, 225 – Bonfim",Campinas,SP,-22.9056,-47.0596,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Franca,"Rua Mauro Antonio Comparini, 50 – Parque Francal",Franca,SP,-20.5382,-47.401,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Guarulhos,"Av. Antonio de Souza, 736 – Jardim Santa Francisca",Guarulhos,SP,-23.4676,-46.5278,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Indaiatuba,"Av. Visc. de Indaiatuba, 677 – Distrito Industrial João Narezzi",Indaiatuba,SP,-23.0908,-47.2181,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Itu,"Av. Tiradentes, 786 – Alto da Vila Nova",Itu,SP,-23.2638,-47.2998,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Jundiaí,"Av. Antonio Frederico Ozanan, 3900, Setor B – Vila de Vito",Jundiaí,SP,-23.1888,-46.8845,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Limeira,"Av. Major Jose Levy Sobrinho, 2565, Setor A – Jardim Nereide",Limeira,SP,-22.5615,-47.4018,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Marília,"Av. das Esmeraldas, 2887 – Jardim Tangara",Marília,SP,-22.2172,-49.95,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Mogi,"Av. Francisco Ferreira Lopes, 555 – Vila Lavínia",Mogi das Cruzes,SP,-23.5234,-46.1927,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Osasco,"Av. dos Autonomistas, 935 – Vila Yara",Osasco,SP,-23.5353,-46.7883,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Piracicaba,"Av. Doutor Cassio Paschoal Padovani, 350 – Morumbi",Piracicaba,SP,-22.7314,-47.6122,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Presidente Prudente,"Av. Manoel Goulart, 3820",Presidente Prudente,SP,-22.1167,-51.4072,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Aliança,"Av. Braz Olaia Acosta, 2010 - Subsetor Sul - 5 S-5 – Nova Alianca",Ribeirão Preto,SP,-21.1776,-47.8101,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ribeirão Preto,"Av. Carlos Eduardo de Gasperi Consoni, 1562 – Jardim Botanico",Ribeirão Preto,SP,-21.208,-47.7917,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Santo André,"R. Catequese, 345 – Vila Guiomar",Santo André,SP,-23.6608,-46.5451,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Sorocaba,"Av. Dr. Afonso Vergueiro, 3030, Sala 03 – Vila Augusta",Sorocaba,SP,-23.4693,-47.4421,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD SBC,"Av. Kennedy, 700 – Jardim do Mar",São Bernardo do Campo,SP,-23.6836,-46.5572,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD São Caetano do Sul,"Alameda Terracota, 545 – Cerâmica",São Caetano do Sul,SP,-23.6239,-46.5809,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD São Carlos,"Passeio dos Flamboyants, 200 – Parque Faber Castell II",São Carlos,SP,-21.8788,-47.8568,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD S. J. Rio Preto,"Av. Bady Bassitt, 5050 – Boa Vista",São José do Rio Preto,SP,-20.8107,-49.3856,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Colinas,"Av. São João, 2200 – Jardim Colinas",São José dos Campos,SP,-23.2043,-45.9086,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD São José dos Campos,"Av. Dep. Benedito Matarazzo, 9655 – Jardim Oswaldo Cruz",São José dos Campos,SP,-23.203,-45.8826,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Aeroporto,"Av. Washington Luis, 3155, Setor D – Santo Amaro",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Aricanduva,"Av. Aricanduva, 5555, Setor Ancora S 01 – Jardim Santa Terezinha - Zona Leste",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ceasa,"Av. Dr. Gastao Vidigal, 1687 – Vila Leopoldina",São Paulo,SP,-23.5234,-46.7411,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ermano Marchetti,"Av. Ermano Marchetti, 576 – Agua Branca",São Paulo,SP,-23.5152,-46.6946,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ibirapuera,"Av. Ibirapuera, 1911 – Indianopolis",São Paulo,SP,-23.6017,-46.6602,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Ipiranga,"Av. Dr. Ricardo Jafet, 1891 – Vila Santa Eulalia",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Jardim Europa,"Rua Colombia, 753 – Jardim America",São Paulo,SP,-23.2336,-45.8962,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Joaquina,"Praca Stelio Machado Loureiro, 111 – Vila Guilherme",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Moema,"Av. dos Bandeirantes, 3301 – Planalto Paulista",São Paulo,SP,-23.6292,-46.6478,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Mooca,"Av. Alcantara Machado, 576 – Bras",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Morumbi,"Av. Morumbi, 7010 – Morumbi",São Paulo,SP,-23.5854,-46.7059,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Nações Unidas,"Av. das Nacoes Unidas, 21621 – Jurubatuba",São Paulo,SP,-23.6763,-46.6977,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Pacaembu,"Av. Pacaembu, 406 – Barra Funda",São Paulo,SP,-23.5301,-46.6612,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Pinheiros,"Av. Doutora Ruth Cardoso, 7945 – Jardim Universidade Pinheiros",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Sumaré,"Rua Joao Ramalho, 942 – Perdizes",São Paulo,SP,-23.5347,-46.6748,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD São Miguel,"Avenida Marechal Tito, 2813 – Sao Miguel Paulista",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Tatuapé,"R. Serra de Japi, 1307, Anexo Espaco GB – Vila Gomes Cardim",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Valinhos,"Av. dos Esportes, 300 – Vila Bissoto",Valinhos,SP,-22.9737,-46.9969,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Araguaína,"Av. Santos Dumont, 985, Sala 02 – Loteamento Manoel Gomes da Cunha",Araguaína,TO,-7.1937,-48.2065,vendas,https://www.byd.com/br/find-store,2026-12
-BYD,BYD Palmas,"Q. ACSU SE 20 Avenida LO 5, SN, Sala 02 – Plano Diretor Sul",Palmas,TO,-10.1914,-48.1118,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Rio Branco,"Rod BR-364, 4260, Anexo 5, Santa Ines",Rio Branco,AC,-9.9859,-67.8476,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Arapiraca,"Rod. AL-220, 254, lote A, Deputado Nezinho",Arapiraca,AL,-9.7549,-36.6615,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Farol,"Av. Fernandes Lima, 3204, Quadra 0355 Lote 0131, Gruta de Lourdes",Maceió,AL,-9.6477,-35.7339,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Maceió,"Av. Comendador Gustavo Paiva, 2000, Sala D, Mangabeiras",Maceió,AL,-9.6477,-35.7339,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Penedo,"Rod. Engenheiro Joaquim Goncalves, SN, Dom Constantino",Penedo,AL,-10.2872,-36.5819,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Manaus,"Av. Djalma Batista, 3285, Bloco 4, Chapada",Manaus,AM,-3.1316,-59.9825,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Tapajós,"Av. Torquato Tapajos, 2651, Bloco B4, Da Paz",Manaus,AM,-3.1316,-59.9825,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Macapá,"Rod. Josmar Chaves Pinto, 2141, Loja 07 08 09 Andar Piso L02, Universidade",Macapá,AP,0.0402,-51.057,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Feira de Santana,"Av. Presidente Dutra, 849, Loja B, Centro",Feira de Santana,BA,-12.2602,-38.9566,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Guanambi,"Av. Santos Dumont, 1358, Sede",Guanambi,BA,-14.2231,-42.7799,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Irecê,"Av. 2 de Agosto, 352 B, Asa Norte",Irecê,BA,-11.3071,-41.8403,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Itabuna,"Av. Jose Soares Pinheiro, 910, Centro",Itabuna,BA,-14.794,-39.2846,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jequié,"Av. Deputado Luis Eduardo Magalhaes, SN, Lote 01 Quadra 01, Sao Judas Tadeu",Jequié,BA,-13.8604,-40.072,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Lauro de Freitas,"Av. Santos Dumont, 3488, Loja 1, Recreio Ipitanga",Lauro de Freitas,BA,-12.8924,-38.3128,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Luis Eduardo Magalhães,"Av. Enedino Alves da Paixao, 4692, Bloco I BYD, Florais Lea",Luís Eduardo Magalhães,BA,-12.1988,-46.0475,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Caminho das Árvores,"Av. Tancredo Neves, 1801, Caminho das Arvores",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Iguatemi,"Av. Antonio Carlos Magalhaes, 3847, Loja 2, Brotas",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Retiro,"Av. Barros Reis, 652, Bloco F Loja A, Arraial do Retiro",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Salvador,"Av. Luis Viana Filho, 6178, Galpao A, Patamares",Salvador,BA,-12.9822,-38.4813,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Teixeira de Freitas,"Av. Sao Paulo, 2575, Vila Verde",Teixeira de Freitas,BA,-17.5561,-39.7267,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Conquista,"Av. Rosa Cruz, 285, B, Candeias",Vitória da Conquista,BA,-15.0747,-40.894,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Borges de Melo,"Av. Borges de Melo, 1525, A, Parreao",Fortaleza,CE,-3.7585,-38.5318,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Fortaleza,"Av. Barao de Studart, 1630, Loja 02, Aldeota",Fortaleza,CE,-3.7932,-38.528,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Rogaciano Leite,"Av. Rogaciano Leite, 467, Guararapes",Fortaleza,CE,-3.7932,-38.528,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Washington Soares,"Av. Washington Soares, 6580, Cambeba",Fortaleza,CE,-3.7932,-38.528,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Juazeiro do Norte,"Av. Padre Cicero, 4240, Sao Jose",Juazeiro do Norte,CE,-7.2274,-39.3477,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sobral,"Rod. BR-222, 1591, Loja D, Padre Palhano",Sobral,CE,-3.8565,-40.0439,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sobral Showroom,"Av. Monsenhor Jose Aloisio Pinto, 300, Loja 54 55 56 e 57, Dom Expedito",Sobral,CE,-3.8565,-40.0439,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Asa Norte,"ST Norte CJ D, SN, Asa Norte",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Brasília,"ST SGCV Lote 9 - ST Garagens e Conces de Veiculos, Zona Industrial - Guara",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Lago Sul,"Presidente Juscelino Kubitscheck UC 4022, SN, Setor Area Especial, Lago Sul",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Saan,"Q Saan Quadra 3 Conjunto C Parte B, SN, Zona Industrial",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sia,"Tr Sia Trecho 1 Lt 1050 a 1120, SN, Zona Industrial - Guara",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Taguatinga,"Q QS 3 Praca 400 A Lote 02, SN, Areal - Aguas Claras",Brasília,DF,-15.794,-47.8828,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Cachoeiro,"Rod. Eng. Fabiano Vivacqua, 133, Marbrasa",Cachoeiro de Itapemirim,ES,-20.7796,-41.1984,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Guarapari,"Av. Joao Ricardo Haddad, SN, Loja BYD, Muquicaba",Guarapari,ES,-20.6117,-40.5304,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Serra,"Rod. Governador Mario Covas, 2975, Loja 3, Planalto de Carapina",Serra,ES,-20.137,-40.3088,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São Mateus,"Governador Mario Covas, SN, Loja 02, Vila Nova",São Mateus,ES,-18.7965,-39.9212,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Vila Velha,"Rod. do Sol, 275, Loja 02, Praia de Itaparica",Vila Velha,ES,-20.4278,-40.3773,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Vitória,"Av. Nossa Senhora da Penha, 1331, loja 02, Santa Lucia",Vitória,ES,-20.2796,-40.315,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Anápolis,"Av. Brasil, 4400, Quadra 21 Lote 11 13-E, Calixtolandia",Anápolis,GO,-16.3333,-48.9526,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Aparecida de Goiânia,"Av. Rio Verde, SN, Quadra 102 Lote A Anexo 702, Vila Sao Tomaz",Aparecida de Goiânia,GO,-16.8227,-49.2453,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Catalão,"Av. Doutor Lamartine Pinto de Avelar, SN, Quadra 72 Lote 9 e 10, Ipanema",Catalão,GO,-18.1703,-47.9447,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ceres,"Av. Bernado Sayao, 458, Lote 54 - B Quadra Industrial, Setor Central",Ceres,GO,-15.3104,-49.6032,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Cidade Jardim,"Av. Nero Macedo, 400, Quadra 53 Lote 01E, Set Cidade Jardim",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Goiania,"Av. Deputado Jamel Cecilio, 3123, Quadra b30 Lote 6E Loja 02 Cond Residencial Loft GYN, Jardim Goias",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Marista,"Av. Mutirao, SN, Quadra 94 Lote 17 - 20, Set. Bueno",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Itumbiara,"Av. Modesto de Carvalho, 2077, quadra 76 Lote 01, Distrito Agroindustrial de Itumbiara Diagri",Itumbiara,GO,-18.4136,-49.2173,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jataí,"Rod. BR 364, 2821, KM 202 Quadra Area Lote Area, Vila Sofia",Jataí,GO,-17.8856,-51.7203,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Porangatu,"Av. Brasilia, 36, Loja 02, Central",Porangatu,GO,-13.2802,-49.2145,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Rio Verde,"R O, 1044, Setor 26 Loja Luc 269, Residencial Jardim Campestre",Rio Verde,GO,-17.7921,-50.9191,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Balsas,"Av. Governador Luis Rocha Setor 3, 2010, Bloco A Lote 3 Quadra 590, Sao Felix",Balsas,MA,-7.5321,-46.0372,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Imperatriz,"R. BR 010, SN, Jardim Sao Luis",Imperatriz,MA,-5.5269,-47.4781,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Calhau,"Av. dos Holandeses - Cons. Hilton Rodrigues, 35, Bloco A - Area 01, Calhau",São Luís,MA,-2.5295,-44.2964,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Holandeses,"Av. dos Holandeses, 5787-5725, Olho D agua",São Luís,MA,-2.5295,-44.2964,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São Luís,"Av. Prof. Carlos Cunha Sala 01, 144, Sala 02, Jaracaty",São Luís,MA,-2.5295,-44.2964,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Alfenas,"Av. Jose Paulino da Costa, 200, Centro",Alfenas,MG,-21.4401,-45.9484,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Barbacena Mall,"Av. Helena Aguiar de Figueiredo, 131, Loja 02, Ipanema",Barbacena,MG,-21.2255,-43.7735,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Barão,"Av. Barao Homem de Melo, 2421, Estoril",Belo Horizonte,MG,-19.965,-43.96,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Carlos Luz,"Av. Presidente Carlos Luz, 1155, Caicaras",Belo Horizonte,MG,-19.9227,-43.9451,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Pampulha,"Av. Presidente Antonio Carlos, 4620, Loja 1, Indaia",Belo Horizonte,MG,-19.9227,-43.9451,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Raja,"Av. Raja Gabaglia, 2271, Loja 02, Estoril",Belo Horizonte,MG,-19.9286,-43.935,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Savassi,"Av. Nossa Senhora do Carmo, 506, Sao Pedro",Belo Horizonte,MG,-19.9475,-43.9352,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Contagem,"Av. Babita Camargos, 1435, Cidade Industrial",Contagem,MG,-19.9133,-44.0841,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Divinópolis,"Rua Santa Rita de Cassia, SN, III Prolongamento do bairro Bom Pastor",Divinópolis,MG,-20.1598,-44.8739,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Governador Valadares,"Av. JK, 1758, Osaka Lote 7 Quadra 29, Vila Bretas",Governador Valadares,MG,-18.8712,-41.9571,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ipatinga,"Rua Maraque, 400, Iguacu",Ipatinga,MG,-19.4803,-42.5453,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Juiz de Fora,"Av. Deusdedith Salgado, 2500, sala 01, Teixeiras",Juiz de Fora,MG,-21.7952,-43.3658,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Lavras,"Av. Dezoito de Maio, 89, 01 A, Chacara Sao Geraldo",Lavras,MG,-21.2426,-44.9992,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD João Monlevade,"Av. Alberto Lima, 2320, Sion",Monlevade,MG,-19.8376,-43.1912,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Montes Claros,"Av. Doutor Jose Correia Mahado, 879, Quadra 0ca Lote 3B Loja BYD, Ibituruna",Montes Claros,MG,-16.6153,-43.8892,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Nova Lima,"Rod. Januario Carneiro, 8620, Quadra 37 Lote 5 loja 1 2 3 4 e 5, Vale do Sereno",Nova Lima,MG,-19.9854,-43.8471,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Patos de Minas,"Av. Juscelino Kubitscheck de Oliveira, 1033, Loja 02, Jardim Andrades",Patos de Minas,MG,-18.6354,-46.1062,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Patrocínio,"Avenida Rui Barbosa, 1881, Sao Benedito",Patrocínio,MG,-18.9288,-46.9979,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ponte Nova,"Av. Vereador Joao Evangelista de Almeida, 318, Sagrado Coracao de Jesus",Ponte Nova,MG,-20.4164,-42.9088,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Pouso Alegre,"Rod. JK BR 459, SN, KM 107 Area 06, Ipiranga Setor Industrial",Pouso Alegre,MG,-22.2344,-45.9327,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Poços de Caldas,"Av. Mansur Frayha, 4700, Jardim Elizabete",Poços de Caldas,MG,-21.79,-46.5648,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sete Lagoas,"Av. Marechal Castelo Branco, 3481, Universitario",Sete Lagoas,MG,-19.4916,-44.2801,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Teófilo Otoni,"Av. Alfredo Sa, 4317, Loja 01, Jardim das Acacias",Teófilo Otoni,MG,-17.6859,-41.3844,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Uberaba,"Av. Nene Sabino, 2901, Lote 7-10-11-12 e 13 Quadra 05, Santos Dumont",Uberaba,MG,-19.7508,-47.9367,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Uberlândia,"Av. Joao Naves de Avila, 4199, Quadra 26 Lote 7A, Santa Monica",Uberlândia,MG,-18.9188,-48.2768,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ubá,"Av. dos Ex Combatentes, 1155, Santa Luzia",Ubá,MG,-21.1084,-42.9533,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Varginha,"Av. Princesa do Sul, 2094, Quadra0GL.A2 Lote 6 - 7, Rezende",Varginha,MG,-21.5566,-45.4341,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Campo Grande MS,"Av. Eduardo Elias Zahran, 2871, Vila Antonio Vendas",Campo Grande,MS,-20.464,-54.6163,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Cel Antonino,"Av. Coronel Antonino, 513, Sala 02, Coronel Antonino",Campo Grande,MS,-20.464,-54.6163,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Dourados,"Av. Marcelino Pires, 5110, Sala 5, Vila Industrial",Dourados,MS,-22.2206,-54.8122,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Cuiabá,"Av. Fernando Correa da Costa, 375 A, Areao",Cuiabá,MT,-15.606,-56.083,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Cáceres,"Av. Sao Luis, 2000, Sala B, Sao Lourenco",Cáceres,MT,-16.0644,-57.6879,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Primavera do Leste,"R. Oliverio Porta, 2880, Quadra 97 Lote 2, Cidade Primavera II",Primavera do Leste,MT,-15.5614,-54.2994,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Rondonópolis,"R. Fernando Correa da Costa, 2670, Sala B, Jardim Guanabara",Rondonópolis,MT,-16.584,-54.7471,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sinop,"R. Joao Pedro Moreira de Carvalho, 85, Quadra 1 Lote 4, Distrito Industrial",Sinop,MT,-11.8577,-55.4968,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sorriso,"R. Idemar Riedi, 8370, Sala 02, Loteamento Valo",Sorriso,MT,-12.5445,-55.7234,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Várzea Grande,"Av. da Feb, 2051, Bairro Ponte Nova",Várzea Grande,MT,-15.5588,-56.2922,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Água Boa,"R. 01, 2450, Quadra 03 Loja 01, Industrial I",Água Boa,MT,-14.0883,-52.4382,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Altamira,"Av. Tancredo Neves, 4853, Letra A, Jardim Independente II",Altamira,PA,-3.2041,-52.21,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ananindeua,"Rod. BR-316, SN, KM 01, Castanheira",Ananindeua,PA,-1.374,-48.4017,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Belém,"Av. Pedro Alvares Cabral, 835, Umarizal",Belém,PA,-1.4361,-48.4917,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Marabá,"Q Nove, SN, Lote 01 E Via 324 Fl. 32, Nova Maraba",Marabá,PA,-5.3463,-49.1007,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Parauapebas,"Rod. Dr. Faisal Salmen, SN, Quadra 353 Lote 3 4 5 11 12, Cidade Jardim",Parauapebas,PA,-6.0697,-49.8903,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Redenção,"Av. Santa Tereza, 63, Quadra 75 Lote 10 11 12, Vila Paulista",Redenção,PA,-8.0299,-50.031,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santarém,"Av. Cuiaba, 3739, Caranazal",Santarém,PA,-2.4385,-54.6996,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Campina Grande,"Av. Prefeito Severino Cabral, 1165, Loja 1 Andar Terreo Frente, Jose Pinheiro",Campina Grande,PB,-7.2288,-35.8739,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Epitácio Pessoa,"Av. Marechal Deodoro da Fonseca, 71, Centro",João Pessoa,PB,-7.1214,-34.869,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD João Pessoa,"R. Aviador Mario Vieira de Melo, 1500, Sala 6, Joao Agripino",João Pessoa,PB,-7.1216,-34.882,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Patos,"Rua Prefeito Biroca Firmino, 1000, Letra C, Sete Casas",Patos,PB,-7.0258,-37.2767,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Carpina,"BR-408, SN, Bairro Novo",Carpina,PE,-7.8459,-35.2539,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Caruaru,"Av. Jose Pinheiro dos Santos, 800, Agamenon Magalhaes",Caruaru,PE,-8.2937,-35.9868,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Garanhuns,"Av. Presidente Costa e Silva, 290, B, Novo Heliopolis",Garanhuns,PE,-8.8906,-36.4931,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Piedade,"Av. Ayrton Senna da Silva, 800, Lado B, Piedade",Jaboatão dos Guararapes,PE,-8.171,-34.9168,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Olinda,"Av. Pan Nordestina, 731, Bloco A, Vila Popular",Olinda,PE,-7.9986,-34.846,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Petrolina,"Av. Monsenhor Angelo Sampaio, 1100, Vila Eduardo",Petrolina,PE,-9.3913,-40.4891,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Afogados,"R. Joao Ivo da Silva, 220, Afogados",Recife,PE,-8.0654,-34.9091,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Arruda,"Av. Professor Jose dos Anjos, 1775, Arruda",Recife,PE,-8.0273,-34.896,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Recife,"Av. Marechal Mascarenhas de Moraes, 2381, Loja A, Imbiribeira",Recife,PE,-8.0585,-34.8848,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Torres Galvão,"Av. Antonio Torres Galvao, 158, B, Imbiribeira",Recife,PE,-8.0585,-34.8848,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Parnaíba,"Av. Leonardo de Carvalho Castelo Branco, 1993, Sala C, Sao Judas Tadeu",Parnaíba,PI,-2.9148,-41.7662,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Teresina,"Av. Dom Severino, 1848, Quadra 32 Lote 482, Fatima",Teresina,PI,-5.0875,-42.805,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Cascavel,"Av. Brasil, 1809, Pacaembu",Cascavel,PR,-24.9556,-53.4182,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Bacacheri,"R. Brigadeiro Arthur Carlos Peralta, 104, Boa Vista",Curitiba,PR,-25.3921,-49.2409,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Curitiba,"R. Rockefeller, 1217, Reboucas",Curitiba,PR,-25.4423,-49.2635,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Mario Tourinho,"R. General Mario Tourinho, 1215, Campina do Siqueira",Curitiba,PR,-25.4296,-49.2713,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Portão,"R. Joao Bettega, 127, Portao",Curitiba,PR,-25.4747,-49.2955,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Tarumã,"Av. Victor Ferreira do Amaral, 984, Taruma",Curitiba,PR,-25.4286,-49.2304,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Foz do Iguaçu,"Av. Costa e Silva, 1376, Imovel Scherloski",Foz do Iguaçu,PR,-25.5304,-54.5831,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Guarapuava,"R. dos Pardais, 220, Conradinho",Guarapuava,PR,-25.3951,-51.4622,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Londrina,"Av. Tiradentes, 2611, Rodocentro",Londrina,PR,-23.2976,-51.1992,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Maringá,"Av. Bento Munhoz da Rocha Neto Governador, 1282, Zona Industrial",Maringá,PR,-23.4253,-51.9382,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Paranaguá,"Av. Governador Bento Munhoz da Rocha Neto, 6511 E, Jardim Samambaia",Paranaguá,PR,-25.5149,-48.5227,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Paranavaí,"Av. Heitor Alencar Furtado, 6920, Jardim Santos Dumont",Paranavaí,PR,-23.0816,-52.4617,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Pato Branco,"Av. Tupi, Esquina com a Rua Osvaldo Aranha, 1679, Centro",Pato Branco,PR,-26.2296,-52.6712,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ponta Grossa,"Av. Visc. de Maua, 1770, Oficinas",Ponta Grossa,PR,-25.1236,-50.155,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD S. J. dos Pinhais,"Av. das Torres, 2080, Sao Cristovao",São José dos Pinhais,PR,-25.5202,-49.1993,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Umuarama,"Av. Tiradentes, 2000, Jardim Paraiso",Umuarama,PR,-23.7621,-53.3116,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Barra Mansa,"R. Antonio Luis Pires, 20, Quadra 0 lote B, Boa Vista I",Barra Mansa,RJ,-22.4853,-44.1971,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Campos dos Goytacazes Mall,"Av. Doutor Silvio Bastos Tavares, 330, 105U, Parque dos Rodoviarios",Campos dos Goytacazes,RJ,-21.7546,-41.3242,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Duque de Caxias,"Rod. Washington Luiz, SN, Quadra 41 Lote 22, Parque Duque",Duque de Caxias,RJ,-22.6429,-43.3021,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Macae,"Av. Lacerda Agostinho, SN, Area C 2 Lote C 2, Botafogo",Macaé,RJ,-22.2828,-41.9649,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Niterói,"Estr. Francisco da Cruz Nunes, 260, Quadra 424 Lote 30, Itapui",Niterói,RJ,-22.8884,-43.1147,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santa Bárbara,"Rod. Amaral Peixoto, 3001, Parte, Santa Barbara",Niterói,RJ,-22.8884,-43.1147,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Nova Friburgo Mall,"Av. Manoel Carneiro de Menezes, 3969, Lojas 01 e 02 Bloco Anexo 01, Mury",Nova Friburgo,RJ,-22.3062,-42.4934,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Nova Iguaçu,"Av. Carlos Marques Rollo, 951, Parte",Nova Iguaçu,RJ,-22.7626,-43.4267,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Petrópolis,"R. Afranio de Mello Franco, 160, Quitandinha",Petrópolis,RJ,-22.5319,-43.2101,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Abolição,"Av. Dom Helder Camara, 7570, Parte, Abolicao",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Barra,"Av. das Americas, 12141, Lot 6 LTM 27403 Qrd 2, Barra da Tijuca",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Barra da Tijuca,"Av. das Americas, 2600, Lot 23 Pal 14263, Barra da Tijuca",Rio de Janeiro,RJ,-22.911,-43.2094,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Botafogo,"R. Sao Clemente, 253, Botafogo",Rio de Janeiro,RJ,-22.9502,-43.1926,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Campo Grande RJ,"Est. Rio do A, 2275, Num 2299, Campo Grande",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Fashion Mall,"Est. da Gavea, 899, Loja 122 Piso L1, Sao Conrado",Rio de Janeiro,RJ,-22.911,-43.2094,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jacarepaguá,"Est. do Gabinal, 433 - Loja B, Freguesia - Jacarepagua",Rio de Janeiro,RJ,-22.9382,-43.4638,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Nova América,"Av. Pastor Martin Luther King Jr., 126, Bloco 8 Loja A, Del Castilho",Rio de Janeiro,RJ,-22.911,-43.2094,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD S. J. de Meriti,"Rod. Presidente Dutra, 5300, Jardim Jose Bonifacio",São João de Meriti,RJ,-22.7854,-43.3667,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São Pedro da Aldeia,"Rod. Amaral Peixoto KM 106, SN, Balneario Sao Pedro",São Pedro da Aldeia,RJ,-22.7813,-42.12,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Mossoró,"Av. Joao da Escossia, 2098, Nova Betania",Mossoró,RN,-5.1779,-37.3671,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Natal,"Av. Prudente de Morais, 2399, Barro Vermelho",Natal,RN,-5.8015,-35.2065,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Natal Showroom,"Av. Senador Salgado Filho, 2234, Loja S 01 Cond. Natal Shopping, Candelaria",Natal,RN,-5.8054,-35.2081,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Parnamirim,"R. Antonio Lopes Filho, SN, lote A Granja Santa Maria, Nova Parnamirim",Parnamirim,RN,-5.9153,-35.268,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ariquemes,"Av. Jamari, 2782, Sala 01, Setor 01",Ariquemes,RO,-9.9077,-63.0331,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Cacoal,"Av. Castelo Branco, 21109, Parque Industrial Governador Jeronimo Santana",Cacoal,RO,-11.4333,-61.4421,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ji-Paraná,"Av. Transcontinental, 2888, Jardim Aurelio Bernardi",Ji-Paraná,RO,-10.8667,-61.9678,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Porto Velho,"R. da Beira, 7300, Eldorado",Porto Velho,RO,-8.7809,-63.8672,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Boa Vista,"Av. Ville Roy, 4172, Nossa Senhora Aparecida",Boa Vista,RR,2.8402,-60.6559,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Bagé,"Av. Santa Tecla, 2595, Getulio Vargas",Bagé,RS,-31.3314,-54.1063,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Canoas,"Av. Getulio Vargas, 6551, 6521 e 6531, Marechal Rondon",Canoas,RS,-29.9216,-51.18,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Caxias do Sul,"Av. Rubem Bento Alves, 122, Sagrada Familia",Caxias do Sul,RS,-29.153,-51.1613,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Erechim,"Rua Doutor Sidney Guerra, 2000, Cristal",Erechim,RS,-27.6351,-52.2739,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Gravataí,"Rod. Teixeirinha, 120, Vera Cruz",Gravataí,RS,-29.944,-50.9931,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ijuí,"ROD BR 285, KM 457, SN, Das Chacaras",Ijuí,RS,-28.3879,-53.9202,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Lajeado,"R. Cel. Quinca Pereira, 739, Pavlh B, Hidraulica",Lajeado,RS,-29.4672,-51.9624,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Montenegro,"Est Maria Emilia de Paula - RS 240, 2289, Sao Joao",Montenegro,RS,-29.6826,-51.4687,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Novo Hamburgo,"R. Ignacio Treis, 495, Predio B, Ideal",Novo Hamburgo,RS,-29.7052,-51.1466,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Osório,"Est. RS-030 Osorio - Tramandai, 2299, Sala 01, Gloria",Osório,RS,-29.8891,-50.274,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Passo Fundo,"Av. Brasil Oeste, 2985, Boqueirao",Passo Fundo,RS,-28.2671,-52.4338,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Pelotas,"Av. Fernando Osorio, 1069, Centro",Pelotas,RS,-31.5616,-52.344,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jardim Botânico,"Av. Ipiranga, 5810, Petropolis",Porto Alegre,RS,-30.0474,-51.1969,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Porto Alegre,"Av. Ceara, 370, Sao Joao",Porto Alegre,RS,-29.9984,-51.1905,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Zona Sul,"Av. da Azenha, 1755, Loja 2, Azenha",Porto Alegre,RS,-30.1009,-51.1888,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santa Maria,"Av. Helvio Basso, 1265, Loja 02, Nossa Senhora Medianeira",Santa Maria,RS,-29.6861,-53.8069,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santa Rosa,"Av. Expedicionario Weber, 3511, Cruzeiro",Santa Rosa,RS,-27.8601,-54.4474,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santiago,"Rod. BR 287, 2045, KM 402, Atalaia",Santiago,RS,-29.1897,-54.8666,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Araranguá,"Rod Prefeito Edevar Pelegrini, 580, Adm 01, Cidade Alta",Araranguá,SC,-28.9349,-49.4858,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Balneário Camboriú,"Av. do Estado Dalmo Vieira, 4633, Centro",Balneário Camboriú,SC,-26.9884,-48.641,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Blumenau,"R. Humberto de Campos, 213, Velha",Blumenau,SC,-26.9155,-49.0943,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Brusque,"Rod. Deputado Antonio Heil SC 486, 600, Centro II Urbano",Brusque,SC,-27.0965,-48.9136,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Caçador,"Av. Engenheiro Lourenco Faoro, 2220, Industrial",Caçador,SC,-26.7871,-50.9725,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Chapecó,"Av. Fernando Machado, 3674 D, Lider",Chapecó,SC,-27.075,-52.6259,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Concórdia,"R. Tancredo de Almeida Neves, 6860, Sao Cristovao",Concórdia,SC,-27.2277,-51.9835,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Criciúma,"Av. Gabriel Zanette, 1480, Lote ova Prospera II, Ceara",Criciúma,SC,-28.679,-49.3696,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Florianópolis,"Rod. Jose Carlos Daux, 2600, Saco Grande",Florianópolis,SC,-27.5792,-48.525,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santa Mônica,"Av. Madre Benventura G13720, 1936, Loja BYD Santa Monica, Santa Monica",Florianópolis,SC,-27.5973,-48.5496,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Itajaí,"Av. Osvaldo Reis, 3200, Sala 02, Balneario Santa Clara",Itajaí,SC,-26.9047,-48.6553,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jaraguá,"Av. Prefeito Waldemar Grubba, 2799, Vila Lalau",Jaraguá do Sul,SC,-26.4778,-49.0547,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Joinville,"R. Blumenau, 2425, America",Joinville,SC,-26.2788,-48.8509,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Mafra,"R. Tenente Geronazzo, 385, Jardim America",Mafra,SC,-26.1208,-49.7898,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Rio do Sul,"Est. do Redentor, SN, Canta Galo",Rio do Sul,SC,-27.2163,-49.6437,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São José,"Rod Rodovia BR-101 Km 205, SN, Sala 03, Barreiros",São José,SC,-27.6158,-48.6276,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Tubarão,"R. Januario Correa Bittencourt, 441, Vila Esperanca",Tubarão,SC,-28.4676,-49.0098,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Aracaju,"Av. Ministro Geraldo Barreto Sobral, 1740, Grageru",Aracaju,SE,-10.9501,-37.0661,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Tancredo Neves,"Av. Presidente Tancredo Neves, 5025, Galpao B, Jabotiana",Aracaju,SE,-10.9162,-37.0775,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Itabaiana,"Av. Alipio Tavares de Menezes, 4873, Miguel Teles de Mendonca",Itabaiana,SE,-10.6856,-37.4271,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Americana,"Av. Nossa Senhora de Fatima, 2439, Vila Israel",Americana,SP,-22.7392,-47.3306,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Araraquara,"Rua Miguel Ciomino, 54, Vila Ferroviaria",Araraquara,SP,-21.7887,-48.1773,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Araçatuba,"Avenida Brasilia, 2765, Jardim Nova Yorque",Araçatuba,SP,-21.208,-50.439,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Assis,"Av. Otto Ribeiro, 1026, Sala 01, San Fernando Valley",Assis,SP,-22.5778,-50.4006,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Atibaia,"R. Alfredo Andre, 705, Jardim Brasil",Atibaia,SP,-23.1178,-46.5591,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Avaré,"Rua Luiz Pereira Dias, 26, Colina da Boa Vista",Avaré,SP,-23.1045,-48.9259,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Barretos,"Av. 43, 1186, Alvorada",Barretos,SP,-20.5493,-48.5904,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Alphaville,"Est. Aldeinha, 184, Setor Espaco Gbay, Alphaville Empresarial",Barueri,SP,-23.5112,-46.8765,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Bauru,"Rua Marcos Augusto Genovez Serra, 1-45, Vila Regina",Bauru,SP,-22.3174,-49.069,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Botucatu,"Av. Deputado Dante Delmanto, 2660, Vila Paulista",Botucatu,SP,-22.888,-48.4411,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Campinas,"Av. Jose de Souza Campos, 2254, Chacara da Barra",Campinas,SP,-22.8821,-47.0424,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Castelo,"Av. Doutor Alberto Sarmento, 225, Bonfim",Campinas,SP,-22.9056,-47.0596,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Caraguatatuba,"Av. Campos Salles, 1777, Loja 02, Rio do Ouro",Caraguatatuba,SP,-23.6214,-45.458,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Franca,"Rua Mauro Antonio Comparini, 50, Parque Francal",Franca,SP,-20.5382,-47.401,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Guarulhos,"Av. Antonio de Souza, 736, Jardim Santa Francisca",Guarulhos,SP,-23.4676,-46.5278,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Indaiatuba,"Av. Visconde de Indaiatuba, 677, Jd. America",Indaiatuba,SP,-23.0908,-47.2181,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Itapetininga,"Av. Jose de Almeida Carvalho, 1133, Centro",Itapetininga,SP,-23.5886,-48.0483,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Itu,"Av. Tiradentes, 786, Alto da Vila Nova",Itu,SP,-23.2638,-47.2998,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jaú,"Av. Anna Claudina, 740, Jardim Estadio",Jaú,SP,-22.3021,-48.5711,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jundiaí,"Av. Antonio Frederico Ozanan, 3900, Setor B, Vila de Vito",Jundiaí,SP,-23.1888,-46.8845,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Limeira,"Av. Major Jose Levy Sobrinho, 2565, Setor A, Jardim Nereide",Limeira,SP,-22.5615,-47.4018,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Marília,"Av. das Esmeraldas, 2887, Jardim Tangara",Marília,SP,-22.2172,-49.95,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Mogi-Mirim,"R Luiz Gonzaga Guerreiro, 51, Jardim Maria Beatriz",Mogi Mirim,SP,-22.4331,-46.9582,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Mogi,"Av. Francisco Ferreira Lopes, 555, Loja 02, Vila Lavinia",Mogi das Cruzes,SP,-23.5234,-46.1927,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Osasco,"Av. dos Autonomistas, 935, Vila Yara",Osasco,SP,-23.5353,-46.7883,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Piracicaba,"Av. Doutor Cassio Paschoal Padovani, 350, Morumbi",Piracicaba,SP,-22.7314,-47.6122,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Praia Grande,"Av. Presidente Kennedy, 1486, Loja 2, Guilhermina",Praia Grande,SP,-24.009,-46.4145,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Presidente Prudente,"Av. Manoel Goulart, 3820, Vila Santa Helena",Presidente Prudente,SP,-22.1167,-51.4072,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Aliança,"Av. Braz Olaia Acosta, 2018, Nova Alianca",Ribeirão Preto,SP,-21.1776,-47.8101,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ribeirão Preto,"Av. Carlos Eduardo de Gasperi Consoni, 1562, Jardim Botanico",Ribeirão Preto,SP,-21.208,-47.7917,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santo André,"R. Catequese, 345, Jardim",Santo André,SP,-23.6608,-46.5451,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Santos,"R. Braz Cubas, 365, Vila Nova",Santos,SP,-23.9387,-46.3247,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sorocaba,"Av. Dr. Afonso Vergueiro, 3030, Sala 03, Vila Augusta",Sorocaba,SP,-23.4693,-47.4421,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD SBC,"Av. Pereira Barreto, 1380, Baeta Neves",São Bernardo do Campo,SP,-23.6836,-46.5572,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São Caetano do Sul,"Al Terracota, 545, Loja 1058, Ceramica",São Caetano do Sul,SP,-23.6239,-46.5809,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São Carlos,"Av. Getulio Vargas, 1850, Vila Lutfalla",São Carlos,SP,-21.8788,-47.8568,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD S. J. Rio Preto,"Av. Bady Basitt, 5050, Boa Vista",São José do Rio Preto,SP,-20.8107,-49.3856,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Colinas,"Av. Sao Joao, 2200, Jardim das Colinas",São José dos Campos,SP,-23.2043,-45.9086,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São José dos Campos,"Av. Deputado Benedito Matarazzo, 9655, Jardim Oswaldo Cruz",São José dos Campos,SP,-23.203,-45.8826,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Aeroporto,"Av. Washington Luis, 3155, Setor D, Santo Amaro",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Aricanduva,"Av. Aricanduva, 5555, Setor Ancora S 01, Jardim Santa Terezinha - Zona Leste",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ceasa,"Av. Dr. Gastao Vidigal, 1687, Vila Leopoldina",São Paulo,SP,-23.5234,-46.7411,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ermano Marchetti,"Av. Ermano Marchetti, 576, Agua Branca",São Paulo,SP,-23.5152,-46.6946,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ibirapuera,"Av. Ibirapuera, 1911, Indianopolis",São Paulo,SP,-23.6017,-46.6602,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Ipiranga,"Av. Dr. Ricardo Jafet, 1891, Vila Santa Eulalia",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Jardim Europa,"Rua Colombia, 753, Jardim America",São Paulo,SP,-23.2336,-45.8962,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Joaquina,"Praca Stelio Machado Loureiro, 111, Vila Guilherme",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Moema,"Av. dos Bandeirantes, 3301, Planalto Paulista",São Paulo,SP,-23.6292,-46.6478,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Mooca,"Av. Alcantara Machado, 576, Bras",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Morumbi,"Av. Morumbi, 7010, Morumbi",São Paulo,SP,-23.5854,-46.7059,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Nações Unidas,"Av. das Nacoes Unidas, 21621, Jurubatuba",São Paulo,SP,-23.6763,-46.6977,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Pacaembu,"Av. Pacaembu, 406, Barra Funda",São Paulo,SP,-23.5301,-46.6612,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Pinheiros,"Av. Doutora Ruth Cardoso, 7945, Jardim Universidade Pinheiros",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Sumaré,"Rua Joao Ramalho, 942, Perdizes",São Paulo,SP,-23.5347,-46.6748,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD São Miguel,"Avenida Marechal Tito, 2813, Sao Miguel Paulista",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Tatuapé,"R. Serra de Japi, 1307, Anexo Espaco GB, Vila Gomes Cardim",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Valinhos,"Av. dos Esportes, 300, Vila Bissoto",Valinhos,SP,-22.9737,-46.9969,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Araguaína,"Av. Santos Dumont, 985, Sala 02, Loteamento Manoel Gomes da Cunha",Araguaína,TO,-7.1937,-48.2065,vendas,https://www.byd.com/br/find-store,2026-12
+BYD,BYD Palmas,"Q. ACSU SE 20 Avenida LO 5, SN, Sala 02, Plano Diretor Sul",Palmas,TO,-10.1914,-48.1118,vendas,https://www.byd.com/br/find-store,2026-12
+Caoa Changan,CAOA Changan | A21 - Maceió,"Av. Comendador Gustavo Paiva, 4.529, Cruz das Almas",Maceió,AL,-9.6379,-35.7042,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Paralela,"Av. Luis Viana, 7851, Paralela",Salvador,BA,-12.9822,-38.4813,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Fortaleza,"Av. Washington Soares, 4045/4075, Edson Queiroz",Fortaleza,CE,-3.7932,-38.528,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Asa Norte,"SEP/N Quadra 505 Bloco C, S/N, Asa Norte",Brasília,DF,-15.794,-47.8828,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - SIA,"SIA Trecho 2 Compl. LT 645, Zona Industrial",Brasília,DF,-15.794,-47.8828,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Vitória,"Av. Vitória, 2257, Consolação",Vitória,ES,-20.3106,-40.3142,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Anápolis,"R. São João, 609, Compl. QD. P LT.20, Parque Sao Joao",Anápolis,GO,-16.3054,-48.9067,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Mutirão,"Av. Mutirão, 2222, Quadra 65 LT 7/23, Setor Bueno",Goiânia,GO,-16.6433,-49.2656,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - São Luís,"Av. dos Holandeses, 10, Calhau",São Luís,MA,-2.4892,-44.2517,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Estoril,"Av. Barão Homem de Melo, 3319, Estoril",Belo Horizonte,MG,-19.965,-43.96,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Campo Grande,"R. Antônio da Silva Vendas, 329, Vila Antonio Vendas",Campo Grande,MS,-20.464,-54.6163,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Belém,"Av. Senador Lemos, 337, Umarizal",Belém,PA,-1.4401,-48.4891,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Campina Grande,"Av. Prefeito Severino Cabral, 230, Setor 3, José Pinheiro",Campina Grande,PB,-7.2247,-35.8771,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - João Pessoa,"Av. Pres. Epitácio Pessoa, 2639, Pedro Gondim",João Pessoa,PB,-7.1216,-34.882,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Imbiribeira,"Av. Marechal Mascarenhas de Morais, 417, Imbiribeira",Recife,PE,-8.0585,-34.8848,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Mario Tourinho,"Av. General Mario Tourinho, 1599, lote 6C E B8, Campina do Siqueira",Curitiba,PR,-25.4944,-49.2843,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Londrina,"Av. Brasília, 2700, Nossa Senhora do Desterro",Londrina,PR,-23.3113,-51.1595,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Barra,"Av. das Americas, 4541, Barra da Tijuca",Rio de Janeiro,RJ,-22.9966,-43.3657,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Caxias do Sul,"Av. Rubem Bento Alves, 6631, Universitário",Caxias do Sul,RS,-29.1497,-51.1738,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - POA,"Avenida Ceará, 555, São João",Porto Alegre,RS,-30.0005,-51.1919,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Balneário Camboriú,"Av. do Estado Dalmo Vieira, 361, Praia dos Amores",Balneário Camboriú,SC,-26.959,-48.6388,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Florianópolis,"Rua General Liberato Bittencourt, 1435, Canto",Florianópolis,SC,-27.5836,-48.5837,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Araçatuba,"Av. Brasília, 2221, Jardim Nova Yorque",Araçatuba,SP,-21.208,-50.439,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Alphaville,"Estrada da Aldeinha, 400, Parte B, Alphaville Empresarial",Barueri,SP,-23.5112,-46.8765,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Campinas,"Av. José de Sousa Campos, 116, Cambuí",Campinas,SP,-22.8869,-47.044,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Guarulhos,"Av. Lino Antonio Nogueira, 10, Jardim Santa Francisca",Guarulhos,SP,-23.4676,-46.5278,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Itu,"Rua João Paulo VI, 955, Jardim Paineiras",Itu,SP,-23.2638,-47.2998,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Ribeirão Preto,"Av. Wladimir Meirelles Ferreira, 1695, Jardim Botânico",Ribeirão Preto,SP,-21.2099,-47.7989,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Santo André,"Av. Dom Pedro II, 1960, Campestre",Santo André,SP,-23.6372,-46.5431,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Santos,"R. Julio de Mesquita, 97, Vila Matias",Santos,SP,-23.9447,-46.3243,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Sorocaba,"Av. Dr. Armando Pannunzio, 545/555/565, Jardim Piazza Di Roma",Sorocaba,SP,-23.4693,-47.4421,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - SBC,"Complexo Viário Armando Silveira do Espirito Santo, 60, Assunção",São Bernardo do Campo,SP,-23.708,-46.5507,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - São Caetano do Sul,"Av. Goiás, 1950, Sta Paula",São Caetano do Sul,SP,-23.6165,-46.5539,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - São Carlos,"Av. Getúlio Vargas, 1301, Compl. Lote 12/13 e 24/25 Qd. 08, Jd. São Paulo",São Carlos,SP,-21.8788,-47.8568,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - São José do Rio Preto,"Av. Bady Bassitt, 4979, Boa Vista",São José do Rio Preto,SP,-20.8144,-49.3912,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Berrini,"Av. Morumbi, 7554, Vila Cordeiro",São Paulo,SP,-23.5507,-46.6334,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Ibirapuera,"Av. Pavão, 1005, Indianópolis",São Paulo,SP,-23.6077,-46.6668,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - João Dias,"Av. João Dias, 2207, Santo Amaro",São Paulo,SP,-23.6441,-46.7019,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Ricardo Jafet,"Av. Dr. Ricardo Jafet, 745, Ipiranga",São Paulo,SP,-23.5837,-46.6164,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Sumaré,"Av. Sumaré, 1221, Perdizes",São Paulo,SP,-23.54,-46.6752,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Tatuapé,"Rua Serra do Japi, 1275, Tatuapé",São Paulo,SP,-23.5487,-46.5682,vendas,https://caoachangan.com.br/concessionarias,2026-12
+Caoa Changan,CAOA Changan | A21 - Vila Guilherme,"Av. Joaquina Ramalho, 98, Vila Guilherme",São Paulo,SP,-23.502,-46.6026,vendas,https://caoachangan.com.br/concessionarias,2026-12
 Caoa Chery,Chery JCF Motors - Arapiraca,"Avenida Gov. Simeão Lamenha Filho, 309 – Jardim Tropical",Arapiraca,AL,-9.7549,-36.6615,vendas,https://caoachery.com.br/concessionarias,2026-12
 Caoa Chery,Chery Autochina,"Av. Durval de Góes Monteiro, 6128 – Jardim Petropólis",Maceió,AL,-9.6039,-35.7446,vendas,https://caoachery.com.br/concessionarias,2026-12
 Caoa Chery,Chery Amazon,"Av. Torquato Tapajós, 1290 – Da Paz",Manaus,AM,-3.058,-60.0253,vendas,https://caoachery.com.br/concessionarias,2026-12
@@ -1224,73 +1323,137 @@ GAC,GAC Carrera Morumbi,"Av. Morumbi, 6945 - Morumbi, São Paulo - SP, 05650-002
 GAC,GAC ProAuto Sumaré,"Av. Sumaré, 741 - Perdizes, São Paulo - SP, 05016-090",São Paulo,SP,-23.5359,-46.6739,vendas,https://www.gacgroup.com/pt-br,2026-12
 GAC,GAC Sinal Indianópolis,"Av. Indianópolis, 2008 - Indianópolis, São Paulo - SP, 04062-002",São Paulo,SP,-23.6157,-46.6496,vendas,https://www.gacgroup.com/pt-br,2026-12
 GAC,GAC Canopus Palmas,"Av. Joaquim Teotônio Segurado, 113 - Plano Diretor Sul, Palmas - TO",Palmas,TO,-10.2315,-48.3330,vendas,https://www.gacgroup.com/pt-br,2026-12
-GWM,GWM Cycosa,"Avenida Doutor Durval de Gois Monteiro, 5345 – Santo Amaro",Maceió,AL,-9.6477,-35.7339,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Revemar,"Avenida Djalma Batista, 4500 – Parque 10 de Novembro",Manaus,AM,-3.1316,-59.9825,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Betral Macapa Shopping,"Rua Leopoldo Machado, 2334 – Trem",Macapá,AP,0.031,-51.0634,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Infinity,"Rodovia Br 407, 5318 – Distrito Industrial",Juazeiro,BA,-9.4562,-40.4865,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Morena,"Av Luis Eduardo Avenida Luis Eduardo Magalhaes, 3301 – Cabula",Salvador,BA,-12.9822,-38.4813,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Morena Espatodeas,"Alameda das Espatodeas, 334 – Caminho das Arvores",Salvador,BA,-12.9822,-38.4813,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Morena Paralela,"Avenida Luis Viana Filho, 6700 – Paralela",Salvador,BA,-12.9822,-38.4813,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Newhouse Aldeota,"Avenida Barao de Studart, 1338 – Aldeota",Fortaleza,CE,-3.736,-38.5073,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Newhouse Guararapes,"Avenida Rogaciano Leite, 431 – Guararapes",Fortaleza,CE,-3.76,-38.4921,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Jorlan Aeroporto,"Aeroporto Intern de Brasilia Presidente Juscelino Kubitscheck, Sn – Setor de Habitacoes Individuais Sul",Brasília,DF,-15.794,-47.8828,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Jorlan Asa Norte,"Quadra Sepn, 505 – Asa Norte",Brasília,DF,-15.794,-47.8828,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Jorlan Sia,"Trecho Sia Trecho 2, S/N – Zona Industrial (Guara)",Brasília,DF,-15.794,-47.8828,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Navesa,"Avenida Brasil, 2750 – Chacaras Jonas Duarte",Anápolis,GO,-16.3521,-48.9596,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Navesa Shopping Flamboyant,"Avenida Deputado Jamel Cecilio, 3300 – Jardim Goias",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Bamaq Pampulha,"Avenida Presidente Antonio Carlos, 6250 – Indaia",Belo Horizonte,MG,-19.8683,-43.9559,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Bamaq Raja,"Avenida Raja Gabaglia, 3700 – Estoril",Belo Horizonte,MG,-19.9648,-43.9548,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Bamaq,"Avenida Babita Camargos, 1295 – Cidade Industrial",Contagem,MG,-19.9133,-44.0841,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Bamaq,"Rua Servidor Municipal, 300 – Bom Pastor",Divinópolis,MG,-20.1598,-44.8739,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Euroville,"Avenida Pedro Linhares Gomes, 4300 – Industrial",Ipatinga,MG,-19.4903,-42.5617,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Euroville,"Avenida Fernando Costa, 200 – Sao Benedito",Uberaba,MG,-19.7658,-47.9432,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Bamaq,"Avenida Marcelino Pires, 7530 – Jardim Marcia",Dourados,MS,-22.2236,-54.7725,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Canopus,"Avenida Fernando Correa da Costa, 535 – Areao",Cuiabá,MT,-15.602,-56.0875,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Canopus,"Avenida das Tarumas, 1469 – Jardim Botanico",Sinop,MT,-11.8577,-55.4968,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Revemar,"Avenida Pedro Alvares Cabral, 369 – Umarizal",Belém,PA,-1.4506,-48.4682,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Adtsa,"Avenida Jose Pinheiro dos Santos, 640 – Pinheiropolis",Caruaru,PE,-8.283,-35.9723,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Adtsa Shopping Caruaru,"Avenida Adjar da Silva Case, 900 – Indianopolis",Caruaru,PE,-8.2923,-35.956,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Adtsa Zona Norte,"Avenida Dezessete de Agosto, 126 – Parnamirim",Recife,PE,-8.0367,-34.9142,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Ccv Nova Batel,"Avenida do Batel, 1684 – Batel",Curitiba,PR,-25.4429,-49.2893,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Ccv Sta. Felicidade,"Avenida Manoel Ribas, 3490 – Cascatinha",Curitiba,PR,-25.4143,-49.3086,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM E-Brun Guarapuava Shopping,"Avenida Guarapuava, 1400 – Cidade dos Lagos",Guarapuava,PR,-25.3951,-51.4622,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM E-Brun,"Alameda Julio de Mesquista Filho, 153 – Vila Ipiranga",Londrina,PR,-23.3113,-51.1595,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Lider,"Avenida Lacerda Agostinho, 100 – Botafogo",Macaé,RJ,-22.361,-41.7998,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Lider,"Estrada Francisco da Cruz Nunes, 4390 – Piratininga",Niterói,RJ,-22.9184,-43.0345,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Americas Novo Rio de Janeiro,"Avenida das Americas, 3693 – Barra da Tijuca",Rio de Janeiro,RJ,-22.9966,-43.3657,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Lider Recreio,"Estrada Benvindo de Novaes, 2021 – Recreio dos Bandeirantes",Rio de Janeiro,RJ,-23.0117,-43.4626,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Pg Prime,"Avenida Prudente de Morais, 3966 – Lagoa Nova",Natal,RN,-5.8227,-35.2141,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Mega,"Avenida Castelo Branco, 16411 – Santo Antonio",Cacoal,RO,-11.4333,-61.4421,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Nissul Gala,"Avenida Senador Salgado Filho, 220 – Tres Vendas",Pelotas,RS,-31.5616,-52.344,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Dimas,"Rua Paul Fritz Kuehnrich, 955 – Itoupava Norte",Blumenau,SC,-26.9196,-49.0658,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Tozzo,"Avenida Fernando Machado, 1653 – Sao Cristovao",Chapecó,SC,-27.085,-52.6223,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Tozzo,"Avenida Presidente Vargas, 591 – Sagrado Coracao de Jesus",Lages,SC,-27.8116,-50.3119,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Cycosa,"Avenida Presidente Tancredo Neves, 700 – Jardins",Aracaju,SE,-10.9523,-37.0591,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Dahruj Atibaia,"Alameda Prof. Lucas Nogueira Garcez, 2160",Atibaia,SP,-23.1451,-46.5533,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Carrera Alphaville,"Alameda Araguaia, 2081 – Alphaville Industrial",Barueri,SP,-23.4988,-46.86,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Caminho,"Avenida Inacio Conceicao Vieira, 13 – Vila Aviacao",Bauru,SP,-22.3565,-49.0354,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Germanica Shopping Franca,"Avenida Rio Negro, 1100 – Estacao",Franca,SP,-20.5477,-47.4168,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Original,"Avenida Antonio de Souza, 736 – Jardim Sta Francisca",Guarulhos,SP,-23.4676,-46.5278,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Dahruj,"Avenida Nove de Julho, 380 – Vila Virginia",Jundiaí,SP,-23.1888,-46.8845,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Germanica,"Avenida Major Jose Levy Sobrinho, 2100 – Jardim Nereide",Limeira,SP,-22.5615,-47.4018,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Caminho,"Avenida Reverendo Alvaro Simoes, 1400 – Fragata",Marília,SP,-22.2172,-49.95,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Germanica,"Avenida Doutor Cassio Paschoal Padovani, 1314 – Morumbi",Piracicaba,SP,-22.7314,-47.6122,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Germanica Shopping Piracicaba,"Avenida Limeira, 722 – Areiao",Piracicaba,SP,-22.7036,-47.6491,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Toriba,"Rua Bras Cubas, 405 – Vila Matias",Santos,SP,-23.9609,-46.3166,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Alta Av Ibirapuera,"Avenida Ibirapuera, 2436 – Indianopolis",São Paulo,SP,-23.6052,-46.664,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Alta Av Nacoes Unidas,"Avenida das Nacoes Unidas, 21883 – Jurubatuba",São Paulo,SP,-23.6763,-46.6977,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Alta Shopping Morumbi,"Avenida Roque Petroni Junior, 1089 – Jardim das Acacias",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Carrera Europa,"Avenida Europa, 68 – Jardim Europa",São Paulo,SP,-23.5778,-46.6808,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Carrera Francisco Morato,"Avenida Prof Francisco Morato, 5825 – Vila Sonia",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Carrera Vila Lobos,"Rua Henri Bouchard, 77 – Vila Hamburguesa",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Dahruj Braz Leme,"Avenida Braz Leme, 455 – Casa Verde",São Paulo,SP,-23.5132,-46.6536,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Dahruj Perdizes,"Avenida Sumare, 1246 – Perdizes",São Paulo,SP,-23.5469,-46.6771,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Dahruj Vila Guilherme,"Avenida Joaquina Ramalho, 429 – Vila Guilherme",São Paulo,SP,-23.5129,-46.6069,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Toriba Analia Franco,"Rua Euclides Pacheco, 836 – Vila Gomes Cardim",São Paulo,SP,-23.5477,-46.5658,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Toriba Aricanduva,"Avenida Aricanduva, 5555 – Jardim Santa Terezinha",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Toriba Radial Leste,"Avenida Alcantara Machado, 3400 – Bras",São Paulo,SP,-23.5524,-46.6174,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Original,"Avenida Italia, 1100 – Jardim das Nacoes",Taubaté,SP,-23.0369,-45.5791,vendas,https://www.gwmmotors.com.br,2026-12
-GWM,GWM Canopus Shopping Araguaina,"Alameda Araguaia, 142 – Mansoes do Lago",Araguaína,TO,-7.1937,-48.2065,vendas,https://www.gwmmotors.com.br,2026-12
+GWM,GWM Ivel Rio Branco,"Via Chico Mendes, 2469, Vila do DNER",Rio Branco,AC,-9.9765,-67.8221,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Cycosa Maceio,"Avenida Dr Durval de Gois Monteiro, 5345, Santo Amaro",Maceió,AL,-9.6477,-35.7339,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Revemar Manaus,"Avenida Djalma Batista, 4500, Parque 10 de Novembro",Manaus,AM,-3.1316,-59.9825,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Betral Macapa,"Rodovia de Duca Serra, 8597, Cabralzinho",Macapá,AP,0.0402,-51.057,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Infinity Barreiras,"Rua Gasparetto, 126, Vila Rica",Barreiras,BA,-12.1266,-45.0161,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Morena Feira de Santana,"Avenida Maria Quinteria, 1055, Ponto Central",Feira de Santana,BA,-12.2579,-38.9598,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Infinity Juazeiro,"Rodovia BR-407, 5318, Distrito Industrial",Juazeiro,BA,-9.4562,-40.4865,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Morena Av Luis Eduardo,"Avenida Luis Eduardo Magalhaes, 3301, Cabula",Salvador,BA,-12.9822,-38.4813,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Morena Espatodeas,"Alameda das Espatodeas, 334, Caminho das Arvores",Salvador,BA,-12.9822,-38.4813,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Morena Paralela,"Avenida Luis Viana Filho, 6700, Paralela",Salvador,BA,-12.9822,-38.4813,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Infinity Vitoria da Conquista,"Avenida Presidente Dutra, 307, Felicia",Vitória da Conquista,BA,-14.8827,-40.8571,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Newhouse Aldeota,"Avenida Barao de Studart, 1338, Aldeota",Fortaleza,CE,-3.736,-38.5073,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Newhouse Guararapes,"Avenida Rogaciano Leite, 323, Guararapes",Fortaleza,CE,-3.76,-38.4921,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Newhouse Juazeiro,"Avenida Padre Cicero, 2980, Cajuina São Geraldo",Juazeiro do Norte,CE,-7.2259,-39.3302,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Jorlan Aeroporto,"Aeroporto Internacional de Brasilia, S/N (endereço truncado no localizador)",Brasília,DF,-15.794,-47.8828,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Jorlan Asa Norte,"Quadra SEPN 505, Asa Norte",Brasília,DF,-15.794,-47.8828,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Jorlan Sia,"Trecho SIA Trecho 2, S/N, Zona Industrial (Guara)",Brasília,DF,-15.794,-47.8828,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Cachoeiro,"Avenida Raul Nassar, 202, Waldir Furtado Amorim",Cachoeiro de Itapemirim,ES,-20.8358,-41.1574,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Linhares,"Avenida Cerejeira, 300, Movelar",Linhares,ES,-19.3411,-39.9483,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Vila Velha,"Rodovia do Sol, S/N, Praia de Itaparica",Vila Velha,ES,-20.3701,-40.3035,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Vitoria,"Avenida Vitoria, 1047, Romao",Vitória,ES,-20.3158,-40.3232,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Navesa Anapolis,"Avenida Brasil, 2750, Chacaras Jonas Duarte",Anápolis,GO,-16.3521,-48.9596,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Navesa Aparecida de Goiania,"Avenida Rio Verde, S/N, Vila Rosa",Aparecida de Goiânia,GO,-16.8092,-49.2624,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Navesa Goiania,"Avenida Castelo Branco, 754, Setor Bueno",Goiânia,GO,-16.6866,-49.2787,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Navesa Shopping Flamboyant,"Avenida Dep. Jamel Cecilio, 3300, Jardim Goias",Goiânia,GO,-16.6809,-49.2533,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Navesa Rio Verde,"Rua Marcha para o Oeste, 405, Parque Bandeirante",Rio Verde,GO,-17.7181,-51.1577,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM New House Shopping Imperatriz,"Marginal BR-10, 100, Jardim Sao Luis",Imperatriz,MA,-5.5289,-47.4712,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Newhouse Sao Luis,"Avenida dos Holandeses / Cons. Hilton Rodrigues, 1, Calhau",São Luís,MA,-2.5295,-44.2964,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Bamaq Pampulha,"Avenida Presidente Antonio Carlos, 6250, Indaia",Belo Horizonte,MG,-19.8683,-43.9559,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Bamaq Raja,"Avenida Raja Gabaglia, 3700, Estoril",Belo Horizonte,MG,-19.9648,-43.9548,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Bamaq Contagem,"Avenida Babita Camargos, 1295, Cidade Industrial",Contagem,MG,-19.9133,-44.0841,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Bamaq Divinopolis,"Rua Servidor Municipal, 300, Bom Pastor",Divinópolis,MG,-20.1598,-44.8739,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Euroville Ipatinga,"Avenida Pedro Linhares Gomes, 4300, Industrial",Ipatinga,MG,-19.4903,-42.5617,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Euroville Juiz de Fora,"Avenida Deusdedith Salgado, 4112, Salvaterra",Juiz de Fora,MG,-21.818,-43.3766,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Euroville Pouso Alegre,"Avenida Pinto Cobra, 870, Gleba Alberto de Barros Cobra",Pouso Alegre,MG,-22.2344,-45.9327,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Euroville Uberaba,"Avenida Fernando Costa, 200, São Benedito",Uberaba,MG,-19.7658,-47.9432,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Euroville Uberlandia,"Avenida João Neves de Avila, 3280, Saraiva",Uberlândia,MG,-19.0045,-48.316,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Bamaq Campo Grande,"Rua Joaquim Murtinho, 2075, Chacara Cachoeira",Campo Grande,MS,-20.4712,-54.5847,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Bamaq Dourados,"Avenida Marcelino Pires, 7530, Jardim Marcia",Dourados,MS,-22.2236,-54.7725,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Canopus Cuiaba,"Avenida Fernando Correa da Costa, 535, Areao",Cuiabá,MT,-15.602,-56.0875,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Canopus Rondonopolis,"Rua Barao do Rio Branco, 1847, La Salle II",Rondonópolis,MT,-16.584,-54.7471,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Canopus Sinop,"Avenida das Tarumas, 1469, Jardim Botanico",Sinop,MT,-11.8577,-55.4968,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Canopus Tangara da Serra,"Avenida Presidente Tancredo de Almeida Neves, 1105E, Jardim Goias",Tangará da Serra,MT,-14.4925,-58.3911,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Revemar Belem,"Avenida Pedro Alvares Cabral, 369, Umarizal",Belém,PA,-1.4506,-48.4682,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Canopus Maraba,"Quadra Dezenove, 32, Nova Maraba",Marabá,PA,-5.3463,-49.1007,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Pg Prime Campina Grande,"Avenida Prefeito Severino Cabral, S/N, Catole",Campina Grande,PB,-7.2339,-35.8697,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Pg Prime Joao Pessoa,"Avenida Presidente Epitacio Pessoa, 2040, Expedicionarios",João Pessoa,PB,-7.1197,-34.8562,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Adtsa Caruaru,"Avenida Jose Pinheiro dos Santos, 640, Pinheiropolis",Caruaru,PE,-8.283,-35.9723,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Adtsa Afogados,"Estrada dos Remedios, 1481, Afogados",Recife,PE,-8.0791,-34.9068,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Adtsa Imbiribeira,"Avenida Marechal Mascarenhas de Morais, 1043, Imbiribeira",Recife,PE,-8.0585,-34.8848,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Adtsa Shopping Recife,"Rua Padre Carapuceiro, 777, Boa Viagem",Recife,PE,-8.1197,-34.9032,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Adtsa Zona Norte,"Avenida Dezessete de Agosto, 126, Parnamirim",Recife,PE,-8.0367,-34.9142,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Newhouse Teresina,"Avenida Raul Lopes, 1460, Fatima",Teresina,PI,-5.0704,-42.8014,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM E-Brun Cascavel,"Avenida Brasil, 1537, Pacaembu",Cascavel,PR,-24.9611,-53.4121,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Ccv Nova Batel,"Avenida do Batel, 1684, Batel",Curitiba,PR,-25.4429,-49.2893,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Ccv Sta Felicidade,"Avenida Manoel Ribas, 3490, Cascatinha",Curitiba,PR,-25.4143,-49.3086,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM E-Brun Guarapuava,"Avenida Guarapuava, 1400, Cidade dos Lagos",Guarapuava,PR,-25.3951,-51.4622,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM E-Brun Londrina,"Alameda Julio de Mesquista Filho, 153, Vila Ipiranga",Londrina,PR,-23.3113,-51.1595,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM E-Brun Maringa,"Rua Gaspar Ricardo, 216, Zona 10",Maringá,PR,-23.4227,-51.9088,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Ccv Nova Ponta Grossa,"Avenida Visconde de Maua, 2602, Colonia Dona Luiza",Ponta Grossa,PR,-25.1367,-50.1528,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Ccv São José dos Pinhais,"Avenida das Torres, 2184, São Cristovão",São José dos Pinhais,PR,-25.5251,-49.1978,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Macae,"Avenida Lacerda Agostinho, 100, Botafogo",Macaé,RJ,-22.361,-41.7998,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Niteroi,"Estrada Francisco da Cruz Nunes, 4390, Piratininga",Niterói,RJ,-22.9184,-43.0345,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Petropolis,"Rua Afranio Melo Franco, 100, Quitandinha",Petrópolis,RJ,-22.5319,-43.2101,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Americas Novo Rio de Janeiro,"Avenida das Americas, 3693, Barra da Tijuca",Rio de Janeiro,RJ,-22.9966,-43.3657,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Lider Recreio,"Estrada Benvindo de Novaes, 2021, Recreio dos Bandeirantes",Rio de Janeiro,RJ,-23.0117,-43.4626,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Pg Prime Natal,"Avenida Prudente de Morais, 3966, Lagoa Nova",Natal,RN,-5.8227,-35.2141,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Pg Prime Shopping Natal,"Avenida Senador Salgado Filho, 2234, Candelaria",Natal,RN,-5.8424,-35.2119,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Mega Cacoal,"Avenida Castelo Branco, 16411, Santo Antonio",Cacoal,RO,-11.4333,-61.4421,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Mega Porto Velho,"Rodovia BR-364, Rua da Beira KM 1,5, 6930, Jardim Eldorado",Porto Velho,RO,-8.7495,-63.8735,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Mega Shopping Porto Velho,"Avenida Rio Madeira, 3288, Flodoaldo Pontes Pinto",Porto Velho,RO,-8.745,-63.875,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Mega Vilhena,"Rua Osvaldo Cruz, 233, Centro",Vilhena,RO,-12.7424,-60.1379,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Bastazini Boa Vista,"Avenida Venezuela, 1003, Pricuma",Boa Vista,RR,2.8088,-60.6913,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Iesa Caxias do Sul,"Avenida Ruben Bento Alves, 8107, Cinquentenario",Caxias do Sul,RS,-29.1736,-51.2086,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Nissul Gala Estrela,"Rota do Sol, 1030, Boa União",Estrela,RS,-29.4881,-51.9482,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Nissul Gala Shopping Lajeado,"Rodovia BR-386, S/N, São Cristovão",Lajeado,RS,-29.4519,-51.9655,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Iesa Novo Hamburgo,"Rua Ignacio Treis, 405, Ideal",Novo Hamburgo,RS,-29.7038,-51.1464,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Nissul Gala Passo Fundo,"Rua Servilio Donini, 352, Integração",Passo Fundo,RS,-28.2551,-52.3967,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Nissul Gala Pelotas,"Avenida Senador Salgado Filho, 220, Três Vendas",Pelotas,RS,-31.5616,-52.344,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Iesa Bourbon Carlos Gomes,"Avenida Carlos Gomes, 733, Auxiliadora",Porto Alegre,RS,-30.0229,-51.1842,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Iesa Porto Alegre,"Rua Souza Reis, 419, São João",Porto Alegre,RS,-30.0063,-51.1904,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Nissul Gala Santa Maria,"Avenida Helvio Basso, 1635, Urlandia",Santa Maria,RS,-29.6861,-53.8069,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dimas Balneario Camburiu,"Avenida do Estado, 600, Aririba",Balneário Camboriú,SC,-26.9681,-48.6394,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dimas Blumenau,"Rua Paul Fritz Kuehnrich, 955, Itoupava Norte",Blumenau,SC,-26.9196,-49.0658,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Tozzo Chapeco,"Avenida Fernando Machado, 1653, São Cristovão",Chapecó,SC,-27.085,-52.6223,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Tozzo Criciuma,"Avenida Centenario, 3625, Centro",Criciúma,SC,-28.6794,-49.3728,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dimas Florianopolis,"Avenida Marinheiro Max Schramm, 2679, Jardim Atlantico",Florianópolis,SC,-27.5749,-48.5981,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dimas Itajai,"Rua Irineu Bornhausen, 1050, São João",Itajaí,SC,-26.8947,-48.6769,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dimas Joinville,"Rua Marechal Deodoro, 175, Centro",Joinville,SC,-26.2962,-48.8497,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Tozzo Lages,"Avenida Presidente Vargas, 591, Sagrado Coração de Jesus",Lages,SC,-27.8116,-50.3119,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dimas Sao Jose,"Rodovia BR-101, KM 210, S/N, Picadas do Sul",São José,SC,-27.6158,-48.6276,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Cycosa Aracaju,"Avenida Presidente Tancredo Neves, 700, Jardins",Aracaju,SE,-10.9523,-37.0591,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica Araraquara,"Avenida Alberto Benassi, 2270, Jardim Bandeirantes",Araraquara,SP,-21.7863,-48.2207,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Caminho Aracatuba,"Rua Anhanguera, 2861, Saudade",Araçatuba,SP,-21.2322,-50.4447,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Carrera Alphaville,"Alameda Araguaia, 2081, Alphaville Industrial",Barueri,SP,-23.4988,-46.86,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Caminho Bauru,"Avenida Inacio Conceicao Vieira, 13, Vila Aviacao",Bauru,SP,-22.3565,-49.0354,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dahruj Campinas,"Avenida Orosimbo Maia, 2653, Cambui",Campinas,SP,-22.8864,-47.0453,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica Shopping Franca,"Avenida Rio Negro, 1100, Estacao",Franca,SP,-20.5477,-47.4168,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Original Guarulhos,"Avenida Antonio de Souza, 736, Jardim Sta Francisca",Guarulhos,SP,-23.4676,-46.5278,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dahruj Jundiai,"Avenida Nove de Julho, 380, Vila Virginia",Jundiaí,SP,-23.1888,-46.8845,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica Limeira,"Avenida Major Jose Levy Sobrinho, 2100, Jardim Nereide",Limeira,SP,-22.5615,-47.4018,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Caminho Marilia,"Avenida Reverendo Alvaro Simoes, 1400, Fragata",Marília,SP,-22.2172,-49.95,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Original Mogi das Cruzes,"Avenida Fernando Costa, 321, Centro",Mogi das Cruzes,SP,-23.5256,-46.2031,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica Piracicaba,"Avenida Doutor Cassio Paschoal Padovani, 1314, Morumbi",Piracicaba,SP,-22.7314,-47.6122,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Caminho Presidente Prudente,"Avenida Joaquim Constantino, 3961, Jardim Satelite",Presidente Prudente,SP,-22.1371,-51.4147,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica Castelo Branco,"Avenida Presidente Castelo Branco, 1537, Parque Industrial Lagoinha",Ribeirão Preto,SP,-21.1955,-47.7735,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica Ribeirao Preto,"Rua Hudson, 60, Jardim Canada",Ribeirão Preto,SP,-21.2149,-47.8146,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Toriba Santo Andre,"Avenida Dom Pedri II, 2342, Campestre",Santo André,SP,-23.6534,-46.5279,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Toriba Santos,"Rua Bras Cubas, 405, Vila Matias",Santos,SP,-23.9609,-46.3166,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica Sorocaba,"Avenida Antonio Bardella, 760, Boa Vista",Sorocaba,SP,-23.4642,-47.4147,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Germanica São Carlos,"Avenida Getulio Vargas, 1340, Vila Lutfalla",São Carlos,SP,-22.0321,-47.8898,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Caminho S. J. Rio Preto,"Avenida Comendador Vicente Filizola, 5062, Vila Redentora",São José do Rio Preto,SP,-20.8238,-49.4003,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Original S. J. Campos,"Rua Carlos Maria Auricchio, 246, Condominio Royal Park",São José dos Campos,SP,-23.0555,-45.9583,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Alta Av Abraao de Morais,"Avenida Abraao de Morais, 900, Saude",São Paulo,SP,-23.6049,-46.6265,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Alta Av Ibirapuera,"Avenida Ibirapuera, 2436, Indianopolis",São Paulo,SP,-23.6052,-46.664,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Alta Av Nacoes Unidas,"Avenida das Nacoes Unidas, 21883, Jurubatuba",São Paulo,SP,-23.6763,-46.6977,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Alta Bandeirantes,"Avenida dos Bandeirantes, 1851, Vila Olimpia",São Paulo,SP,-23.5981,-46.6885,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Alta Shopping Morumbi,"Avenida Roque Petroni Junior, 1089, Jardim das Acacias",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Carrera Europa,"Avenida Europa, 68, Jardim Europa",São Paulo,SP,-23.5778,-46.6808,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Carrera Francisco Morato,"Avenida Prof Francisco Morato, 5825, Vila Sonia",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Carrera Shopping Eldorado,"Avenida Reboucas, 3970, Pinheiros",São Paulo,SP,-23.5737,-46.6959,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Carrera Vila Lobos,"Rua Henri Bouchard, 77, Vila Hamburguesa",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dahruj Braz Leme,"Avenida Braz Leme, 455, Casa Verde",São Paulo,SP,-23.5132,-46.6536,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dahruj Perdizes,"Avenida Sumare, 1246, Perdizes",São Paulo,SP,-23.5469,-46.6771,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Dahruj Vila Guilherme,"Avenida Joaquina Ramalho, 429, Vila Guilherme",São Paulo,SP,-23.5129,-46.6069,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Toriba Analia Franco,"Rua Euclides Pacheco, 836, Vila Gomes Cardim",São Paulo,SP,-23.5477,-46.5658,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Toriba Aricanduva,"Avenida Aricanduva, 5555, Jardim Santa Terezinha",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Toriba Radial Leste,"Avenida Alcantara Machado, 3400, Bras",São Paulo,SP,-23.5524,-46.6174,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Original Taubate,"Avenida Italia, 1100, Jardim das Nacoes",Taubaté,SP,-23.0369,-45.5791,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Canopus Araguaina,"Alameda Araguaia, 142, Loteamento Mansoes do Lago",Araguaína,TO,-7.1937,-48.2065,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
+GWM,GWM Canopus Palmas,"Quadra ACSU, S/N, Plano Diretor Norte",Palmas,TO,-10.1914,-48.1118,vendas,https://www.gwmmotors.com.br/pt/concessionarias,2026-12
 Geely,Rubi Feira De Santana,"Av. Getúlio Vargas, 2247 - Santa Mônica, Feira de Santana - BA, 44077-015",Feira de Santana,BA,-12.2561,-38.9436,vendas,https://www.geelybrasil.com.br/concessionarias,2026-12
 Geely,Eurovia Lauro de Freitas,"Av. Santos Dumont, 5966 - 04 e 05 - Portão, Lauro de Freitas - BA, 42701-260",Lauro de Freitas,BA,-12.8760,-38.3078,vendas,https://www.geelybrasil.com.br/concessionarias,2026-12
 Geely,Eurovia Salvador,"Av. Antônio Carlos Magalhães, 2995 - Brotas, Salvador - BA, 40280-000.",Salvador,BA,-12.9877,-38.4689,vendas,https://www.geelybrasil.com.br/concessionarias,2026-12
@@ -2192,72 +2355,90 @@ Kia,Kia Sinal Alphaville,"Alameda Araguaia, 1752 – Alphaville",Barueri,SP,-23.
 Kia,Kia,"Av. São Francisco, 100",Santos,SP,-23.9384,-46.3208,vendas,https://www.kia.com.br,2026-12
 Kia,Kia,"Rua Gal. Glicério, 4888",São José do Rio Preto,SP,-20.8227,-49.3945,vendas,https://www.kia.com.br,2026-12
 Kia,Kia,"Av. Gastão Vidigal, 1082",São Paulo,SP,-23.5507,-46.6334,vendas,https://www.kia.com.br,2026-12
-Leapmotor,COMAUTO RIO BRANCO LPM,"ESTRADA DA FLORESTA 2320, FLORESTA SUL, Rio Branco - AC, 69912900",Rio Branco,AC,-9.9860,-67.8475,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,LA BELLE ARAPIRACA LPM,"RUA JOSE JAILSON NUNES, 493, SANTA EDWIGES, Arapiraca - AL, 57310400",Arapiraca,AL,-9.7343,-36.6557,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,NOSSATERRA MACEIO LPM,"AV COMENDADOR GUSTAVO PAIVA, 2161, MANGABEIRAS, Maceió - AL, 57037532",Maceió,AL,-9.6523,-35.7200,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,VIA MARCONI MANAUS LPM,"AVENIDA RECIFE, 2358, FLORES, Manaus - AM, 69058775",Manaus,AM,-3.0776,-60.0252,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,BETRAL MACAPA LPM,"R LEOPOLDO MACHADO, 2334, TREM, Macapa - AP, 68901130",Macapá,AP,0.0311,-51.0625,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,FIORI FEIRA DE SANTANA LPM,"AV PRESIDENTE DUTRA, 849 LOJA C, CENTRO, Feira de Santana - BA, 44001425",Feira de Santana,BA,-12.2600,-38.9569,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,FIORI SALVADOR LPM,"AVENIDA LUIS VIANA FILHO 6817, TROBOGY, Salvador - BA, 41745130",Salvador,BA,-12.9372,-38.4124,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,GAULESA SALVADOR LPM,"AV ANTONIO CARLOS MAGALHAES, 3847, BROTAS, Salvador - BA, 40280000",Salvador,BA,-12.9822,-38.4673,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,FRANCESA VIT CONQUISTA LPM,"AV.PRESIDENTE DUTRA, 4975 LOJA A, FELICIA, Vitoria da Conquista - BA, 45055480",Vitória da Conquista,BA,-14.8516,-40.8485,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,VOUGA FORTALEZA LPM,"AV JULIO VENTURA 101, ALDEOTA, Fortaleza - CE, 60140231",Fortaleza,CE,-3.7394,-38.5090,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,CHAMPION BRASILIA LPM,"SIA TRECHO 2, 1350, ZONA INDUSTRIAL GUARA, Brasilia - DF, 71200020",Brasília,DF,-15.8048,-47.9649,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,PRIMAVIA BRASILIA LPM,"AER AIB PRES JUSCELINO KUBITSCHECK, AREA ESPECIAL SN SETOR AREA EXTERNA, Brasilia - DF, 71608900",Brasília,DF,-15.8711,-47.9294,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,MVC LINHARES LPM,"AV CEREJEIRA, 300 LOJA 1027, MOVELAR, Linhares - ES, 29906014",Linhares,ES,-19.3557,-40.0631,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,PODIUM VITORIA LPM,"AV NOSSA SENHORA DA PENHA, 2385, SANTA LUIZA, Vitoria - ES, 29045403",Vitória,ES,-20.2912,-40.3035,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,SAGA ANAPOLIS LPM,"AV.BRASIL, 505 TERREOPISO LUC ST003, VILA SANTANA, Anapolis - GO, 75113570",Anápolis,GO,-16.3240,-48.9490,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,BELCAR GOIANIA LPM,"RODOVIA BR-153, S/N, KM 501.30, ALTO DA GLORIA, Goiânia - GO, 74815780",Goiânia,GO,-16.7168,-49.2366,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,ORIGINAL SAO LUIS LPM,"AV DOS HOLANDESES 2, CALHAU, São Luís - MA, 65071380",São Luís,MA,-2.4920,-44.2624,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,STRADA BELO HORIZONTE LPM,"AVENIDA BARAO HOMEM DE MELO, 2760, ESTORIL, Belo Horizonte - MG, 30494080",Belo Horizonte,MG,-19.9605,-43.9648,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,DINAUTO IPATINGA LPM,"AV PEDRO LINHARES GOMES,3900 Q136, INDUSTRIAL, Ipatinga - MG, 35160291",Ipatinga,MG,-19.4974,-42.5665,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,VIA MONDO POUSO ALEGRE LPM,"ROD. JK-BR 459,S/N, KM 107, ESP Q14, IPIRANGA, Pouso Alegre - MG, 37556140",Pouso Alegre,MG,-22.2360,-45.8873,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,SAGA UBERLANDIA LPM,"AVENIDA JOAO NAVES DE AVILA, 3333, SANTA MONICA, Uberlândia - MG, 38408144",Uberlândia,MG,-18.9254,-48.2601,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,ENZO CAMPO GRANDE LPM,"RUA JOAQUIM MURTINHO, 2350, CHACARA CACHOEIRA, Campo Grande - MS, 79040272",Campo Grande,MS,-20.4687,-54.5907,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,DOMANI CUIABA LPM,"AV FERNANDO CORREA DA COSTA, 678, POCAO, Cuiabá - MT, 78015600",Cuiabá,MT,-15.6052,-56.0837,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,ASCIA SINOP LPM,"AV BRUNO MARTINI 550, JARDIM BARCELONA, Sinop - MT, 78555343",Sinop,MT,-11.8513,-55.5302,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,MONACO BELEM LPM,"AVENIDA PEDRO ALVARES CABRAL, 51, UMARIZAL, Belém - PA, 66050400",Belém,PA,-1.4393,-48.4929,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,GAMA CAMPINA GRANDE LPM,"AV PRE.SEVERINO CABRAL,1050 QUI 33A, CATOLE, Campina Grande - PB, 58410185",Campina Grande,PB,-7.2346,-35.8696,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,FIORI JOAO PESSOA LPM,"R AVIADOR MARIO VIEIRA DE MELO 1500, JOAO AGRIPINO, João Pessoa - PB, 58034045",João Pessoa,PB,-7.1072,-34.8459,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,BARI CARUARU LPM,"AV ADJAR DA SILVA CASE,800 QUIOSQ56, INDIANAPOLIS, Caruaru - PE, 55024740",Caruaru,PE,-8.2945,-35.9516,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,BARI PETROLINA LPM,"AV MONSENHOR ANGELO SAMPAIO 100, CENTRO, Petrolina - PE, 56304160",Petrolina,PE,-9.3938,-40.4929,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,VIA SUL RECIFE LPM,"AV MAL MASCARENHAS DE MORAES,2092, IMBIRIBEIRA, Recife - PE, 51180001",Recife,PE,-8.1093,-34.9123,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,JELTA TERESINA LPM,"AVENIDA FREI SERAFIM, 3003, CENTRO, Teresina - PI, 64000020",Teresina,PI,-5.0868,-42.8042,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,FIPAL CASCAVEL LPM,"AV. BRASIL, 3545 SALA Q2, REGIAO DO LAGO, Cascavel - PR, 85812500",Cascavel,PR,-24.9477,-53.4349,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,BARIGUI CURITIBA LPM,"RUA PADRE AGOSTINHO, 3060, CAMPINA DO SIQUEIRA, Curitiba - PR, 80710000",Curitiba,PR,-25.4348,-49.3086,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,AUTOFOZ FOZ DO IGUACU LPM,"AV DAS CATARATAS, 3570, YOLANDA, Foz do Iguaçu - PR, 85853000",Foz do Iguaçu,PR,-25.5686,-54.5581,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,MARAJO LONDRINA LPM,"AV TIRADENTES 2720, RODOCENTRO, Londrina - PR, 86071000",Londrina,PR,-23.2970,-51.2031,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,POTENZA NITEROI LPM,"AV ERNANI DO AMARAL PEIXOTO, 847A, CENTRO, Niterói - RJ, 24020076",Niterói,RJ,-22.8935,-43.1152,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,POTENZA BOTAFOGO LPM,"RUA REAL GRANDEZA, 123, BOTAFOGO, Rio de Janeiro - RJ, 22281033",Rio de Janeiro,RJ,-22.9534,-43.1929,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,RIO GREEN RJ LPM,"AVENIDA DAS AMERICAS, 6601, BARRA DA TIJUCA, Rio de Janeiro - RJ, 22793080",Rio de Janeiro,RJ,-23.0007,-43.3730,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,PG PRIME NATAL LPM,"AV PRUDENTE DE MORAIS 4022, LAGOA NOVA, Natal - RN, 59054700",Natal,RN,-5.8173,-35.2149,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,AUTOVEMA PORTO VELHO LPM,"AV PREF.CHIQUILITO ERSE,3288 LJ 137, FLODOALDO PONTES PINTO, Porto Velho - RO, 76820408",Porto Velho,RO,-8.7478,-63.8763,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,TROPICAL BOA VISTA LPM,"AV JOAO ALENCAR, 2181, CAUAME, Boa Vista - RR, 69311137",Boa Vista,RR,2.8505,-60.7066,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,IESA PASSO FUNDO LPM,"AV PRESIDENTE VARGAS, 1610, VILA RODRIGUES, Passo Fundo - RS, 99070000",Passo Fundo,RS,-28.2713,-52.3864,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,IESA PORTO ALEGRE LPM,"AVENIDA PADRE CACIQUE, 842, PRAIA DE BELAS, Porto Alegre - RS, 90810240",Porto Alegre,RS,-30.0661,-51.2342,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,SAVAR PORTO ALEGRE LPM,"AV DOUTOR NILO PECANHA 3530, JARDIM EUROPA, Porto Alegre - RS, 91360480",Porto Alegre,RS,-30.0293,-51.1590,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,TRENTINO BALNEARIO CAMBORIU LPM,"AVENIDA SANTA CATARINA 01, ESTADOS, Balneário Camboriú - SC, 88339005",Balneário Camboriú,SC,-26.9924,-48.6468,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,STRASBOURG BLUMENAU LPM,"RUA SETE DE SETEMBRO 1213, CENTRO, Blumenau - SC, 89010911",Blumenau,SC,-26.9200,-49.0691,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,VIA PORTO CHAPECO LPM,"AV. LUIZINHO VACCARO, 462-D DECK 1, AGUA SANTA, Chapeco - SC, 89810368",Chapecó,SC,-27.0479,-52.6449,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,TRENTINO CRICIUMA LPM,"AV GABRIEL ZANETTE, 1455 ANEXO SHOP, PROSPERA, Criciuma - SC, 88815060",Criciúma,SC,-28.6858,-49.3337,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,PRIMA FLORIPA LPM,"RODOVIA ADMAR GONZAGA, 475, ITACORUBI, Florianopolis - SC, 88034901",Florianópolis,SC,-27.5772,-48.5107,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,FLORENCA JOINVILLE LPM,"AVENIDA ROLF WIEST 333, BOM RETIRO, Joinville - SC, 89223005",Joinville,SC,-26.2534,-48.8533,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,GAMA ARACAJU LPM,"RUA OLAVO DA CUNHA LIMA, 16, PONTO NOVO, Aracaju - SE, 49097343",Aracaju,SE,-10.9382,-37.0796,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,SINAL ALPHAVILLE LPM,"ESTRADA DA ALDEINHA 120, ALPHAVILLE EMPRESARIAL, Barueri - SP, 06465100",Barueri,SP,-23.5080,-46.8512,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,MARAJO BAURU LPM,"R HENRIQUE SAVI 15-55, VILA NOVA CIDADE UNIVERSITARIA, Bauru - SP, 17012205",Bauru,SP,-22.3419,-49.0498,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,DAHRUJ CAMPINAS LPM,"AV OROSIMBO MAIA 1150, CAMBUI, Campinas - SP, 13024045",Campinas,SP,-22.8917,-47.0613,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,STEFANINI PIRACICABA LPM,"AV LIMEIRA 722, AREAO, Piracicaba - SP, 13414018",Piracicaba,SP,-22.7038,-47.6498,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,ATRI RIBEIRAO PRETO LPM,"AV DOUTOR FRANCISCO JUNQUEIRA 2873, RIBEIRANIA, Ribeirao Preto - SP, 14096000",Ribeirão Preto,SP,-21.1908,-47.7974,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,TORIBA SANTO ANDRE LPM,"AV DOM PEDRO II 1860, CAMPESTRE, Santo Andre - SP, 09080001",Santo André,SP,-23.6403,-46.5434,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,ALLMA SANTOS LPM,"AV CONSELHEIRO RODRIGUES ALVES, 255, MACUCO, Santos - SP, 11015201",Santos,SP,-23.9561,-46.3173,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,ALLMA SJR PRETO LPM,"AV JUSC. KUBTSCHEK DE OLIVEIRA,5000, IGUATEMI, São José do Rio Preto - SP, 15093340",São José do Rio Preto,SP,-20.8673,-49.4150,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,T-LINE SJC LPM,"R CARLOS MARIA AURICCHIO, 195, CONDOMINIO ROYAL PARK, São José dos Campos - SP, 12246876",São José dos Campos,SP,-23.2246,-45.9085,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,AMAZONAS ANALIA FRANCO LPM,"AV VEREADOR ABEL FERREIRA, 1000, VILA REGENTE FEIJO, São Paulo - SP, 03340000",São Paulo,SP,-23.5583,-46.5686,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,AMAZONAS SANTOS DUMONT LPM,"AVENIDA SANTOS DUMONT 2260, SANTANA, São Paulo - SP, 02012010",São Paulo,SP,-23.5075,-46.6300,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,DAHRUJ SAO PAULO LPM,"AV DR GASTAO VIDIGAL 1687, VILA LEOPOLDINA, São Paulo - SP, 05314000",São Paulo,SP,-23.5318,-46.7357,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,SINAL AV EUROPA LPM,"AV EUROPA 728, JARDIM EUROPA, São Paulo - SP, 01449000",São Paulo,SP,-23.5768,-46.6826,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,SINAL VERGUEIRO LPM,"AV DR RICARDO JAFET 1920, IPIRANGA, São Paulo - SP, 04260000",São Paulo,SP,-23.5921,-46.6236,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
-Leapmotor,GERMANICA SOROCABA LPM,"AV.GISELE CONSTANTINO,1850 Q37QM1P, PARQUE BELA VISTA, Votorantim - SP,",Votorantim,SP,-23.5356,-47.4645,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,COMAUTO RIO BRANCO LPM,"Estrada da Floresta, 2320, Floresta Sul",Rio Branco,AC,-9.9860,-67.8475,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,LA BELLE ARAPIRACA PV LPM,"Rod. Dr. Geraldo C Cajueiro, 800 B, Canafistula",Arapiraca,AL,-9.7549,-36.6615,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,NOSSATERRA MACEIO LPM,"Av. Comendador Gustavo Paiva, 2161, Mangabeiras",Maceió,AL,-9.6523,-35.7200,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VIA MARCONI MANAUS LPM,"Av. Recife, 2358, Flores",Manaus,AM,-3.0776,-60.0252,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,BETRAL MACAPA LPM,"Rua Leopoldo Machado, 2334, Trem",Macapá,AP,0.0311,-51.0625,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,BETRAL MACAPA PV LPM,"Rua Parana, S/N, Santa Rita",Macapá,AP,0.039,-51.0765,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,FIORI FEIRA DE SANTANA LPM,"Av. Presidente Dutra, 849 Loja C, Centro",Feira de Santana,BA,-12.2600,-38.9569,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,FIORI SALVADOR LPM,"Av. Luis Viana Filho, 6817, Trobogy",Salvador,BA,-12.9372,-38.4124,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,GAULESA SALVADOR LPM,"Av. Antonio Carlos Magalhães, 3847, Brotas",Salvador,BA,-12.9822,-38.4673,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,FRANCESA VIT CONQUISTA LPM,"Av. Presidente Dutra, 4975 Loja A, Felícia",Vitória da Conquista,BA,-14.8516,-40.8485,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VOUGA FORTALEZA LPM,"Av. Julio Ventura, 101, Aldeota",Fortaleza,CE,-3.7394,-38.5090,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,CHAMPION BRASILIA LPM,"SIA Trecho 2, 1350, Zona Industrial Guará",Brasília,DF,-15.8048,-47.9649,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,PRIMAVIA BRASILIA LPM,"AER AIB Pres. Juscelino Kubitscheck, Área Especial SN",Brasília,DF,-15.8711,-47.9294,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,MVC LINHARES LPM,"Av. Cerejeira, 300 Loja 1027, Movelar",Linhares,ES,-19.3557,-40.0631,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,MVC LINHARES PV LPM,"Av. Pref. Samuel Batista Cruz, 3377, Nossa Senhora da Conceição",Linhares,ES,-19.3411,-39.9483,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,PODIUM VITORIA LPM,"Av. Nossa Senhora da Penha, 2385, Santa Luiza",Vitória,ES,-20.2912,-40.3035,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SAGA ANAPOLIS LPM,"Av. Brasil, 505 Terreopiso Luc ST003, Vila Santana",Anápolis,GO,-16.3240,-48.9490,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SAGA ANAPOLIS PV LPM,"Av. Brasil, S/N Quadra 22 Lote 38, Setor Sul Jamil Miguel I e II Etapa",Anápolis,GO,-16.3054,-48.9067,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,BELCAR GOIANIA LPM,"Rodovia BR-153, S/N, KM 501.30, Alto da Glória",Goiânia,GO,-16.7168,-49.2366,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,ORIGINAL SAO LUIS LPM,"Av. dos Holandeses, 2, Calhau",São Luís,MA,-2.4920,-44.2624,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,STRADA BELO HORIZONTE LPM,"Av. Barão Homem de Melo, 2760, Estoril",Belo Horizonte,MG,-19.9605,-43.9648,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,DINAUTO IPATINGA LPM,"Av. Pedro Linhares Gomes, 3900 Q136, Industrial",Ipatinga,MG,-19.4974,-42.5665,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,DINAUTO IPATINGA PV LPM,"Rua Maraque, 400, Iguaçu",Ipatinga,MG,-19.4809,-42.5458,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VIA MONDO POUSO ALEGRE LPM,"Rod. JK-BR 459, S/N, KM 107, Ipiranga",Pouso Alegre,MG,-22.2360,-45.8873,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SAGA UBERLANDIA LPM,"Av. João Naves de Ávila, 3333, Santa Mônica",Uberlândia,MG,-18.9254,-48.2601,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,ENZO CAMPO GRANDE LPM,"Rua Joaquim Murtinho, 2350, Chacara Cachoeira",Campo Grande,MS,-20.4687,-54.5907,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,DOMANI CUIABA LPM,"Av. Fernando Correa da Costa, 678, Poção",Cuiabá,MT,-15.6052,-56.0837,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,ASCIA SINOP LPM,"Av. Bruno Martini, 550, Jardim Barcelona",Sinop,MT,-11.8513,-55.5302,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,MONACO BELEM LPM,"Av. Pedro Alvares Cabral, 51, Umarizal",Belém,PA,-1.4393,-48.4929,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,GAMA CAMPINA GRANDE LPM,"Av. Pre. Severino Cabral, 1050 Qui 33A, Catole",Campina Grande,PB,-7.2346,-35.8696,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,GAMA CAMPINA GRANDE PV LPM,"Rua Severino Trindade, 360 Loja B, Catole",Campina Grande,PB,-7.2247,-35.8771,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,FIORI JOAO PESSOA LPM,"Rua Aviador Mario Vieira de Melo, 1500, João Agripino",João Pessoa,PB,-7.1072,-34.8459,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,BARI CARUARU LPM,"Av. Adjar da Silva Case, 800 Quiosq56, Indianápolis",Caruaru,PE,-8.2945,-35.9516,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,BARI CARUARU PV LPM,"Av. dos Estados, 253 Anexo I, Nova Caruaru",Caruaru,PE,-8.283,-35.9723,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,BARI PETROLINA LPM,"Av. Monsenhor Angelo Sampaio, 100, Centro",Petrolina,PE,-9.3938,-40.4929,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VIA SUL RECIFE LPM,"Av. Mal. Mascarenhas de Moraes, 2092, Imbiribeira",Recife,PE,-8.1093,-34.9123,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,JELTA TERESINA LPM,"Av. Frei Serafim, 3003, Centro",Teresina,PI,-5.0868,-42.8042,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,FIPAL CASCAVEL LPM,"Av. Brasil, 3545 Sala Q2, Região do Lago",Cascavel,PR,-24.9477,-53.4349,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,FIPAL CASCAVEL PV LPM,"Av. Brasil, 1406, Pacaembu",Cascavel,PR,-24.9611,-53.4121,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,BARIGUI CURITIBA LPM,"Rua Padre Agostinho, 3060, Campina do Siqueira",Curitiba,PR,-25.4348,-49.3086,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,MARAJO LONDRINA LPM,"Av. Tiradentes, 2720, Rodocentro",Londrina,PR,-23.2970,-51.2031,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VALESUL SJ DOS PINHAIS LPM,"Rua Izabel A Redentora, 1434, Centro",São José dos Pinhais,PR,-25.5377,-49.2043,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VALESUL SJ DOS PINHAIS PV LPM,"Av. das Torres, 1440 Sala 02, São Cristóvão",São José dos Pinhais,PR,-25.5338,-49.2072,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,POTENZA NITEROI LPM,"Av. Ernani do Amaral Peixoto, 847A, Centro",Niterói,RJ,-22.8935,-43.1152,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,POTENZA BOTAFOGO LPM,"Rua Real Grandeza, 123, Botafogo",Rio de Janeiro,RJ,-22.9534,-43.1929,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,POTENZA BOTAFOGO PV LPM,"Rua São João Batista, 86, Botafogo",Rio de Janeiro,RJ,-22.9548,-43.1904,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,RIO GREEN RJ LPM,"Av. das Américas, 6601, Barra da Tijuca",Rio de Janeiro,RJ,-23.0007,-43.3730,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,PG PRIME NATAL LPM,"Av. Prudente de Morais, 4022, Lagoa Nova",Natal,RN,-5.8173,-35.2149,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,AUTOVEMA PORTO VELHO LPM,"Av. Pref. Chiquilito Erse, 3288 Lj 137, Flodoaldo Pontes Pinto",Porto Velho,RO,-8.7478,-63.8763,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,AUTOVEMA PORTO VELHO PV LPM,"Av. Gov. Jorge Teixeira, 700 Sala C, Nova Porto Velho",Porto Velho,RO,-8.7495,-63.8735,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,TROPICAL BOA VISTA LPM,"Av. Joao Alencar, 2181, Cauame",Boa Vista,RR,2.8505,-60.7066,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,TROPICAL BOA VISTA PV LPM,"Av. Ville Roy, 4562 Anexo, Nossa Senhora Aparecida",Boa Vista,RR,2.8208,-60.672,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SAVAR CAXIAS DO SUL LPM,"Rodovia RSC 453, 2780 Sala LUC1144, Desvio Rizzo",Caxias do Sul,RS,-29.1685,-51.1796,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SAVAR CAXIAS DO SUL PV LPM,"Av. Ruben Bento Alves, 581 Loja B, Interlagos",Caxias do Sul,RS,-29.1685,-51.1796,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,IESA PASSO FUNDO LPM,"Av. Presidente Vargas, 1610, Vila Rodrigues",Passo Fundo,RS,-28.2713,-52.3864,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,IESA PORTO ALEGRE LPM,"Av. Padre Cacique, 842, Praia de Belas",Porto Alegre,RS,-30.0661,-51.2342,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SAVAR PORTO ALEGRE LPM,"Av. Dr. Nilo Peçanha, 3530, Jardim Europa",Porto Alegre,RS,-30.0293,-51.1590,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,TRENTINO BALNEARIO CAMBORIU LPM,"Av. Santa Catarina, 01, Estados",Balneário Camboriú,SC,-26.9924,-48.6468,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,STRASBOURG BLUMENAU LPM,"Rua Sete de Setembro, 1213, Centro",Blumenau,SC,-26.9200,-49.0691,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VIA PORTO CHAPECO LPM,"Av. Luizinho Vaccaro, 462-D Deck 1, Agua Santa",Chapecó,SC,-27.0479,-52.6449,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,VIA PORTO CHAPECO PV LPM,"Rua Ines Batiston, 200-D, Lider",Chapecó,SC,-27.111,-52.5959,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,TRENTINO CRICIUMA LPM,"Av. Gabriel Zanette, 1455 Anexo Shop, Prospera",Criciúma,SC,-28.6858,-49.3337,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,TRENTINO CRICIUMA PV LPM,"Av. Centenario, 6815 Anexo A, Nossa Senhora da Salete",Criciúma,SC,-28.679,-49.3696,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,PRIMA FLORIPA LPM,"Rodovia Admar Gonzaga, 475, Itacorubi",Florianópolis,SC,-27.5772,-48.5107,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,FLORENCA JOINVILLE LPM,"Av. Rolf Wiest, 333, Bom Retiro",Joinville,SC,-26.2534,-48.8533,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,GAMA ARACAJU LPM,"Rua Olavo da Cunha Lima, 16, Ponto Novo",Aracaju,SE,-10.9382,-37.0796,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SINAL ALPHAVILLE LPM,"Estrada da Aldeinha, 120, Alphaville Empresarial",Barueri,SP,-23.5080,-46.8512,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,MARAJO BAURU LPM,"Rua Henrique Savi, 15-55, Vila Nova Cidade Universitaria",Bauru,SP,-22.3419,-49.0498,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,DAHRUJ CAMPINAS LPM,"Av. Orosimbo Maia, 1150, Cambuí",Campinas,SP,-22.8917,-47.0613,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,STEFANINI PIRACICABA LPM,"Av. Limeira, 722, Areão",Piracicaba,SP,-22.7038,-47.6498,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,RP RIBEIRAO PRETO LPM,"Av. Dr. Francisco Junqueira, 2873, Ribeirânia",Ribeirão Preto,SP,-21.1908,-47.7974,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,TORIBA SANTO ANDRE LPM,"Av. Dom Pedro II, 1860, Campestre",Santo André,SP,-23.6403,-46.5434,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,ALLMA SANTOS LPM,"Av. Conselheiro Rodrigues Alves, 255, Macuco",Santos,SP,-23.9561,-46.3173,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,GERMANICA SOROCABA LPM,"Av. Gisele Constantino, 1850 Q37QM1P",Sorocaba,SP,-23.5356,-47.4645,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,GERMANICA SOROCABA PV LPM,"Av. Antonio Bardella, 1600 Anexo 2, Boa Vista",Sorocaba,SP,-23.4693,-47.4421,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,ALLMA SJR PRETO LPM,"Av. Jusc. Kubtschek de Oliveira, 5000, Iguatemi",São José do Rio Preto,SP,-20.8673,-49.4150,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,ALLMA SJR PRETO PV LPM,"Av. Bady Bassit, 5045, Centro",São José do Rio Preto,SP,-20.8084,-49.3818,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,T-LINE SÃO JOSÉ DOS CAMPOS LPM,"Rua Carlos Maria Auricchio, 195, Condomínio Royal Park",São José dos Campos,SP,-23.2246,-45.9085,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,AMAZONAS ANALIA FRANCO LPM,"Av. Vereador Abel Ferreira, 1000, Vila Regente Feijó",São Paulo,SP,-23.5583,-46.5686,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,AMAZONAS SANTOS DUMONT LPM,"Av. Santos Dumont, 2260, Santana",São Paulo,SP,-23.5075,-46.6300,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,DAHRUJ SAO PAULO LPM,"Av. Dr. Gastao Vidigal, 1687, Vila Leopoldina",São Paulo,SP,-23.5318,-46.7357,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SINAL AV EUROPA LPM,"Av. Europa, 728, Jardim Europa",São Paulo,SP,-23.5768,-46.6826,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,SINAL VERGUEIRO LPM,"Av. Dr. Ricardo Jafet, 1920, Ipiranga",São Paulo,SP,-23.5921,-46.6236,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
+Leapmotor,PRIMAVIA PALMAS LPM,"Q ACSU NO 13 Avenida NS 05, Plano Diretor Norte",Palmas,TO,-10.1914,-48.1118,vendas,https://www.leapmotor.com.br/concessionarias.html,2026-12
 Mitsubishi,Agro Norte,"Via Chico Mendes, 3840 – Corrente",Rio Branco,AC,-9.9765,-67.8221,vendas,https://www.mitsubishimotors.com.br/concessionarias,2026-12
 Mitsubishi,Mitsubishi,"Av. Comendador Gustavo Paiva, 2000",Maceió,AL,-9.6541,-35.7211,vendas,https://www.mitsubishimotors.com.br/concessionarias,2026-12
 Mitsubishi,Mitsubishi,"Rua Leopoldo Machado, 1950",Macapá,AP,0.0347,-51.0625,vendas,https://www.mitsubishimotors.com.br/concessionarias,2026-12

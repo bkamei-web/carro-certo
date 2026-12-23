@@ -1,13 +1,13 @@
 brand,completa,lojas,data,fonte
-BYD,nao,201,2026-12,https://www.byd.com/br/find-store
-Caoa Changan,nao,0,2026-12,https://caoachangan.com.br/concessionarias
+BYD,sim,258,2026-12,https://www.byd.com/br/find-store
+Caoa Changan,sim,42,2026-12,https://caoachangan.com.br/concessionarias
 Caoa Chery,nao,146,2026-12,https://caoachery.com.br/concessionarias
 Chevrolet,nao,0,2026-12,https://www.chevrolet.com.br/localizar-concessionaria
 Citroën,sim,145,2026-12,https://www.citroen.com.br/concessionarias.html
 Fiat,sim,505,2026-12,https://www.fiat.com.br/concessionarias.html
 Ford,sim,148,2026-12,https://www.ford.com.br/dealer-locator/
 GAC,sim,80,2026-12,https://www.gacgroup.com/pt-br
-GWM,nao,67,2026-12,https://www.gwmmotors.com.br
+GWM,sim,131,2026-12,https://www.gwmmotors.com.br/pt/concessionarias
 Geely,sim,75,2026-12,https://www.geelybrasil.com.br/concessionarias
 Honda,sim,211,2026-12,https://www.honda.com.br/automoveis/concessionarias/busca
 Hyundai,sim,240,2026-12,https://www.hyundai.com.br/concessionarias.html
@@ -16,7 +16,7 @@ Jaecoo,sim,106,2026-12,https://www.omodajaecoo.com.br/concessionarias
 Jeep,sim,254,2026-12,https://www.jeep.com.br/concessionarias.html
 Jetour,sim,85,2026-12,https://jetourbr.com/concessionarias
 Kia,nao,11,2026-12,https://www.kia.com.br
-Leapmotor,sim,66,2026-12,https://www.leapmotor.com.br/concessionarias.html
+Leapmotor,sim,84,2026-12,https://www.leapmotor.com.br/concessionarias.html
 Mitsubishi,nao,10,2026-12,https://www.mitsubishimotors.com.br/concessionarias
 Nissan,sim,185,2026-12,https://www.nissan.com.br/encontre-uma-concessionaria.html
 Omoda,sim,106,2026-12,https://www.omodajaecoo.com.br/concessionarias

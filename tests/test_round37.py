@@ -137,15 +137,16 @@ def test_jetour_store_base_complete_and_geocoded():
     assert all(s["tipo"] == "vendas" for s in jetour)
     assert all(s["lat"] and s["lng"] for s in jetour)
     assert len({s["uf"] for s in jetour}) == 23
-    assert len(stores) == 4002
+    assert len(stores) == 4183  # 4002 na Rodada 37; Rodada 40: redes Changan/BYD/GWM/Leapmotor
 
 
 def test_coverage_and_network_agree_with_bases():
     cov = {r["brand"]: r for r in _rows("dealer_stores_coverage.csv")}
     assert cov["Jetour"]["completa"] == "sim"
     assert int(cov["Jetour"]["lojas"]) == 85
-    assert cov["Caoa Changan"]["completa"] == "nao"
-    assert int(cov["Caoa Changan"]["lojas"]) == 0
+    # Rodada 40: a rede Caoa Changan entrou (42 lojas do localizador oficial)
+    assert cov["Caoa Changan"]["completa"] == "sim"
+    assert int(cov["Caoa Changan"]["lojas"]) == 42
     net = {r["brand"]: r for r in _rows("dealer_network.csv")}
     assert int(net["Jetour"]["points"]) == 88  # 85 vendas + 3 pos-vendas
     assert int(net["Jetour"]["states"]) == 23
