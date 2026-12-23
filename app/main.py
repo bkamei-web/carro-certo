@@ -533,11 +533,19 @@ def _used_from_state(st):
 
 
 def _trade_channel(used, st):
-    """The trade-in channel for a saved session: the chosen one when it
-    exists, else the recommended one. A stale saved channel must not 500."""
+    """The trade-in channel the plan is anchored on: the one the buyer
+    deliberately chose when they chose one ("Usar no plano" in the used-car
+    step), else the dealer trade-in. Round 41 (Breno's decision,
+    2026-12-23): the default anchor is the value the store transaction
+    actually puts on the table — before, the default was the valuation's
+    recommended channel, which is the private-sale net whenever the gap is
+    wide, so the plan silently assumed the buyer would sell the used car
+    privately. The private-sale number now travels as an always-shown
+    alternative scenario (finance.cenario_particular), never as a silent
+    premise. A stale saved channel must not 500."""
     if not used or used.get("unvalued"):
         return None
-    canal = st["u"].get("canal") or used["recommended"]
+    canal = st["u"].get("canal") or "dealer_tradein"
     return canal if canal in used["channels"] else used["recommended"]
 
 
@@ -1594,6 +1602,32 @@ def simulate(state: dict):
         used["chosen"] = _canal
     fo = pricing.fin_options(car, st, trade_net)
     chosen = fo.pop("_chosen")
+    # Round 41 (Breno's decision, 2026-12-23): with the plan anchored on the
+    # trade-in, the private-sale scenario is ALWAYS computed alongside when
+    # there is a valued trade-in whose plan is not already the private-sale
+    # one — transparency, not a second plan: the private net (already net of
+    # the round-41 realization factor, sale costs, outstanding loan and
+    # debts) and its consequence for THIS plan's chosen payment option, at
+    # the same modality and term. When the private money would close the
+    # plan cash, the consequence is the cash outcome instead of an
+    # installment. No scenario when the private channel is not applicable
+    # (offer-only valuation): never an invented number.
+    cenario_particular = None
+    if used and _canal and _canal != "private_sale" and not used.get("unvalued"):
+        _priv = (used.get("channels") or {}).get("private_sale") or {}
+        if _priv and not _priv.get("na"):
+            _fo_priv = pricing.fin_options(car, st, float(_priv["net"]))
+            _same = next((o for o in _fo_priv["options"] if o["id"] == chosen["id"]), None)
+            _financed = bool(chosen["n"]) and bool(_same and _same.get("n"))
+            cenario_particular = {
+                "liquido": round(float(_priv["net"])),
+                "diferenca_vs_troca": round(float(_priv["net"]) - trade_net),
+                "modalidade": chosen["id"], "prazo": chosen["n"],
+                "parcela": round(_same["parc"]) if _financed else None,
+                "fecha_a_vista": not _financed,
+                "sobra_a_vista": (round(_fo_priv["E"] - _fo_priv["P"] - _fo_priv["emplacamento"])
+                                  if not _financed else None),
+            }
     a = pricing.annual_costs(car, st)
     P = fo["P"]
     ins = pricing.insurance(car, pricing.market_price(car, st), st["p"])  # insurers price on FIPE, not on the invoice
@@ -1754,7 +1788,8 @@ def simulate(state: dict):
         "pcd_guia": _pcd_guia(st),
         "aluguel_app": rental.compare(car, st),
         "used": used,
-        "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None},
+        "finance": {**fo, "options": [_clean(o) for o in fo["options"]], "installment_share_income": monthly["parc"] / st["p"]["renda"] if st["p"]["renda"] else None,
+                    "cenario_particular": cenario_particular},
         "costs": {"monthly": monthly, "insurance": {**ins, "quote": st["c"]["seg"] or None}, "fuel": pricing.fuel_cost(car, st["p"], st["c"]),
                   "precos_uf": precos_uf, "precos": {k: st["c"][k] for k in ("gas", "eta", "die")},
                   "ipva_rate": pricing.ipva_rate(st, car), "ipva_regra": pricing.ipva_info(st, car)["regra"], "ipva_depois": pricing.ipva_year(st, car, 2) if pricing.ipva_year(st, car, 2) != pricing.ipva_year(st, car, 1) else None, "tco": t, "tco_compare": tco_cmp, "subscription_monthly": sub["mensalidade"]},

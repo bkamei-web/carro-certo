@@ -9,9 +9,11 @@ This is the valuation the buyer sees in production (VALUATION_MODE=median):
     same KM_LOG_PER_10K the new-car resale curve uses).
  4. Outliers outside 70-130% of the median are dropped; at least 5 ads must remain,
     otherwise there is NO valuation (LookupError) — never an invented number, never FIPE.
- 5. The result is a range (P25-P75), not a single "true" price. Trade-in and instant-buyer
-    channels are the median times fixed priors (0.82 / 0.79), labelled as estimates,
-    because there is no closed-transaction feed in v1.
+ 5. The result is a range (P25-P75), not a single "true" price. Every channel is the
+    median times a fixed prior, labelled as an estimate, because there is no
+    closed-transaction feed in v1: private sale 0.95 (realization factor, round 41),
+    trade-in 0.82, instant buyer 0.79. The median itself stays the asking reference
+    (market_value / ads_median).
 
 FIPE is never imported here and never enters the calculation. The caller may pass a
 fipe_reference dict (display only) that is echoed in the response.
@@ -29,6 +31,14 @@ from .engine import VERSION_ADJ, VERSION_LABEL, CHANNEL_LABEL, WINDOW_DAYS, subf
 MIN_ADS = 5  # overridden by CARROCERTO_VALUATION_MIN_ADS (config.VALUATION_MIN_ADS)
 TRADEIN_PRIOR = 0.82   # dealer trade-in appraisal as a share of the median asking price
 INSTANT_PRIOR = 0.79   # instant-buyer purchase as a share of the median asking price
+# Round 41 (Breno's decision, 2026-12-23): the private-sale channel is a closing
+# estimate, not the asking price — a 5% realization factor over the median asking
+# price. Calibration: the project's FIPE x bank study (2026-12-06) found the
+# transaction-side appraisal ~5% below the asking reference on average (9 of 11
+# cases below FIPE). It is a prior like the other channels' and is revised when
+# the app has its own closed-transaction series; it is NOT a FIPE alignment —
+# FIPE never enters this module.
+PRIVATE_REALIZATION_PRIOR = 0.95
 DEALER_ASK_PREMIUM = 0.08  # dealer asking prices run ~8% above private ones (CHANNEL_PRIORS basis)
 
 
@@ -110,7 +120,7 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
     ref = fam["ref_new_price"]
     asking_private = round(med * adj_factor)
     asking_dealer = round(med * adj_factor * (1 + DEALER_ASK_PREMIUM))
-    ratios = {"private_sale": (1.0, "median"), "dealer_tradein": (TRADEIN_PRIOR, "prior"),
+    ratios = {"private_sale": (PRIVATE_REALIZATION_PRIOR, "prior"), "dealer_tradein": (TRADEIN_PRIOR, "prior"),
               "instant_buyer": (INSTANT_PRIOR, "prior")}
     z = 1.2816  # 80% interval, kept for shape compatibility with the regression path
     channels = {}
@@ -123,7 +133,10 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
                        "ratio_to_ask": round(ratio, 3), "ratio_source": source, "n_transactions": 0,
                        "costs": costs, "net": round(val - costs - outstanding_loan - debts),
                        "from_dealer_offer": bool(c == "dealer_tradein" and dealer_offer > 0)}
-    market = channels["private_sale"]["value"]
+    # Round 41: market_value stays the median ASKING price (same number as
+    # asking_private / ads_median); only the private-sale channel carries the
+    # realization factor. Before the round the two coincided (factor was 1.0).
+    market = asking_private
     gap = channels["private_sale"]["net"] - channels["dealer_tradein"]["net"]
     rec = "private_sale" if gap > max(4000, 0.06 * channels["dealer_tradein"]["net"]) else "dealer_tradein"
     n = len(clean)
@@ -134,7 +147,7 @@ def value_used_median(family_id: str, model_year: int, km: int, uf: str, conditi
     priors = ["Estado de conservação e histórico são ajustes de referência (ainda sem dados de vistoria nem consulta da placa)."
               if not history_verified else
               "Estado de conservação é ajuste de referência (sem vistoria); o histórico foi verificado pela placa.",
-              "O valor é a mediana dos preços pedidos nos anúncios; a venda costuma fechar um pouco abaixo do anunciado.",
+              "A referência de mercado é a mediana dos preços pedidos nos anúncios. A venda para particular é estimada em 95% dessa mediana: a venda costuma fechar abaixo do anunciado (desconto de fechamento de 5%, calibrado pelo estudo FIPE × banco de 2026-12-06).",
               "Troca e compra instantânea usam valores de referência (estimativa, sem transações fechadas na base)."]
     if version_mixed:
         priors.append("Poucos anúncios desta versão na região: a faixa mistura versões de entrada, intermediárias e topo.")

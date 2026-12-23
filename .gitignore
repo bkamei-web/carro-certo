@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 carro-certo.zip
 carro-certo.bundle
+secrets.json

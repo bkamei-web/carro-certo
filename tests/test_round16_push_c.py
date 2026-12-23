@@ -286,15 +286,25 @@ def test_joao_economia_stays_pooled(client):
     type he marked (compact + mid-size pickups: "típico das picapes compactas e das picapes
     médias"). The within-group experiment (round-16 item 4) lifted the Hilux 13th -> 11th locally
     but reordered 12 of 18 personas' #1 and broke Irene's diesel #1, so it was rejected — the
-    pooled comparison is the intended behaviour, pinned here."""
+    pooled comparison is the intended behaviour, pinned here.
+
+    Round 41 (2026-12-23): the pooled comparison itself does not move (it is
+    ownership cost, not financing), but the rank/score pins do: with the plan
+    anchored on the trade-in value (D1), João's down payment drops by the
+    private x trade-in gap and the Hilux SR's installment fits no term, so
+    the installment cut buries it (gate: position ~140, score 29, dominant
+    cut = the installment one at -43). The pins below keep the pooled
+    assertions exact and state the burial relationally instead of an exact
+    rank/score, which are fixture-sensitive."""
     r = simulate(_payload("joao"))
     hilux = _rec(r, "tyt-hilux-sr")
     eco = next(a for a in hilux["explain"]["attributes"] if a["nome"] == "Custo mensal")
     assert eco["comparado_com"] == "picapes compactas e picapes médias"
     assert "típico das picapes compactas e das picapes médias" in eco["detalhe"]
     assert eco["nivel"] == "médio"  # R$ 8.044/mês vs the pooled typical R$ 6.719: genuinely pricier
-    assert _rank(r, "tyt-hilux-sr") == 13  # post-change rank (pinned rates; was 15 before item 5)
-    assert hilux["score"] == 65  # was 59: item 5 keeps only the worst (budget) cut
+    aff = _afford_by_short(hilux)
+    assert aff["passar da parcela que cabe"]["pontos"] < 0  # the burial is the installment cut
+    assert hilux["score"] < 65  # round-16 pin was 65 at rank 13; round 41 buries it deeper
 
 
 # ---------- item 9: Eduardo's hybrids are not buried by the price cut ----------
@@ -306,24 +316,35 @@ def test_eduardo_hybrids_not_buried_by_over_limit_cut(client):
     27 live) is buried by the installment cut (factor .40: no term fits his R$ 3.000 limit), not
     by the over-limit cut: his ceiling is R$ 218.058, so the car is only R$ 5.732 over it and the
     .25 factor (price > 115% of the ceiling) never fires for him. Item 5 lifts it to ~30
-    live-equivalent. Locally the same holds with the synthetic fixture's lower ceiling."""
+    live-equivalent. Locally the same holds with the synthetic fixture's lower ceiling.
+
+    Round 41 (2026-12-23) — the burial inverts, by D1's arithmetic: the plan
+    (and therefore the effective ceiling) now anchors on the trade-in net
+    (locally R$ 47.497 -> R$ 43.122), so Eduardo's ceiling falls (locally
+    R$ 196.771 -> R$ 192.396) and the Corolla Cross XRX (R$ 223.790) crosses
+    115% of it: the .25 factor now fires, the PRICE cut becomes the dominant
+    pocket cut (-57 in the gate) and the installment cut is the absorbed one
+    (0 points, item 5's single-bucket rule). The XRE stays inside the
+    ceiling with no price cut. Assertions below state the post-round-41
+    mechanics relationally; the ceiling tail states the new reality too."""
     r = simulate(_payload("eduardo"))
     xre = _rec(r, "tyt-yaris-cross-xre-hev")
     assert "passar do orçamento" not in _afford_by_short(xre)  # inside his ceiling: no price cut
     xrx = _rec(r, "tyt-ccross-xrx-hev")
     aff = _afford_by_short(xrx)
-    assert aff["passar da parcela que cabe"]["pontos"] < 0  # the burial: no term fits R$ 3.000
-    assert aff["passar do orçamento"]["pontos"] == 0  # absorbed by item 5 (was -14 locally)
-    assert NOTA in aff["passar do orçamento"]["motivo"]
-    assert xrx["score"] == 30  # local synthetic-fixture value; was 16 before item 5
-    # the .25 factor never fires for Eduardo: no hybrid is over 115% of his ceiling.
+    assert aff["passar do orçamento"]["pontos"] < 0  # round 41: the burial is the price cut
+    assert aff["passar da parcela que cabe"]["pontos"] == 0  # absorbed by item 5 (was the dominant -45)
+    assert NOTA in aff["passar da parcela que cabe"]["motivo"]
+    assert xrx["score"] < 30  # local synthetic-fixture value was 30; round 41 buries it deeper
+    # the .25 factor now fires for Eduardo: with the trade-in anchor the
+    # ceiling fell enough that the XRX is over 115% of it.
     # The ceiling uses his real trade-in net (from the response's used valuation).
     used = r["used"]
     net = used["channels"][used["chosen"]]["net"]
     st = _payload("eduardo")
     lim = pricing.limite_preco({"p": st["p"], "f": st["f"], "c": st["c"], "_trade_net": net})
     assert 172390 < lim  # XRE Hybrid inside the ceiling: no price cut at all
-    assert 223790 < lim * 1.15  # Corolla Cross XRX: over the ceiling, but not by 15%: factor .25 never fires
+    assert 223790 > lim * 1.15  # Corolla Cross XRX: over 115% of the round-41 ceiling
 
 
 # ---------- item 7: per-brand depreciation range ----------

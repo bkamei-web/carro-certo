@@ -627,17 +627,26 @@ def test_sonia_pcd_exemption_and_guide(responses):
 
 
 def test_joao_ranger_top10_hilux_top15_and_freight(responses):
-    """João (Manaus): Ranger near the top, Hilux in the top 15, freight present.
+    """João (Manaus): Ranger near the top, Hilux kept in front of him, freight present.
 
     Live the Ranger is #1 and the Hilux 13th; locally the synthetic medians
-    put the Ranger 6th and the Hilux 13th, so the local bar is top 10 / top 15
-    (the live top 3 is live-only — see the module docstring). Freight is
+    put the Ranger 6th and the Hilux 13th, so the local bar was top 10 /
+    top 15 (the live top 3 is live-only — see the module docstring). Freight is
     asserted present and positive only: live R$ 6.800, local table R$ 6.400.
+
+    Round 41 (2026-12-23): the Hilux top-15 ranking pin is retired. With the
+    plan anchored on the trade-in value (D1), João's down payment drops by
+    the private x trade-in gap (locally R$ 175.338 -> R$ 155.992) and the
+    Hilux SR's installment no longer fits any term (48x R$ 4.048 vs his
+    R$ 3.000 limit; at the old anchor 60x fit exactly), so the ranking
+    buries it (local position ~140, score 29 — gate in docs/rodada41.md).
+    What round 41 must preserve is the Hilux in front of him through the
+    anchor (his declared-preference car), which does not move.
     """
     r = responses["joao"]
     ids = [x["id"] for x in _recs(r)]
     assert ids.index("ford-ranger-xls") < 10, ids[:10]
-    assert next(i for i, x in enumerate(ids) if x.startswith("tyt-hilux")) < 15
+    assert (r.get("ancora") or {}).get("id") == "tyt-hilux-sr"
     frete = r.get("frete") or {}
     assert frete.get("valor") and frete["valor"] > 0, frete
     cs = r.get("comprar_sp") or {}

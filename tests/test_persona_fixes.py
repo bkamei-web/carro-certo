@@ -27,16 +27,22 @@ def test_installment_limit_counts_in_the_ranking(client):
 def test_order_with_trade_in_recomputes_payment(client):
     st = {"car": "hy-hb20-comfort", "u": {"tem": True, "family_id": "hy-hb20", "ano": 2020, "km": 60000, "estado": "bom"}}
     plan = simulate(st)
-    assert plan["used"]["chosen"] != "dealer_tradein"
+    # Round 41 (2026-12-23): the plan itself now anchors on the trade-in
+    # value by default (D1) — before, the plan defaulted to the valuation's
+    # recommended channel (the private-sale net here) and only the order
+    # recomputed with the trade-in. The order's forced recompute stays, and
+    # now confirms the plan's anchor instead of changing it.
+    assert plan["used"]["chosen"] == "dealer_tradein"
     orders.add_dealer({"nome": "Hyundai Teste", "marcas": "Hyundai", "uf": "SP", "cidade": "Campinas"})
     base = {"state": st, "nome": "Ana", "contato": "11988887777", "cidade": "Campinas", "consent": True}
     with_trade = client.post("/api/orders", json=base).json()
-    private = simulate(st)["finance"]
-    p_private = next(o for o in private["options"] if o["id"] == private["chosen"])
-    # the trade-in is worth less than the private sale: the order's down payment drops (or its installment rises)
-    assert with_trade["troca"] and with_trade["pagamento"]["entrada"] < p_private["down"]
+    p_plan = next(o for o in plan["finance"]["options"] if o["id"] == plan["finance"]["chosen"])
+    # the order prices the trade-in at the dealer value (never the private
+    # net) and lands on the same down payment the plan showed
+    assert with_trade["troca"] and with_trade["troca"]["valor_liquido"] == plan["used"]["channels"]["dealer_tradein"]["net"]
+    assert with_trade["pagamento"]["entrada"] == pytest.approx(p_plan["down"], rel=1e-6)
     no_trade = client.post("/api/orders", json={**base, "com_troca": False}).json()
-    assert no_trade["troca"] is None and no_trade["pagamento"]["entrada"] == pytest.approx(p_private["down"], rel=1e-6)
+    assert no_trade["troca"] is None and no_trade["pagamento"]["entrada"] == pytest.approx(p_plan["down"], rel=1e-6)
 
 
 def test_subscription_verdict_needs_a_real_fee(client):

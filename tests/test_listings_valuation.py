@@ -115,7 +115,10 @@ def test_channels_are_labelled_estimates(real_listings):
     assert ch["private_sale"]["value"] > ch["dealer_tradein"]["value"] > ch["instant_buyer"]["value"]
     assert ch["dealer_tradein"]["value"] == pytest.approx(v["ads_median"] * 0.82, abs=2)
     assert ch["instant_buyer"]["value"] == pytest.approx(v["ads_median"] * 0.79, abs=2)
-    assert ch["private_sale"]["ratio_source"] == "median"
+    # Round 41 (Breno's decision, 2026-12-23): the private-sale channel now
+    # carries the x0.95 realization factor, so its ratio_source is "prior"
+    # like the other channels (it was "median" when the factor was 1.0).
+    assert ch["private_sale"]["ratio_source"] == "prior"
     assert ch["dealer_tradein"]["ratio_source"] == "prior" and ch["instant_buyer"]["ratio_source"] == "prior"
     assert any("estimativa" in p for p in v["priors_used"])
 

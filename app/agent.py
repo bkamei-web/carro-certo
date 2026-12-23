@@ -161,7 +161,7 @@ TOOLS = [
      "description": "Avalia o carro usado gravado na sessão pelo mercado (anúncios e negócios fechados), com valor por canal: troca na concessionária, venda particular e compra instantânea. Retorna recomendação de canal, tempo para vender, tendência de preço e confiança.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {"name": "simular_pagamento_e_custos",
-     "description": "Para o 0 km escolhido: compara à vista, CDC e taxa promocional da montadora (parcela, CET, custo em valor presente), estima seguro, IPVA, combustível/energia e revisões, e calcula o custo total no horizonte de posse.",
+     "description": "Para o 0 km escolhido: compara à vista, CDC e taxa promocional da montadora (parcela, CET, custo em valor presente), estima seguro, IPVA, combustível/energia e revisões, e calcula o custo total no horizonte de posse. Com usado na troca, o plano é ancorado no valor de TROCA do usado; o retorno traz sempre o cenário alternativo de vender o usado por conta própria (campo vender_por_conta_propria) — apresente os dois ao cliente, deixando claro que o plano usa a troca.",
      "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {"name": "comparar_custo_total",
      "description": "Compara o custo total de ter o carro (depreciação, juros, seguro, IPVA, energia, revisões) entre até 5 versões do catálogo, com as premissas da sessão.",
@@ -281,11 +281,14 @@ def t_atualizar_dados(st, args):
 
 
 def _with_trade(st):
-    """Rankings estimate each car's installment with the used car's value in the down payment, as the app does."""
-    from .main import _used_from_state
+    """Rankings estimate each car's installment with the used car's value in the down payment, as the app does.
+    Round 41: the credited value follows the same anchor as the app plan (main._trade_channel):
+    the buyer's deliberate channel choice, else the dealer trade-in."""
+    from .main import _used_from_state, _trade_channel
     s = copy.deepcopy(st)
     u = _used_from_state(s)
-    s["_trade_net"] = u["channels"][s["u"].get("canal") or u["recommended"]]["net"] if u else 0.0
+    canal = _trade_channel(u, s)
+    s["_trade_net"] = u["channels"][canal]["net"] if u and canal else 0.0
     return s
 
 
@@ -521,6 +524,14 @@ def t_simular(st, args):
                                   "cet_aa_pct": round(o["cet"] * 100, 1) if o["n"] else None, "custo_valor_presente": _r(o["pv"]),
                                   "a_mais_que_melhor": _r(o["vs_best"]), "obs": o["note"]} for o in F["options"]],
             "melhor_opcao": F["best"], "opcao_no_plano": F["chosen"],
+            "usado_entra_no_plano_como": (j.get("used") or {}).get("chosen"),
+            "vender_por_conta_propria": ({"liquido_no_bolso": _r(_cp["liquido"]),
+                                          "a_mais_que_na_troca": _r(_cp["diferenca_vs_troca"]),
+                                          "modalidade_do_plano": _cp["modalidade"], "prazo_do_plano": _cp["prazo"],
+                                          "parcela_cairia_para": _r(_cp["parcela"]) if _cp.get("parcela") is not None else None,
+                                          "fecharia_a_vista": _cp["fecha_a_vista"],
+                                          "sobra_se_a_vista": _r(_cp["sobra_a_vista"]) if _cp.get("sobra_a_vista") is not None else None}
+                                         if (_cp := F.get("cenario_particular")) else None),
             "parcela_sobre_renda_pct": round(F["installment_share_income"] * 100, 1) if F["installment_share_income"] else None,
             "parcela_max_cliente": st["p"]["parcMax"],
             "custo_mensal_1o_ano": {k: _r(v) for k, v in C["monthly"].items()},

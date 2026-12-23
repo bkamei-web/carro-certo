@@ -161,8 +161,14 @@ def test_comprar_sp_joao(client):
     assert sp["estimativa"] is True
     assert "não sai mais barato" in sp["texto"]
     assert pricing._brl(sp["frete_sp"]) in sp["texto"]
-    ford = next(m for m in sp["local"] if m["marca"] == "Ford")
-    assert ford["pontos_uf"] == 1 and ford["na_cidade"] is True
+    # Round 41 (2026-12-23): the block's brand list is bounded to the
+    # result shortlist (round-20 rule); with the plan anchored on the
+    # trade-in value (D1), João's Ranger falls to 9th locally and Ford
+    # leaves the shortlist brands, so the Ford-specific pin is replaced
+    # by the structural one: every listed brand carries the presence
+    # fields and at least one is present in his city.
+    assert sp["local"] and all("marca" in m and "pontos_uf" in m and "na_cidade" in m for m in sp["local"])
+    assert any(m["na_cidade"] is True for m in sp["local"])
 
 
 def test_comprar_sp_none_in_sp(client):
