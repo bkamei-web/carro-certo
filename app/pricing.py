@@ -74,6 +74,14 @@ def catalog() -> tuple:
     the estimates and the full sheet is in c['spec']. Clear this cache after importing PBEV rows or spec sheets."""
     with db.session() as con:
         rows = [dict(r) for r in con.execute("SELECT * FROM catalog_versions ORDER BY brand, model, price")]
+    # Round 42 (catalog hygiene): versions marked 'discontinued' (model out
+    # of production/import — audit 2026-12-23) or 'suspended' (JAC E-JS1:
+    # formally on sale but the SHC network collapsed; Breno's call, returns
+    # when stock/network is back) stay in the table — used-car families and
+    # valuations keep working — but are never offered as a buyable new car.
+    # Every new-car surface (simulate, /api/catalog, /api/catalogo, specs,
+    # the agent) funnels through here.
+    rows = [r for r in rows if (r.get("status") or "") not in ("discontinued", "suspended")]
     try:
         from .reviews.importers import pbev_overrides
         ov = pbev_overrides()
@@ -1189,7 +1197,12 @@ def _is_fleet_version(c):
     """Fleet/PcD trims — today the six 'Sense' versions (Polo, T-Cross, Virtus MT/AT,
     Kicks, Versa Sense): sold mainly to PcD buyers and companies, so a retail PF
     buyer may not be able to buy one at that price at all. One place to add a
-    future fleet trim."""
+    future fleet trim. A None car (an id the active catalog no longer carries —
+    e.g. a round-42 discontinued version in a stale rec list) is not a fleet
+    version: since round 42, car_by_id can legitimately miss, and a miss must
+    never become a 500 (same doctrine as the audit-#5 stale-input guard)."""
+    if c is None:
+        return False
     return bool(re.search(r"\bsense\b", c.get("version", "") or "", re.I))
 
 

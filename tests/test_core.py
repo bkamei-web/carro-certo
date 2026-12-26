@@ -110,7 +110,10 @@ def test_alias_resolution_prefers_longest_match(client):
 def test_catalog_includes_chinese_brands(client):
     j = client.get("/api/catalog", params={"origin": "cn"}).json()
     brands = {c["brand"] for c in j["items"]}
-    assert {"BYD", "GWM", "Caoa Chery", "Geely", "Leapmotor", "GAC", "Omoda", "Jaecoo", "Zeekr"} <= brands
+    # Round 42: Zeekr is gone from the expected set — the brand ended sales
+    # in Brazil in Dec/2026 and its only catalog version (zeekr-x) was
+    # marked 'discontinued' (audit 2026-12-23).
+    assert {"BYD", "GWM", "Caoa Chery", "Geely", "Leapmotor", "GAC", "Omoda", "Jaecoo"} <= brands
 
 
 def test_simulate_default_and_electrified(client):

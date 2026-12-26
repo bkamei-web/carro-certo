@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS catalog_versions (
   id TEXT PRIMARY KEY, brand TEXT, model TEXT, version TEXT, body TEXT, price REAL, fuel TEXT, flex INTEGER,
   trans TEXT, seats INTEGER, trunk_l INTEGER, hp INTEGER, kml_city REAL, kml_hwy REAL, kwh_100km REAL,
   ev_range_km REAL, safety INTEGER, tech INTEGER, dep_rate REAL, ins_factor REAL, service_year REAL,
-  brand_origin TEXT, price_source TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+  brand_origin TEXT, price_source TEXT, status TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS used_families (
   family_id TEXT PRIMARY KEY, brand TEXT, model TEXT, body TEXT, first_year INTEGER, last_year INTEGER,
   ref_new_price REAL, dep_rate REAL, brand_origin TEXT, aliases TEXT, fipe_code TEXT);
@@ -190,6 +190,13 @@ def init_db():
         lcols = [r[1] for r in con.execute("PRAGMA table_info(listings)")]
         if lcols and "condition" not in lcols:
             con.execute("ALTER TABLE listings ADD COLUMN condition TEXT")
+        # Round 42: catalog lifecycle marking (status in catalog_new.csv —
+        # 'discontinued'/'suspended' rows stay in the table so the used-car
+        # side and add_missing_families keep seeing them; pricing.catalog()
+        # is what stops offering them as new cars).
+        ccols = [r[1] for r in con.execute("PRAGMA table_info(catalog_versions)")]
+        if ccols and "status" not in ccols:
+            con.execute("ALTER TABLE catalog_versions ADD COLUMN status TEXT")
         # Offer extraction columns on dealer_ads (2026-12-08): the price /
         # conditions read out of each ad's text by app/dealer_ads/offers.py.
         # Additive and nullable: rows collected before the extraction keep

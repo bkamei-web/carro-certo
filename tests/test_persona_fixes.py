@@ -193,8 +193,11 @@ def test_round5_reviews_trip_and_soft_notes(client):
 
 def test_reference_data_and_twin_safety(client):
     from app import extras, pricing
-    kwid = pricing.car_by_id("rn-kwid-etech")
-    assert extras.safety_twin(kwid)["estrelas"] == 1
+    # Round 42: the old twin example (Kwid E-Tech, 1 star) left the catalog
+    # — Renault discontinued it in May/2026. The twin mechanism is now
+    # exercised on the Dolphin Mini (twin: Dolphin Surf, Euro NCAP 5 stars).
+    dmini = pricing.car_by_id("byd-dolphinmini-gl")
+    assert extras.safety_twin(dmini)["estrelas"] == 5
     r = simulate({"car": "byd-songpro-gl"})
     ref = r["referencias"]
     assert ref["garantia"]["anos"] >= 5 and ref["garantia"]["bateria_anos"] == 8  # battery: 8 years for every brand

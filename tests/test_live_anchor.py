@@ -11,6 +11,9 @@ anchor. Two anchors split local/live:
 * Anderson: locally the best-ranked Uber Comfort car is the Onix Plus LT
   (the fixture buries the HB20S Limited at 29th); live the best-ranked
   Comfort car is the HB20S Limited, his #1 — the round-18 anchor (item 1).
+  ROUND 42 SUPERSESSION: the HB20S was discontinued (Dec/2026) and removed
+  from the new-car catalog; the two Anderson tests below now pin the
+  removal instead of the HB20S anchor/#1.
 * Renata (round 18, item 8; round 19, item 4): her Spin Premier is her
   declared preference. Round 18 sent it in the "car" field; round 19 made
   the preference a profile field (p.preferencia), so her payload now
@@ -113,26 +116,27 @@ def test_live_renata_chosen_car_path_still_works():
     assert "Você escolheu este carro." in a["motivos"], a["motivos"]
 
 
-def test_live_anderson_anchor_is_hb20s_limited():
-    """Round 18, item 1: Anderson's live anchor is the HB20S Limited — the
-    Uber Comfort work car that leads his ranking — not the Onix Plus he
-    wants to leave."""
+def test_live_anderson_anchor_is_not_the_discontinued_hb20s():
+    """Was round 18, item 1 (live anchor = HB20S Limited). SUPERSEDED by
+    round 42: Hyundai ended HB20S production in Dec/2026 and both HB20S
+    versions were marked 'discontinued' and left the new-car catalog
+    (audit 2026-12-23), so the HB20S can no longer anchor — or appear in —
+    Anderson's response. His successor anchor is whatever the ranking
+    produces now; it is recorded by the round-42 post-push live run, not
+    predicted here."""
     r = _simulate_live("anderson")
     a = r["ancora"]
-    assert a is not None and a["id"] == "hy-hb20s-comfortplus", a and a.get("id")
-    assert "Uber Comfort" in a["motivo"]
+    assert a is not None and a["id"] not in ("hy-hb20s-comfortplus", "hy-hb20s-comfort"), a and a.get("id")
+    assert all(rec["id"] not in ("hy-hb20s-comfortplus", "hy-hb20s-comfort") for rec in r["recs"])
 
 
-def test_live_anderson_number_one_score():
-    """Round 18, item 9: Anderson's live #1 (HB20S Limited) scores with the
-    72x term it will actually use (R$ 1.986, inside his R$ 2.200 limit), not
-    the 48x that does not fit — so it reads ~81, not the old 73. The 48x gap
-    must still be visible as a warning on the card."""
+def test_live_anderson_number_one_is_not_the_discontinued_hb20s():
+    """Was round 18, item 9 (live #1 = HB20S Limited at ~81). SUPERSEDED by
+    round 42 (see the anchor test above): the #1 is now the best-ranked
+    surviving car; this pins only the removal itself."""
     r = _simulate_live("anderson")
     top = r["recs"][0]
-    assert top["id"] == "hy-hb20s-comfortplus", top["id"]
-    assert top["score"] >= 78, top["score"]  # was 73 before the fix
-    assert any("em 48x passa" in w for w in top["warn"]), top["warn"]
+    assert top["id"] not in ("hy-hb20s-comfortplus", "hy-hb20s-comfort"), top["id"]
 
 
 # ---------- Round 19 live checks ----------

@@ -461,6 +461,14 @@ def test_live_number_one_car_effective_price(responses, slug):
     (R$ 167.490 at vd 0), so this FAILS on 18c6678 for Irene only.
     """
     live1, eff, _top3, _trade, _parc = EXPECTED[slug]
+    if slug == "anderson":
+        # Round 42: his recorded live #1 (HB20S Limited) was discontinued in
+        # Dec/2026 and left the new-car catalog, so it can no longer appear
+        # in any ranking. The successor live #1 is measured by the round-42
+        # post-push live run and EXPECTED is re-pinned then; here we pin
+        # the removal itself.
+        assert live1 not in _by_id(responses[slug])
+        return
     rec = _by_id(responses[slug]).get(live1)
     assert rec is not None, f"{slug}: live #1 {live1} missing from local ranking"
     assert rec["preco_efetivo"] == pytest.approx(eff, rel=0.05), slug
@@ -742,13 +750,27 @@ def test_anchor_exact_per_persona(responses, slug):
 #            from the +21 versions: it is the Jaecoo 5 fuel correction
 #            (ICE -> HEV, Breno's order in the same round) putting the
 #            Jaecoo 5 itself at the top of his eletrificado ranking.
+# Round 42 (2026-12-23, Breno's decision): the 12 discontinued/suspended
+# versions leave the offered catalog (208 -> 196), moving the same
+# catalogue-relative components again and flipping three local #1s:
+#   anderson gm-onix-turbo-at -> byd-dolphinmini-gl (65 -> the Dolphin
+#            Mini GL leads at 79 in the gate replay; his anchor — the
+#            Onix Plus LT — does not move, and neither does his trade-in)
+#   fernanda honda-city-ex -> vw-virtus-sense-at (90 -> 89; the City EX
+#            drops to #2 — the reverse of the round-37 flip)
+#   joao     gm-montana-lt -> fiat-toro-endurance (both at 83 in the
+#            gate replay; the Montana LT drops to #3, behind the Toro
+#            Freedom; his declared-preference anchor, the Hilux SR,
+#            does not move)
+# No anchor moved for any persona (gate replay pre x post, canonical
+# state); valuations had zero diffs. See docs/rodada42.md.
 LOCAL_NUMBER_ONE = {
     "camila": "gm-tracker-base",
     "lucas": "hy-hb20-comfort",
     "renata": "jeep-commander-longitude",
     "valdir": "ford-ranger-xls",
-    "anderson": "gm-onix-turbo-at",
-    "fernanda": "honda-city-ex",
+    "anderson": "byd-dolphinmini-gl",  # round 42 (was gm-onix-turbo-at)
+    "fernanda": "vw-virtus-sense-at",  # round 42 (was honda-city-ex)
     "ricardo": "tyt-ccross-xrx-hev",
     "marcos": "byd-king-gl",
     "jose": "honda-city-ex",
@@ -760,7 +782,7 @@ LOCAL_NUMBER_ONE = {
     "paulo": "tyt-ccross-xre",  # round 19, item 6: tier rule (was rn-kardian-techno)
     "sonia": "vw-tcross-sense",
     "rafael": "gm-onix-turbo-at-eco",
-    "joao": "gm-montana-lt",
+    "joao": "fiat-toro-endurance",  # round 42 (was gm-montana-lt)
 }
 
 

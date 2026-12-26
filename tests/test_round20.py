@@ -134,6 +134,11 @@ def test_cabe_piso_de_adequacao():
     "Pouco indicado" (fit_label's boundary is 50)."""
     ok = rec("gm-onixplus-lt", "Chevrolet", "Onix Plus", "sedan", 72, score=35,
              explain={"adjustments": [dict(_BODY_CUT)]})
+    # Round 42 note: the fabricated weak rec deliberately keeps the
+    # hy-hb20s-comfortplus id, which left the active catalog in round 42 —
+    # _cabe_no_bolso looks ids up in the catalog, and a stale id must flow
+    # through as a plain non-fleet car (pricing._is_fleet_version(None) is
+    # False), never crash. The floor below is still what excludes it.
     fraco = rec("hy-hb20s-comfortplus", "Hyundai", "HB20S", "sedan", 60, score=21,
                 explain={"adjustments": [dict(_BODY_CUT)]})  # 21 + 23 = 44 < 50
     cb = _cabe_no_bolso(_podium() + [ok, fraco], st())

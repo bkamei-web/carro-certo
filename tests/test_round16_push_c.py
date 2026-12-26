@@ -210,22 +210,19 @@ def test_rafael_only_worst_cut_applies(client):
     assert scores == sorted(scores, reverse=True)
 
 
-def test_anderson_over_limite_absorbed_live_unchanged(client):
-    """Anderson's HB20S Limited. NOTE on the coordinator's target: live, Anderson's #1 has ONLY
-    the installment cut (48x R$ 2.674 vs R$ 2.200, 72x fits) — the budget cut is warn-only for
-    app drivers, so there is nothing stacked to un-stack and his live best stays 73 under this
-    decision. If his best is to read higher, that is a separate decision about the installment
-    cut's .90 floor, not about stacking. Locally the synthetic fixture ALSO fires the over-limit
-    cut (R$ 3.990 over his R$ 125.000 ceiling), so locally it rises 26 -> 29 with the over-limit
-    cut absorbed at 0 — which is what this test pins."""
+def test_anderson_hb20s_gone_after_round42(client):
+    """Was: Anderson's HB20S Limited and the absorbed over-limit cut (local
+    score 26 -> 29, installment -44, budget cut absorbed at 0). ROUND 42
+    SUPERSESSION: Hyundai ended HB20S production in Dec/2026 and both
+    HB20S versions left the new-car catalog (marked 'discontinued',
+    audit 2026-12-23), so the car this test measured can no longer appear
+    in Anderson's response at all. The absorption mechanic itself stays
+    pinned by test_sonia_sense_stays_below_onix_live_equivalent in this
+    same module (installment absorbed at 0, budget cut applies). This
+    test now pins the removal in Anderson's response."""
     r = simulate(_payload("anderson"))
-    hb = _rec(r, "hy-hb20s-comfortplus")
-    assert hb["score"] == 29  # local synthetic-fixture value; was 26 before item 5
-    aff = _afford_by_short(hb)
-    assert aff["passar da parcela que cabe"]["pontos"] == -44
-    assert aff["passar do orçamento"]["pontos"] == 0
-    assert NOTA in aff["passar do orçamento"]["motivo"]
-    assert not hb["dentro_do_perfil"]  # absorbed hard cut still counts: no +5 for a car over the ceiling
+    ids = {x["id"] for x in r["recs"]}
+    assert "hy-hb20s-comfortplus" not in ids and "hy-hb20s-comfort" not in ids
     scores = [x["score"] for x in r["recs"][:10]]
     assert scores == sorted(scores, reverse=True)
 
